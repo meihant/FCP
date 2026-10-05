@@ -1,0 +1,41 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Octodon degus	is_endemic_to	west central Chile	3	1
+1	Octodon degus	inhabits	lower slopes of the Andes	3	1
+2	Octodon degus	range_may_extend_to	Peru	3	1
+3	Octodon degus	range_extension_to_peru	is_not_well_supported	2	1
+4	Octodon degus	is_common_in	international pet trade	3	1
+5	Octodon degus	used_in	laboratory studies	3	1
+6	Octodon degus	inhabits	matorral	3	1
+7	matorral	is	mediterranean-type semi-arid shrubland ecosystem	3	1
+8	matorral	found_on	western slopes of the Andes	3	1
+9	matorral	located_between	28 and 35 degrees south latitude	3	1
+10	Octodon degus	limited_to_elevations_below	1200 meters	3	1
+11	Octodon degus distribution	is_limited_by	distribution of Octodon degus habitat	3	1
+12	Octodon degus	limited_by	intolerance of low oxygen partial pressure	3	1
+13	Octodon degus	able_to_inhabit	lands influenced by cattle grazing	3	1
+14	Octodon degus	considered_agricultural_pests_in	some areas	3	1
+15	Octodon degus	superficially_resembles	gerbil	3	1
+16	Octodon degus	much_larger_than	gerbil	3	1
+17	Octodon degus	weighs_between	170 and 300 g	3	1
+18	Octodon degus	measures_between	325 and 440 mm in length	3	1
+19	Octodon degus	has_fur_color	yellow-brown on the back and head	3	1
+20	Octodon degus	has_fur_color	cream colored on the underparts and feet	3	1
+21	Octodon degus	has_pale_band_around	eye	3	1
+22	Octodon degus	has_pale_band_around	neck	1	0
+23	Octodon degus	has_tail_characteristic	moderately long	3	1
+24	Octodon degus	has_tail_characteristic	conspicuously tufted	3	1
+25	Octodon degus	has_ears_characteristic	large	3	1
+26	Octodon degus	has_ears_characteristic	darkly pigmented	3	1
+27	Octodon degus	has_fifth_digit_characteristic	reduced	3	1
+28	Octodon degus	has_forefeet_characteristic	nail instead of a claw	3	1
+29	Octodon degus	has_cheekteeth_characteristic	hypsodont	3	1
+30	Octodon degus	has_biting_surfaces_characteristic	resemble a figure of eight	3	1
+31	Octodon degus	sexes_are_difficult_to_distinguish	sexes	2	1
+32	Octodon degus	males_tend_to_be	about 10% larger than females	3	1
+33	Octodon degus	pups_are_born	furred	3	1
+34	Octodon degus	pups_are_born	able_to_see	3	1
+35	Octodon degus	pups_begin_exploring	within hours of birth	3	1
+36	Octodon degus	can_be_distinguished_from	two other members of the genus Octodon	3	1
+37	Octodon degus	distinguished_by	slight differences in dental morphology	2	1
+38	Octodon degus	is_smaller_than	related octodontid species	3	1
+39	Octodon degus	has_tail_characteristic	more noticeably tufted	3	1

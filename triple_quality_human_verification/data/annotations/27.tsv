@@ -1,0 +1,40 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Octodon degus	communicates_by	scent marking	3	1
+1	Octodon degus	has_breeding_pattern	seasonal breeding	3	1
+2	Octodon degus	has_movement_pattern	sedentary	3	1
+3	Octodon degus	reproduces_by	sexual reproduction	2	1
+4	Octodon degus	associates_with	conspecifics	3	1
+5	Octodon degus	forms	social groups	3	1
+6	Octodon degus	stores_food_by	hoarding	3	1
+7	Octodon degus	communicates_by	touch	3	1
+8	Octodon degus	lives_in	temperate regions	1	0
+9	Octodon degus	has_lifestyle	terrestrial	3	1
+10	Octodon degus	defends	territory within home range	3	1
+11	Octodon degus	communicates_by	sight	3	1
+12	Octodon degus	reproduces_by	viviparity	2	1
+13	Octodon degus	has_young_born	relatively well-developed	3	1
+14	Retinal spectral sensitivity, fur coloration, and urine reflectance in the genus Octodon	has_author	A. Chavez	3	1
+15	Retinal spectral sensitivity, fur coloration, and urine reflectance in the genus Octodon	has_author	F. Bozinovic	3	1
+16	Retinal spectral sensitivity, fur coloration, and urine reflectance in the genus Octodon	has_author	L. Peichl	3	1
+17	Retinal spectral sensitivity, fur coloration, and urine reflectance in the genus Octodon	has_author	A. Palacios	3	1
+18	Retinal spectral sensitivity, fur coloration, and urine reflectance in the genus Octodon	was_published_in	2003	3	1
+19	Retinal spectral sensitivity, fur coloration, and urine reflectance in the genus Octodon	was_published_in	Investigative Opthalmology & Visual Science	3	1
+20	Retinal spectral sensitivity, fur coloration, and urine reflectance in the genus Octodon	has_volume	44	2	1
+21	Retinal spectral sensitivity, fur coloration, and urine reflectance in the genus Octodon	has_issue	5	2	1
+22	Retinal spectral sensitivity, fur coloration, and urine reflectance in the genus Octodon	has_page_range	2290-2296	3	1
+23	Biogeography of Octodontid rodents: An eco-evolutionary hypothesis	has_author	L. Contreras	3	1
+24	Biogeography of Octodontid rodents: An eco-evolutionary hypothesis	has_author	J. Torres-Mura	3	1
+25	Biogeography of Octodontid rodents: An eco-evolutionary hypothesis	has_author	J. Yanez	3	1
+26	Biogeography of Octodontid rodents: An eco-evolutionary hypothesis	was_published_in	1987	3	1
+27	Biogeography of Octodontid rodents: An eco-evolutionary hypothesis	was_published_in	Fieldiana: Zoology, New Series	2	1
+28	Biogeography of Octodontid rodents: An eco-evolutionary hypothesis	has_volume	39	2	1
+29	Biogeography of Octodontid rodents: An eco-evolutionary hypothesis	has_page_range	401-411	3	1
+30	Energetics and burrowing behaviour in the semifossorial degu Octadon degus	has_author	L. Ebensperger	3	1
+31	Energetics and burrowing behaviour in the semifossorial degu Octadon degus	has_author	F. Bozinovic	3	1
+32	Energetics and burrowing behaviour in the semifossorial degu Octadon degus	was_published_in	2000	3	1
+33	Energetics and burrowing behaviour in the semifossorial degu Octadon degus	was_published_in	Journal of Zoology	3	1
+34	Energetics and burrowing behaviour in the semifossorial degu Octadon degus	has_volume	252	2	1
+35	Energetics and burrowing behaviour in the semifossorial degu Octadon degus	has_page_range	179-186	3	1
+36	Male degus modify their dustbathing behavior in response to social familiarity of previous dustbathing marks	has_author	L. Ebensperger	3	1
+37	Male degus modify their dustbathing behavior in response to social familiarity of previous dustbathing marks	has_author	A. Caiozzi	3	1
+38	Male degus modify their dustbathing behavior in response to social familiarity of previous dustbathing marks	was_published_in	2002	3	1

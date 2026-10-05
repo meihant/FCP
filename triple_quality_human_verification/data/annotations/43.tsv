@@ -1,0 +1,47 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	twentieth century	saw	introduction	0	0
+1	twentieth century	introduced	vaccine	1	0
+2	vaccine	against	diphtheria	2	1
+3	vaccine	against	measles	2	1
+4	vaccine	against	mumps	2	1
+5	vaccine	against	rubella	2	1
+6	twentieth century	saw	development	0	0
+7	polio vaccine	developed_in	1950s	3	1
+8	twentieth century	saw	eradication	1	0
+9	smallpox	eradicated_in	1960s	2	1
+10	smallpox	eradicated_in	1970s	2	1
+11	Maurice Hilleman	most_prolific	developer	1	0
+12	Maurice Hilleman	developer_of	vaccine	3	1
+13	vaccine	became_common	in_twentieth_century	2	1
+14	vaccine	taken_for_granted	by_many_people	3	1
+15	vaccine	remain_elusive	for_disease	2	1
+16	disease	including	malaria	2	1
+17	disease	including	HIV	2	1
+18	opposition_to_vaccination	existed	since_earliest_vaccination_campaigns	3	1
+19	vaccine critics	oppose	vaccination	3	1
+20	benefits_of_preventing_suffering_and_death	greatly_outweigh	risks_of_rare_adverse_effects	3	1
+21	risks_of_rare_adverse_effects	following	immunization	2	1
+22	vaccine disputes	concern	morality	3	1
+23	vaccine disputes	concern	ethics	3	1
+24	vaccine disputes	concern	effectiveness	3	1
+25	vaccine disputes	concern	safety	3	1
+26	vaccination_critics	say	vaccines_ineffective_against_disease	3	1
+27	vaccination_critics	say	vaccine_safety_studies_inadequate	3	1
+28	religious_groups	do_not_allow	vaccination	3	1
+29	political_groups	oppose_mandatory_vaccination	on_grounds_of_individual_liberty	2	1
+30	concern_has_been_raised	that_spreading_unfounded_information	increases_rates_of_life-threatening_infections	2	1
+31	life-threatening_infections	in_children	whose_parents_refused_vaccinations	1	0
+32	life-threatening_infections	in_other_children	perhaps_too_young_for_vaccines	1	0
+33	life-threatening_infections	contracted_from	unvaccinated_carriers	3	1
+34	diseases_most_demanding_a_vaccine	include	HIV	3	1
+35	diseases_most_demanding_a_vaccine	include	malaria	3	1
+36	diseases_most_demanding_a_vaccine	include	tuberculosis	3	1
+37	diseases_most_demanding_a_vaccine	exist_principally_in	poor_countries	3	1
+38	pharmaceutical_firms	have_little_incentive	to_develop_vaccines	2	1
+39	biotechnology_companies	have_little_incentive	to_develop_vaccines	2	1
+40	diseases_most_demanding_a_vaccine	have_little_revenue_potential	for_vaccines	2	1
+41	vaccine_development	relied_on	push_funding	3	1
+42	vaccine_development	relied_on	government_funding	3	1
+43	vaccine_development	relied_on	non-profit_organization_funding	3	1
+44	vaccines	highly_cost_effective	for_public_health	3	1
+45	number_of_vaccines_administered	risen_dramatically	in_recent_decades	3	1

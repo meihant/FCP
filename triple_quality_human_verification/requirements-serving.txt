@@ -1,0 +1,2 @@
+# Use a separate environment: vLLM determines its compatible PyTorch/CUDA versions.
+vllm

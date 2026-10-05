@@ -1,0 +1,58 @@
+subject	relation	object
+document	number	24
+document	can_be_downloaded_by	clicking operation
+parents	are_first_to_recognize(usually)	children with emotional problems
+parents	are_first_to_recognize(usually)	children with behavior problems
+open talk	is	helpful
+parents	can_talk_with	child's physicians
+parents	can_talk_with	child's teachers
+parents	can_talk_with	child's members of the clergy
+parents	can_talk_with	other adults who know the child well
+mental abnormalities in children	indicated_by	marked fall in school performance
+mental abnormalities in children	indicated_by	poor grades in school
+mental abnormalities in children	indicated_by	severe worry
+mental abnormalities in children	indicated_by	severe anxiety
+mental abnormalities in children	indicated_by	regular refusal to go to school
+mental abnormalities in children	indicated_by	regular refusal to go to sleep
+mental abnormalities in children	indicated_by	regular refusal to take part in activities
+mental abnormalities in children	indicated_by	frequent physical complaints
+mental abnormalities in children	indicated_by	hyperactivity
+mental abnormalities in children	indicated_by	fidgeting
+mental abnormalities in children	indicated_by	constant movement beyond regular playing
+mental abnormalities in children	indicated_by	persistent nightmares
+mental abnormalities in children	indicated_by	persistent disobedience 
+mental abnormalities in children	indicated_by	persistent aggression to authority figures
+mental abnormalities in children	indicated_by	provocative opposition to authority figures
+mental abnormalities in children	indicated_by	frequent, unexplainable temper tantrums
+mental abnormalities in children	indicated_by	threatens to harm oneself
+mental abnormalities in children	indicated_by	threatens to kill oneself
+mental abnormalities in children	indicated_by	inability to cope with problems
+mental abnormalities in children	indicated_by	inability to cope with daily activities
+mental abnormalities in children	indicated_by	changes in sleeping
+mental abnormalities in children	indicated_by	changes in eating habits
+mental abnormalities in children	indicated_by	extreme difficulties in concentrating
+mental abnormalities in children	indicated_by	sexual acting out
+mental abnormalities in children	indicated_by	sustained, prolonged depression
+mental abnormalities in children	indicated_by	poor appetite
+mental abnormalities in children	indicated_by	difficulty sleeping
+mental abnormalities in children	indicated_by	thoughts of death 
+mental abnormalities in children	indicated_by	repeated use of alcohol
+mental abnormalities in children	indicated_by	repeated use of drugs
+mental abnormalities in children	indicated_by	intense fear of becoming obese
+mental abnormalities in children	indicated_by	excessive dieting
+mental abnormalities in children	indicated_by	throwing up
+mental abnormalities in children	indicated_by	using laxatives to loose weight
+mental abnormalities in children	indicated_by	threatens to harm others
+mental abnormalities in children	indicated_by	self-injury
+mental abnormalities in children	indicated_by	self destructive behavior
+mental abnormalities in children	indicated_by	frequent outbursts of anger
+mental abnormalities in children	indicated_by	frequent outbursts of aggression
+mental abnormalities in children	indicated_by	repeated threatens to run away
+mental abnormalities in children	indicated_by	consistent violation of the rights of others
+mental abnormalities in children	indicated_by	opposition to truancy
+mental abnormalities in children	indicated_by	opposition to thefts 
+mental abnormalities in children	indicated_by	opposition to vandalism
+mental abnormalities in children	indicated_by	strange thoughts
+mental abnormalities in children	indicated_by	strange beliefs
+mental abnormalities in children	indicated_by	strange feelings
+mental abnormalities in children	indicated_by	unusual behaviors

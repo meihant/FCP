@@ -1,0 +1,15 @@
+subject	relation	object
+mental strength	allows	function almost normally
+amyloid plaques	are	hallmark of disease
+neurofibrillary tangles	are	hallmark of disease
+patient	comes_to_office	complaining
+Alzheimer's disease patient	reports_decline_in	memory
+Alzheimer's disease patient	reports_decline_in	mental function
+disease	has	progressed significantly
+disease	takes_years	to show up in everyday behavior
+disease	takes_decades	to show up in everyday behavior
+Rush University Alzheimer's disease study	gathered_copious_evidence_on	participants’ mental status and activity
+Rush University Alzheimer's disease study	followed_participants_for	more than a decade
+cognitive reserve	is_difficult_to_quantify_for	Dr. John M. Ringman
+Dr. John M. Ringman	praised	baseline evidence collected by the study
+Ringman	added	study followed participants for more than a decade

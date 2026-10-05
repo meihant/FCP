@@ -1,0 +1,40 @@
+subject	relation	object
+Octodon degus	is_endemic_to	west central Chile
+Octodon degus	inhabits	lower slopes of the Andes
+Octodon degus	range_may_extend_to	Peru
+Octodon degus	range_extension_to_peru	is_not_well_supported
+Octodon degus	is_common_in	international pet trade
+Octodon degus	used_in	laboratory studies
+Octodon degus	inhabits	matorral
+matorral	is	mediterranean-type semi-arid shrubland ecosystem
+matorral	found_on	western slopes of the Andes
+matorral	located_between	28 and 35 degrees south latitude
+Octodon degus	limited_to_elevations_below	1200 meters
+Octodon degus distribution	is_limited_by	distribution of Octodon degus habitat
+Octodon degus	limited_by	intolerance of low oxygen partial pressure
+Octodon degus	able_to_inhabit	lands influenced by cattle grazing
+Octodon degus	considered_agricultural_pests_in	some areas
+Octodon degus	superficially_resembles	gerbil
+Octodon degus	much_larger_than	gerbil
+Octodon degus	weighs_between	170 and 300 g
+Octodon degus	measures_between	325 and 440 mm in length
+Octodon degus	has_fur_color	yellow-brown on the back and head
+Octodon degus	has_fur_color	cream colored on the underparts and feet
+Octodon degus	has_pale_band_around	eye
+Octodon degus	has_tail_characteristic	moderately long
+Octodon degus	has_tail_characteristic	conspicuously tufted
+Octodon degus	has_ears_characteristic	large
+Octodon degus	has_ears_characteristic	darkly pigmented
+Octodon degus	has_fifth_digit_characteristic	reduced
+Octodon degus	has_forefeet_characteristic	nail instead of a claw
+Octodon degus	has_cheekteeth_characteristic	hypsodont
+Octodon degus	has_biting_surfaces_characteristic	resemble a figure of eight
+Octodon degus	sexes_are_difficult_to_distinguish	sexes
+Octodon degus	males_tend_to_be	about 10% larger than females
+Octodon degus	pups_are_born	furred
+Octodon degus	pups_are_born	able_to_see
+Octodon degus	pups_begin_exploring	within hours of birth
+Octodon degus	can_be_distinguished_from	two other members of the genus Octodon
+Octodon degus	distinguished_by	slight differences in dental morphology
+Octodon degus	is_smaller_than	related octodontid species
+Octodon degus	has_tail_characteristic	more noticeably tufted

@@ -1,0 +1,33 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	toxoid vaccine	made_from	inactivated toxic compound	3	1
+1	toxoid vaccine	causes	illness	0	0
+2	toxoid vaccine	is	vaccine	2	1
+3	tetanus	instance_of	toxoid vaccine	3	1
+4	diphtheria	instance_of	toxoid vaccine	3	1
+5	toxoid vaccine	known_for	efficacy	3	1
+6	toxoid	not_all	for micro-organism	2	1
+7	protein subunit vaccine	rather_than	introduce inactivated or attenuated micro-organism	1	0
+8	protein subunit vaccine	rather_than	introduce whole-agent vaccine	1	0
+9	protein subunit vaccine	create	immune response	2	1
+10	Hepatitis B virus subunit vaccine	composed_of	surface protein	3	1
+11	Hepatitis B virus subunit vaccine	extracted_from	blood serum of chronically infected patient	2	1
+12	Hepatitis B virus subunit vaccine	produced_by	recombination of viral gene into yeast	3	1
+13	human papillomavirus virus-like particle vaccine	composed_of	viral major capsid protein	3	1
+14	influenza virus subunit vaccine	composed_of	hemagglutinin	2	1
+15	influenza virus subunit vaccine	composed_of	neuraminidase	2	1
+16	plague immunization	uses	subunit vaccine	3	1
+17	conjugate vaccine	link_polysaccharide_outer_coat	protein	2	1
+18	conjugate vaccine	link_toxin	protein	2	1
+19	conjugate vaccine	lead_to	recognize polysaccharide as protein antigen	2	1
+20	Haemophilus influenzae type B vaccine	uses	conjugate vaccine	3	1
+21	synthetic vaccine	composed_of	synthetic peptide	3	1
+22	synthetic vaccine	composed_of	carbohydrate	3	1
+23	synthetic vaccine	composed_of	antigen	3	1
+24	monovalent vaccine	designed_to	immunize against single antigen	3	1
+25	monovalent vaccine	designed_to	immunize against single microorganism	3	1
+26	multivalent vaccine	designed_to	immunize against two or more strains of same microorganism	3	1
+27	multivalent vaccine	designed_to	immunize against two or more microorganisms	3	1
+28	monovalent vaccine	preferable_for	rapidly developing strong immune response	3	1
+29	immune system	recognizes	vaccine agent	3	1
+30	immune system	destroys	vaccine agent	3	1
+31	immune system	remembers	vaccine agent	3	1

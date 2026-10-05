@@ -1,0 +1,40 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Croatia	has	rich cultural heritage	3	1
+1	cultural heritage of Croatia	is_reflected_in	the walls of numerous museums, galleries and churches	3	1
+2	the walls of numerous museums, galleries and churche	is_included_in	the UNESCO World Heritage List	0	0
+3	the walls of numerous museums, galleries and churche	is_located_in	 Mediterranean	0	0
+4	the walls of numerous museums, galleries and churche	records	a turbulent, exciting and glorious history	0	0
+5	Croatian cultural heritage	include	The Festivity of Saint Blaise	3	1
+6	Croatian cultural heritage	include	lace-making in Lepoglava	2	1
+7	Croatian cultural heritage	include	Hvar and Pag	2	1
+8	Croatian cultural heritage	include	the bell ringers from the Kastav region	3	1
+9	Croatian cultural heritage	include	the Hvar Procession Za Križem	3	1
+10	Croatian cultural heritage	include	two-part singing in the Istrian scale in Istria and Hrvatsko Primorje	3	1
+11	Croatian cultural heritage	include	the spring procession of ‘Ljelje’ 	3	1
+12	Croatian cultural heritage	include	traditional manufacture of wooden toys in the Hrvatsko zagorje region	3	1
+13	Croatia	is_among	countries with the most protected intangible cultural heritage elements[	0	0
+14	elements numbers of Croatian cultural heritage	record_on	the UNESCO List	1	0
+15	Nikola Tesla	is_a	famous scientist	3	1
+16	Nikola Tesla	date_of_birth	1856	3	1
+17	Nikola Tesla	date_of_death	1943	3	1
+18	Nikola Tesla	is_an	inventor of alternating current	3	1
+19	Nikola Tesla	place_of_birth	Smiljan, Croatia	3	1
+20	Nikola Tesla	place_of_death	New York, USA.	3	1
+21	a small Franciscan monastery	is_located_in	Zaostrog	3	1
+22	a painting	is_located_in	a small Franciscan monastery in Zaostrog	3	1
+23	the painting	dates_to	1724	3	1
+24	the painting	depicts	a Dalmatian dog	3	1
+25	the painting	is_first_depiction_of	a Dalmatian dog	3	1
+26	a patent	belongs_to	Slavoljub Eduard Penkala	2	1
+27	the patent	is_for	a ballpoint (penkala)	3	1
+28	the patent	is_for	a holder for a fountain pen	3	1
+29	the patent	date_for_application	1906	3	1
+30	tie	is_part_of	the Croatian national costume	3	1
+31	Croats	move_to	central Europe	2	1
+32	the_movement	is_in	the 16th century	2	1
+33	tie	is_taken_over_by	Croatian soldiers	3	1
+34	tie	is_taken_over_by	the French in the 17th century	3	1
+35	Royal cravate	lead_by	Louis XIV	2	1
+36	Louis XIV	is_called	God of Sun 	3	1
+37	Royal cravate	is	a horsemen unit	3	1
+38	Royal cravate	wore_mostly	red collar ribbons	3	1

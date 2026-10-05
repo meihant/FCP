@@ -1,0 +1,13 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	ultrasound	is_an_effective_method_for	baby gender determination	1	0
+1	ultrasound in the 7th or 8th month	is_more_reliable_than	the Chinese pregnancy calendar	3	1
+2	ultrasound	is_used_to_monitor	the development of child	3	1
+3	ultrasound	is_more_accurate_after	22_to_26_weeks_of_pregnancy	3	1
+4	sperm with Y chromosome	are_more_motile_than	sperm with X_chromosome	0	0
+5	sperm with Y chromosome	have_higher_probability_of	reaching the ovum earlier	2	1
+6	sperm with X chromosome	are_more_viable_than	sperm with Y chromosome	2	1
+7	sperm with X chromosome	can_survive_longer_in	the female reproductive tract	2	1
+8	methods to control the baby gender	contain	adjust sexual contact based on ovulation	3	1
+9	methods to control the baby gender	do_not_contains	biological rhythms calculations	2	1
+10	methods to control the baby gender	do_not_contains	astrological forecasts	2	1
+11	ultrasound to detect the baby gender	is_more_reliable	after 22-26 weeks	2	1

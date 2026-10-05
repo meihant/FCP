@@ -1,0 +1,49 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	the custom of wearing ribbons from the Croats	was_later_expanded_to	Europe	3	1
+1	the custom of wearing ribbons from the Croats	was_later_expanded_to	the world	3	1
+2	the custom of wearing ribbons from the Croats	is_important_in	men's fashion	2	1
+3	the custom of wearing ribbons from the Croats	is_an	original Croatian souvenir	0	0
+4	Kravata	is_a	word	3	1
+5	Kravate	originate_from	Kroate	0	0
+6	Kroate	is_a	word	3	1
+7	Marco Polo	is_a	world traveler	3	1
+8	Marco Polo	is_a	world explorer	3	1
+9	Marco Polo	date_of_birth	1254	2	1
+10	Marco Polo	place_of_birth_most_probably	on the island of Korcula	1	0
+11	people living on the island	has_same_last_name_as	Marco Polo	2	1
+12	Island of Vrnik	is_located_in	the archipelago of the Pelješac canal	3	1
+13	Island of Vrnik	in_front_of	the east coast of Korčula island	3	1
+14	Island of Vrnik	is_famous_for	lime-stone	3	1
+15	lime-stone from Island of Vrnik	is_partially_used_by	Aia Sofia (Istanbul)	1	0
+16	lime-stone from Island of Vrnik	is_partially_used_in	the While House (Washington) 	2	1
+17	lime-stone from Island of Vrnik	is_partially_used_in	some palaces-town halls in Dubrovnik	2	1
+18	lime-stone from Island of Vrnik	is_partially_used_in	some palaces-town halls in Stockholm	2	1
+19	lime-stone from Island of Vrnik	is_partially_used_in	some palaces-town halls in Venice	2	1
+20	lime-stone from Island of Vrnik	is_partially_used_in	some palaces-town halls in Vienna	2	1
+21	Baranja's grape	have_been_cultivated_for	centuries	3	1
+22	Baranja	has	vineyards	3	1
+23	Baranja's vine	is_a_usual_drink_at	the royal court of Maria Teresa	2	1
+24	the ancient Romans	were_delighted_with	the bouquet of Baranja	2	1
+25	the ancient Romans	were_delighted_with	the sunrises of Baranja	3	1
+26	Baranja	is_called	Golden hill by the ancient Romans	2	1
+27	Ulysses' cave	is_located_on	 the island of Mljet	3	1
+28	Ulysses' cave	is_named_after	a story	3	1
+29	the story	is_about	a famous adventurer	2	1
+30	The famous adventurer	is_trapped_in	the nearby cliff Ogiron	0	0
+31	The famous adventurer	meet	the nymph Calypso	0	0
+32	The famous adventurer	fell_in_love_with	the nymph Calypso	1	0
+33	The famous adventurer	live_together_with	the nymph Calypso	0	0
+34	Red-white coat of arms	is_only_related_to	Croats	3	1
+35	Red-white coat of arms	believed to originate from	the Persian	2	1
+36	the Persian	is_the_homeland_for	Croats	0	0
+37	Red in Red-white coat of arms	signifies	south	3	1
+38	white in Red-white coat of arms	signifies	north	3	1
+39	Croats	selected	Ferdinand Habsburg	3	1
+40	Ferdinand Habsburg	is_the_king_of	Croats	1	0
+41	The selection	is_in	1527	2	1
+42	The selection	is_confirmed_by	seals	2	1
+42	Croatian coat of arms	is_one_of	the seals	3	1
+43	Croatian coat of arms	has	64 fields	1	0
+44	Croatian coat of arms	resembles	a complete chess-board	1	0
+45	šahovnica	derives_from	the chess-board	3	1
+46	šah	means	Ruler in Persian	2	1

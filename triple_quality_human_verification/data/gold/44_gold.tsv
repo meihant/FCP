@@ -1,0 +1,33 @@
+subject	relation	object
+increase in number of different vaccines administered to children before entry into schools	may_be_due_to	government mandates and support
+filing of patents on vaccine development processes	can_be_viewed_as	obstacle to development of new vaccines
+protection of innovation regarding vaccines	is_often_made_through	patent of processes used on development of new vaccines
+protection of innovation regarding vaccines	is_often_made_through	protection of secrecy
+vaccine production	has	several stages
+vaccine production	first_stage	generation of antigen
+antigen	is_generated	by growing viruses on primary cells
+virus	is_grown	on primary cells such as chicken eggs
+virus	is_grown	for influenza
+antigen	is_generated	by growing viruses on continuous cell lines
+virus	is_grown	on continuous cell lines such as cultured human cells
+virus	is_grown	for hepatitis A
+antigen	is_generated	by growing bacteria in bioreactors
+bacteria	is_grown	in bioreactors
+bacteria	is_grown	for Haemophilus influenzae type b
+antigen	is_generated	by generating recombinant protein derived from viruses or bacteria
+recombinant protein	is_generated	in yeast
+recombinant protein	is_generated	in bacteria
+recombinant protein	is_generated	in cell cultures
+antigen	is_isolated_from	antigen-producing cells
+inactivated virus	may_require_no	further purification
+recombinant protein	needs	many operations involving ultrafiltration and column chromatography
+adjuvant	enhances	immune response of antigen
+stabilizers	increase	storage life
+preservatives	allow	use of multidose vials
+combination-vaccine development	is_complicated_by	ingredient incompatibilities
+vaccine production techniques	are_evolving	continuously
+cultured mammalian cells	are_expected_to_become_increasingly_important	compared to conventional options such as chicken eggs
+recombination technology that produces genetically detoxified vaccine	is_expected_to_grow_in_popularity	for production of bacterial vaccines that use toxoids
+combination vaccines	are_expected_to_decrease_undesirable_interactions	by using pathogen-associated molecular patterns
+India	produced	60 percent of world's vaccine
+India	produced	$900 million worth of vaccine

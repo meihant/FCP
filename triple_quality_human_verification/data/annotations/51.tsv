@@ -1,0 +1,28 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	American	takes	Supreme Court nominations seriously	3	1
+1	Supreme Court	resolves	vexing disagreements	2	1
+2	vexing disagreements	involves	most vital issues	3	1
+3	vexing disagreements	involves	democratic being	1	0
+4	First Amendment rights	involves	core of democratic being	3	1
+5	First Amendment	has_not_fared_well	during last three terms	3	1
+6	Supreme Court	accepted_for_review	fewer free-expression-related cases	3	1
+7	Supreme Court	recognized_first_amendment_claims	unusually stingy	1	0
+8	free-expression cases	rendered	15 decisions	3	1
+9	First Amendment	faring_in_future	depends_on	1	0
+10	Chief Justice John Roberts	differs_from	William Rehnquist	1	0
+11	Miers	differs_from	O'Connor	1	0
+12	justices	hear_arguments	next 12 months	3	1
+13	justices	review_briefs	next 12 months	3	1
+14	justices	render_opinions	next 12 months	3	1
+15	Supreme Court decisions	determine	scope of First Amendment freedoms	3	1
+16	First Amendment freedoms	enable_participation_in	political issues	3	1
+17	First Amendment freedoms	enable_participation_in	cultural issues	3	1
+18	First Amendment freedoms	enable_participation_in	religious issues	3	1
+19	Supreme Court	will_review	state laws regulating campaign contributions	3	1
+20	Supreme Court	will_review	state laws regulating campaign expenditures	3	1
+21	compelled speech	is_at_issue_in	Supreme Court case	3	1
+22	government funding of speech	is_at_issue_in	Supreme Court case	3	1
+23	coalition of university law schools	object_to	military's ban against acknowledged homosexuals	2	1
+24	coalition of university law schools	claims_violation_by	required campus access for military recruiters	1	0
+25	Brazilian religious sect import case	tests_limits_of	free exercise of religion	3	1
+26	Supreme Court	will_review	federal prohibition affecting Brazilian religious sect	3	1

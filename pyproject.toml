@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fcp-research"
+version = "0.1.0"
+description = "Anonymous research code for factual reconstruction pretraining and evaluation"
+requires-python = ">=3.11"
+
+[tool.setuptools]
+py-modules = ["fcp_inference", "triple_extraction", "generate"]
+
+[tool.setuptools.packages.find]
+include = ["train*", "evaluation*", "triples_extraction_pipeline*", "triple_quality_human_verification*"]
+exclude = ["evaluation.parametric_knowledge_probing.factscore.vendor*"]
+
+[tool.setuptools.package-data]
+triple_quality_human_verification = ["data/manifest.json", "data/annotations/*.tsv", "data/gold/*.tsv", "data/texts/*.txt"]

@@ -1,0 +1,29 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	American victory	resulted_in	loss of Mexico's northern territories	3	1
+1	loss of Mexico's northern territories	located_from	California	3	1
+2	loss of Mexico's northern territories	located_to	New Mexico	3	1
+3	loss of Mexico's northern territories	determined_by	Treaty of Guadalupe Hidalgo	3	1
+4	Treaty of Guadalupe Hidalgo	ratified_by	United States	2	1
+5	Treaty of Guadalupe Hidalgo	ratified_by	Mexico	2	1
+6	Treaty of Guadalupe Hidalgo	contained_provisions	honoring land titles	2	1
+7	United States	eliminated	provisions for honoring land titles	1	0
+8	United States	eliminated	provisions for honoring land titles of newly absorbed Mexican citizens	2	1
+9	American opposition	included	Abraham Lincoln	3	1
+10	American opposition	included	John Quincy Adams	3	1
+11	American opposition	included	Henry David Thoreau	3	1
+12	Mexican-American War	proved_popular	with Americans	3	1
+13	United States' victory	boosted	American patriotism	3	1
+14	United States' victory	boosted	belief in Manifest Destiny	3	1
+15	large chromolithograph	distributed_in	1848	3	1
+16	large chromolithograph	distributed_by	Nathaniel Currier	3	1
+17	large chromolithograph	distributed_by	Currier and Ives	1	0
+18	Currier and Ives	served_as	sole agent	1	0
+19	lithographers	copied_from	painting	3	1
+20	painting	created_by	Walker	3	1
+21	current location of original painting	is_unknown	location	2	1
+22	print	made_when	original painting was owned by Captain B. S. Roberts	3	1
+23	original artist	attributed_to	William Aiken Walker	3	1
+24	original artist	attributed_to	Henry A. Walke	3	1
+25	William Aiken Walker	lived	Charleston	2	1
+26	William Aiken Walker	lived	ca 1838-1921	3	1
+27	William Aiken Walker	worked_with	Currier and Ives	3	1

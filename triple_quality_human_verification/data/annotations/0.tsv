@@ -1,0 +1,63 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	document	number	24	3	1
+1	document	update_date	March 2011	1	0
+2	document	can_be_downloaded_by	clicking operation	2	1
+3	document	can_be_print_by	clicking operation	1	0
+4	parents	are_first_to_recognize(usually)	children with emotional problems	3	1
+5	parents	are_first_to_recognize(usually)	children with behavior problems	3	1
+6	parents	difficult_to_seek_help_from	experts	0	0
+7	parents	painful_to_seek_help_from	experts	0	0
+8	first step in solving mental abnormalities in children	is	a gently talk	0	0
+9	open talk	is	helpful	3	1
+10	parents	can_talk_with	child's physicians	3	1
+11	parents	can_talk_with	child's teachers	3	1
+12	parents	can_talk_with	child's members of the clergy	3	1
+13	parents	can_talk_with	other adults who know the child well	3	1
+14	mental abnormalities in children	indicated_by	marked fall in school performance	3	1
+15	mental abnormalities in children	indicated_by	poor grades in school	2	1
+16	mental abnormalities in children	indicated_by	severe worry	3	1
+16	mental abnormalities in children	indicated_by	severe anxiety	3	1
+17	mental abnormalities in children	indicated_by	regular refusal to go to school	3	1
+18	mental abnormalities in children	indicated_by	regular refusal to go to sleep	3	1
+19	mental abnormalities in children	indicated_by	regular refusal to take part in activities	3	1
+20	mental abnormalities in children	indicated_by	frequent physical complaints	3	1
+21	mental abnormalities in children	indicated_by	hyperactivity	3	1
+22	mental abnormalities in children	indicated_by	fidgeting	3	1
+23	mental abnormalities in children	indicated_by	constant movement beyond regular playing	3	1
+24	mental abnormalities in children	indicated_by	persistent nightmares	3	1
+25	mental abnormalities in children	indicated_by	persistent disobedience 	3	1
+26	mental abnormalities in children	indicated_by	persistent aggression to authority figures	3	1
+27	mental abnormalities in children	indicated_by	provocative opposition to authority figures	3	1
+28	mental abnormalities in children	indicated_by	frequent, unexplainable temper tantrums	3	1
+29	mental abnormalities in children	indicated_by	threatens to harm oneself	2	1
+29	mental abnormalities in children	indicated_by	threatens to kill oneself	2	1
+30	mental abnormalities in children	indicated_by	inability to cope with problems	3	1
+31	mental abnormalities in children	indicated_by	inability to cope with daily activities	3	1
+32	mental abnormalities in children	indicated_by	changes in sleeping	3	1
+33	mental abnormalities in children	indicated_by	changes in eating habits	3	1
+34	mental abnormalities in children	indicated_by	extreme difficulties in concentrating	3	1
+35	mental abnormalities in children	indicated_by	sexual acting out	3	1
+36	mental abnormalities in children	indicated_by	sustained, prolonged depression	3	1
+37	mental abnormalities in children	indicated_by	poor appetite	3	1
+38	mental abnormalities in children	indicated_by	difficulty sleeping	3	1
+39	mental abnormalities in children	indicated_by	thoughts of death 	3	1
+41	mental abnormalities in children	indicated_by	repeated use of alcohol	3	1
+42	mental abnormalities in children	indicated_by	repeated use of drugs	3	1
+43	mental abnormalities in children	indicated_by	intense fear of becoming obese	3	1
+44	mental abnormalities in children	indicated_by	excessive dieting	3	1
+45	mental abnormalities in children	indicated_by	throwing up	3	1
+46	mental abnormalities in children	indicated_by	using laxatives to loose weight	3	1
+47	mental abnormalities in children	indicated_by	threatens to harm others	2	1
+48	mental abnormalities in children	indicated_by	self-injury	3	1
+48	mental abnormalities in children	indicated_by	self destructive behavior	3	1
+48	mental abnormalities in children	indicated_by	frequent outbursts of anger	3	1
+48	mental abnormalities in children	indicated_by	frequent outbursts of aggression	3	1
+48	mental abnormalities in children	indicated_by	repeated threatens to run away	3	1
+48	mental abnormalities in children	indicated_by	consistent violation of the rights of others	3	1
+40	mental abnormalities in children	indicated_by	opposition to truancy	2	1
+48	mental abnormalities in children	indicated_by	opposition to thefts 	2	1
+48	mental abnormalities in children	indicated_by	opposition to vandalism	2	1
+48	mental abnormalities in children	indicated_by	strange thoughts	3	1
+48	mental abnormalities in children	indicated_by	strange beliefs	3	1
+48	mental abnormalities in children	indicated_by	strange feelings	3	1
+48	mental abnormalities in children	indicated_by	unusual behaviors	3	1

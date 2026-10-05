@@ -1,0 +1,21 @@
+subject	relation	object
+glycemic index	uses	1-to-100 scale
+glycemic index	indicates	carbohydrate absorption rate
+glycemic index	indicates	effect on blood-sugar level
+glucose	has_glycemic_index	100
+glycemic index	classifies	carbohydrate foods
+glycemic-index values	vary_with	volunteer subjects
+glycemic index	was_designed_to_assist	diabetes patients
+glycemic index	was_designed_to_help_manage	blood-sugar levels
+dietitians	use	glycemic index
+weight-management experts	use	glycemic index
+glycemic index	is_used_as_tool_in	obesity treatment
+glycemic index	is_used_as_tool_to_manage	food cravings
+glycemic index	is_used_as_tool_to_manage	appetite swings
+glycemic index	is_used_as_tool_to_improve	eating habits
+blood-glucose rise	is_influenced_by	carbohydrate type
+blood-glucose rise	is_influenced_by	carbohydrate quantity
+glycemic index	rates	50 g of digestible carbohydrate
+glycemic index	may_be_inappropriate_for	foods with little carbohydrate
+Harvard University researchers	coined	glycemic load
+glycemic load	applies_glycemic_index_to	normal serving size

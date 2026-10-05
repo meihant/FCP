@@ -1,0 +1,55 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Advisory Committee on Immunization Practices	recommends	routine vaccination of children against	0	0
+1	routine vaccination of children against	includes	hepatitis A	0	0
+2	routine vaccination of children against	includes	hepatitis B	0	0
+3	routine vaccination of children against	includes	polio	0	0
+4	routine vaccination of children against	includes	mumps	0	0
+5	routine vaccination of children against	includes	measles	0	0
+6	routine vaccination of children against	includes	rubella	0	0
+7	routine vaccination of children against	includes	diphtheria	0	0
+8	routine vaccination of children against	includes	pertussis	0	0
+9	routine vaccination of children against	includes	tetanus	0	0
+10	routine vaccination of children against	includes	HiB	0	0
+11	routine vaccination of children against	includes	chickenpox	0	0
+12	routine vaccination of children against	includes	rotavirus	0	0
+13	routine vaccination of children against	includes	influenza	0	0
+14	routine vaccination of children against	includes	meningococcal disease	0	0
+15	routine vaccination of children against	includes	pneumonia	0	0
+16	large number of vaccines and boosters recommended	results_in	problems with achieving full compliance	3	1
+17	problems with achieving full compliance	caused_by	large number of vaccines and boosters recommended	1	0
+18	notification systems	instituted_to	combat declining compliance rates	3	1
+19	combination injections	marketed	as	0	0
+20	combination injections	provides_protection_against	multiple diseases	3	1
+21	Pneumococcal conjugate vaccine	is	combination injection	3	1
+22	MMRV vaccine	is	combination injection	3	1
+23	specific vaccines	recommended_at	other ages	3	1
+24	specific vaccines	recommended_at	for repeated injections throughout life	3	1
+25	measles	is	specific vaccine	1	0
+26	tetanus	is	specific vaccine	1	0
+27	influenza	is	specific vaccine	1	0
+28	pneumonia	is	specific vaccine	1	0
+29	pregnant women	screened_for	continued resistance to rubella	3	1
+30	human papillomavirus vaccine	recommended_in	United States	3	1
+31	vaccine recommendations for the elderly	concentrate_on	pneumonia	3	1
+32	vaccine recommendations for the elderly	concentrate_on	influenza	3	1
+33	pneumonia	more_deadly_to	elderly	3	1
+34	influenza	more_deadly_to	elderly	3	1
+35	shingles vaccine	introduced_in	2006	3	1
+36	shingles vaccine	protects_against	shingles	2	1
+37	shingles	caused_by	chickenpox virus	3	1
+38	chickenpox virus	usually_affects	elderly	2	1
+39	Edward Jenner	heard	milkmaid boast	3	1
+40	milkmaid	believed_cowpox_prevented	smallpox	3	1
+41	milkmaid	had	cowpox	3	1
+42	cowpox	has	very mild effect in humans	3	1
+43	Edward Jenner	took	pus from the hand of a milkmaid with cowpox	3	1
+44	Edward Jenner	inoculated	8-year-old boy	3	1
+45	Edward Jenner	variolated	boy's arm with smallpox	3	1
+46	Edward Jenner's cowpox inoculation	protected	boy from smallpox	1	0
+47	Edward Jenner	demonstrated	efficacy of procedure on infant	3	1
+48	vaccination with cowpox	safer_than	smallpox inoculation	3	1
+49	smallpox inoculation	banned_in	1840	3	1
+50	Louis Pasteur	developed	rabies vaccine	3	1
+51	rabies vaccine	generalized_idea_of	Jenner's idea	2	1
+52	vaccines	considered_as	matter of national prestige	3	1
+53	compulsory vaccination laws	passed_in	nineteenth century	3	1

@@ -1,0 +1,27 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Religious Land Use and Institutionalized Persons Act	is_abbreviated_as	RLUIPA	0	0
+1	Religious Land Use and Institutionalized Persons Act	sets	more stringent review standard	3	1
+2	government	cannot_impose_under_rluipa	substantial burden on inmate religious exercise	3	1
+3	generally applicable rule	does_not_exempt	government from RLUIPA	2	1
+4	inmate religious practices	can_be_limited_for	compelling government interest	3	1
+5	limitation of inmate religious practices	must_use	least restrictive means	3	1
+6	Religious Land Use and Institutionalized Persons Act	was_enacted_in	September 2000	3	1
+7	Religious Land Use and Institutionalized Persons Act	had_not_been_interpreted_by	courts	3	1
+8	impact of RLUIPA on prison regulations	was	unclear	3	1
+9	First Amendment	prohibits	content-based government censorship of speech	1	0
+10	government	can_limit	time of speech	3	1
+11	government	can_limit	place of speech	3	1
+12	government	can_limit	manner of speech	3	1
+13	inmates	have_more_limited	First Amendment rights than other citizens	2	1
+14	content-based restrictions on inmate speech	may_be_allowed_for	security reasons	3	1
+15	United States Court of Appeals for the 10th Circuit	upheld	withholding entire issues of Muhammad Speaks	3	1
+16	articles in Muhammad Speaks	advocated	racial hatred	3	1
+17	articles in Muhammad Speaks	advocated	religious hatred	3	1
+18	articles in Muhammad Speaks	advocated	national hatred	3	1
+19	United States Court of Appeals for the 10th Circuit	found	Muhammad Speaks articles created danger of violence	1	0
+20	Muhammad Speaks decision	predated	Religious Land Use and Institutionalized Persons Act	2	1
+21	constitutional prison-publication restrictions	require	individualized material review	3	1
+22	constitutional prison-publication restrictions	require	notification to inmates	3	1
+23	constitutional prison-publication restrictions	require	opportunity for decision review	3	1
+24	blanket bans on literature from particular groups	tend_to_be_found	unconstitutional	3	1
+25	constitutionality of prison-publication restriction	is	fact-specific	3	1

@@ -1,0 +1,79 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	CEA	tackles	telecommunication	1	0
+1	CEA	tackles	nuclear medicine	2	1
+2	CEA	tackles	radiotherapy	1	0
+3	CEA	tackles	medical imaging	1	0
+4	CEA	researches	biotechnology	3	1
+5	CEA	researches	molecular labelling	3	1
+6	CEA	researches	biomolecular engineering	3	1
+7	CEA	researches	structural biology	3	1
+8	CEA	shares	knowledge	3	1
+9	CEA	shares	know-how	3	1
+10	CEA	shares	education	1	0
+11	CEA	shares	training	1	0
+12	CEA	shares	National Institute for Nuclear Sciences and Technologies INSTN	0	0
+13	CEA	manages	priority patents	3	1
+14	CEA	manages	over 300	1	0
+15	CEA	is_active_in	creation of clusters	3	1
+16	CEA	conceives	nuclear warhead	3	1
+17	CEA	builds	nuclear warhead	3	1
+18	CEA	maintains	nuclear warhead	3	1
+19	CEA	dismantles	nuclear warhead	3	1
+20	CEA	conceives	French deterrence force	1	0
+21	CEA	builds	French deterrence force	1	0
+22	CEA	maintains	French deterrence force	1	0
+23	CEA	dismantles	French deterrence force	1	0
+24	CEA	helps	fight against nuclear weapons	3	1
+25	CEA	helps	fight against biological weapons	3	1
+26	CEA	helps	fight against chemical weapons	3	1
+27	CEA	helps	NRBC program	2	1
+28	CEA	has_missions_similar_to	Department of Energy	3	1
+29	CEA	has_missions_similar_to	United States	1	0
+30	CEA	has_network_of	counselor or representatives	3	1
+31	CEA	has_network_of	French Embassies	1	0
+32	French Nuclear Safety Authority ASN	created_in	2006	3	1
+33	French Nuclear Safety Authority ASN	created_from	DSIN	3	1
+34	French Nuclear Safety Authority ASN	created_from	Directorate for the Safety of Nuclear Facilities	3	1
+35	French Nuclear Safety Authority ASN	is_an	independent administrative authority	3	1
+36	French Nuclear Safety Authority ASN	is_tasked_with	regulating nuclear safety	3	1
+37	French Nuclear Safety Authority ASN	is_tasked_with	radiation protection	3	1
+38	French Nuclear Safety Authority ASN	protects	workers	3	1
+39	French Nuclear Safety Authority ASN	protects	patients	3	1
+40	French Nuclear Safety Authority ASN	protects	public	3	1
+41	French Nuclear Safety Authority ASN	protects	environment	3	1
+42	French Nuclear Safety Authority ASN	protects	risks involved in nuclear activities	1	0
+43	French Nuclear Safety Authority ASN	contributes_to	informing public	3	1
+44	French Nuclear Safety Authority ASN	carries_out	inspections	3	1
+45	French Nuclear Safety Authority ASN	may_pronounce	sanctions	3	1
+46	French Nuclear Safety Authority ASN	may_pronounce	suspension of operation of an installation	3	1
+47	French Institute for Radioprotection and Nuclear Safety IRSN	created_in	2001	3	1
+48	French Institute for Radioprotection and Nuclear Safety IRSN	created_by_merging	Protection and Nuclear Safety Institute IPSN	2	1
+49	French Institute for Radioprotection and Nuclear Safety IRSN	created_by_merging	Ionizing radiations Protection Office OPRI	2	1
+50	French Institute for Radioprotection and Nuclear Safety IRSN	is	public establishment	3	1
+51	French Institute for Radioprotection and Nuclear Safety IRSN	is	industrial and commercial nature	1	0
+52	French Institute for Radioprotection and Nuclear Safety IRSN	placed_under_joint_authority_of	Ministries of the Environment	2	1
+53	French Institute for Radioprotection and Nuclear Safety IRSN	placed_under_joint_authority_of	Ministries of Health	2	1
+54	French Institute for Radioprotection and Nuclear Safety IRSN	placed_under_joint_authority_of	Ministries of Industry	2	1
+55	French Institute for Radioprotection and Nuclear Safety IRSN	placed_under_joint_authority_of	Ministries of Research	2	1
+56	French Institute for Radioprotection and Nuclear Safety IRSN	placed_under_joint_authority_of	Ministries of Defense	2	1
+57	French Institute for Radioprotection and Nuclear Safety IRSN	is_expert_in	safety research	2	1
+58	French Institute for Radioprotection and Nuclear Safety IRSN	is_expert_in	specialized assessments	2	1
+59	French Institute for Radioprotection and Nuclear Safety IRSN	is_expert_in	nuclear and radiological risk	2	1
+60	French Institute for Radioprotection and Nuclear Safety IRSN	serves	public authorities	3	1
+61	French Institute for Radioprotection and Nuclear Safety IRSN	has_work_complementary_to	French Nuclear Safety Authority ASN	2	1
+62	French Institute for Radioprotection and Nuclear Safety IRSN	has_scope_of_activities	environment and response	3	1
+63	French Institute for Radioprotection and Nuclear Safety IRSN	has_scope_of_activities	human radiological protection	3	1
+64	French Institute for Radioprotection and Nuclear Safety IRSN	has_scope_of_activities	research on the prevention of major accidents	3	1
+65	French Institute for Radioprotection and Nuclear Safety IRSN	has_scope_of_activities	power reactor safety	3	1
+66	French Institute for Radioprotection and Nuclear Safety IRSN	has_scope_of_activities	fuel cycle facility safety	3	1
+67	French Institute for Radioprotection and Nuclear Safety IRSN	has_scope_of_activities	research installation safety	3	1
+68	French Institute for Radioprotection and Nuclear Safety IRSN	has_scope_of_activities	waste management safety	3	1
+69	French Institute for Radioprotection and Nuclear Safety IRSN	has_scope_of_activities	nuclear defense expertise	3	1
+70	National radioactive Waste Management Agency ANDRA	created_in	1991	3	1
+71	National radioactive Waste Management Agency ANDRA	is	public industrial and commercial organization	3	1
+72	National radioactive Waste Management Agency ANDRA	operates_independently_of	waste producers	3	1
+73	National radioactive Waste Management Agency ANDRA	is_responsible_for	long-term management of radioactive waste	2	1
+74	National radioactive Waste Management Agency ANDRA	is_responsible_for	radioactive waste produced in France	3	1
+75	National radioactive Waste Management Agency ANDRA	under_supervision_of	French Ministries for Energy	2	1
+76	National radioactive Waste Management Agency ANDRA	under_supervision_of	French Ministries for Research	2	1
+77	National radioactive Waste Management Agency ANDRA	under_supervision_of	French Ministries for the Environment	2	1

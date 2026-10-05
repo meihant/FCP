@@ -1,0 +1,11 @@
+subject	relation	object
+ultrasound in the 7th or 8th month	is_more_reliable_than	the Chinese pregnancy calendar
+ultrasound	is_used_to_monitor	the development of child
+ultrasound	is_more_accurate_after	22_to_26_weeks_of_pregnancy
+sperm with Y chromosome	have_higher_probability_of	reaching the ovum earlier
+sperm with X chromosome	are_more_viable_than	sperm with Y chromosome
+sperm with X chromosome	can_survive_longer_in	the female reproductive tract
+methods to control the baby gender	contain	adjust sexual contact based on ovulation
+methods to control the baby gender	do_not_contains	biological rhythms calculations
+methods to control the baby gender	do_not_contains	astrological forecasts
+ultrasound to detect the baby gender	is_more_reliable	after 22-26 weeks

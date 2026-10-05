@@ -1,0 +1,57 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Mexican America	is	sampling of objects	2	1
+1	Mexican America	contains_objects_from	National Museum of American History	2	1
+2	Mexican America	reflects	history of Mexican presence in the United States	3	1
+3	Mexican America	illustrates	fundamentally American story	3	1
+4	Mexican America	presents	centuries-old encounter	3	1
+5	centuries-old encounter	involved	distinct communities	3	1
+6	distinct communities	clashed_over	land	3	1
+7	distinct communities	clashed_over	culture	3	1
+8	distinct communities	clashed_over	livelihood	3	1
+9	definitions of Mexico	have_changed_over	time	3	1
+10	boundaries of Mexico	have_changed_over	time	3	1
+11	Mexico City region	was_known_as	Mexico	3	1
+12	definitions and boundaries of Mexico	have_changed	over time	2	1
+13	Mexico	included	Aztec Empire	2	1
+14	Mexico	included	Náhautl-speaking area around modern Mexico City	2	1
+15	Spanish colonizers	renamed	Mexico	3	1
+16	Mexico	was_renamed_as	New Spain	3	1
+17	New Spain	lasted_for	300 years	3	1
+18	Mexico	reborn_in	1821	3	1
+19	sovereign Mexico	had_borders_from	California	2	1
+20	sovereign Mexico	had_borders_to	Guatemala	2	1
+21	Mexico	was_a_huge_and_ancient_land	of ethnically diverse regions	3	1
+22	Mexico	was_a_huge_and_ancient_land	of linguistically diverse regions	3	1
+23	Mexico	was_a_huge_and_ancient_land	of economically diverse regions	3	1
+24	Mexico	struggled_for	national unity	3	1
+25	Texas	then_part_of	Mexican state of Coahuila y Tejas	3	1
+26	Texas	was_a_frontier_region	far from	2	1
+27	Texas	far_from	dense cities	3	1
+28	Texas	far_from	fertile valleys	3	1
+29	Texas	far_from	central Mexico	3	1
+30	Texas	a_place_where	immigrants were recruited	3	1
+31	immigrants	originated_from	United States	3	1
+32	immigrants	declared	Mexican territory an independent republic	3	1
+33	Mexican territory	independent_republic	in 1836	3	1
+34	independent Texas republic	later_became	U.S. state	2	1
+35	state	first_cauldron_of_mexican_american_culture	in 1836	3	1
+36	Mexico	government	weaker neighbor	2	1
+37	Mexico	weaker_neighbor_of	expansionist United States	3	1
+38	Mexico	had_lost	California	3	1
+39	Mexico	had_lost	Nevada	3	1
+40	Mexico	had_lost	Utah	3	1
+41	Mexico	had_lost	Arizona	3	1
+42	Mexico	had_lost	New Mexico	3	1
+43	Mexico	had_lost	Texas	3	1
+44	Mexico	had_lost	parts of Colorado	3	1
+45	Mexico	had_lost	parts of Wyoming	3	1
+46	Mexico	in_spite_of	imposition of a new border	3	1
+47	historical and living presence of Spaniards	remained	defining force	3	1
+48	historical and living presence of Mexicans	remained	defining force	3	1
+49	historical and living presence of indigenous peoples	remained	defining force	3	1
+50	historical and living presence of mixed descendants	remained	defining force	3	1
+51	defining force	in_the_creation_of	American West	2	1
+52	“La América Mexicana”	provenance_from	Museo Nacional de Historia Americana	1	0
+53	“La América Mexicana”	reflects	history of Mexican presence in the United States	1	0
+54	“La América Mexicana”	illustrates	fundamentally American story	1	0
+55	“La América Mexicana”	presents	centuries-old encounter	1	0

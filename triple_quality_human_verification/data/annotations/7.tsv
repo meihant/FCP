@@ -1,0 +1,33 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Zagreb mummy	is_collected_by	the Archeological museum	0	0
+1	the Archeological museum	is_located_in	 Zagreb	3	1
+2	Zagreb mummy	has_name	Nesi-hensu	2	1
+3	Nesi-hensu	is_the_wife_of	Aher-hensu	3	1
+4	Aher-hensu	has_role	the divine tailor of Thebes	2	1
+5	Nesi-hensu	is_wrapped_in	cut ribbons of Zagreb linen book	3	1
+6	the Zagreb linen book	is_wrtten_in	Etruscan language	3	1
+7	the Zagreb linen book	is	the longest preserved text in Etruscan language	3	1
+8	the Zagreb linen book	is	the only preserved sample of linen book in the entire Ancient world	3	1
+9	In Style	is_a	American magazine 	3	1
+10	In Style	published	the list of seven top world destinations	3	1
+11	the list of seven top world destinations	is_included_in	Croatia	0	0
+12	reason to visit Croatia	is	 rich historical-cultural heritage	3	1
+13	reason to visit Croatia	is	 natural beauties	3	1
+14	reason to visit Croatia	is	 clean sea	3	1
+15	the list of top seven places	includes	Kenya	3	1
+16	the list of top seven places	includes	South Africa	3	1
+17	the list of top seven places	includes	London	3	1
+18	the list of top seven places	includes	Greek island Santorini 	3	1
+19	the list of top seven places	includes	American Aspzxdcfghjkl	0	0
+20	the cannon	is_located_on	the top of tower Lotrščak	3	1
+21	the cannon fire	time	exactly at noon	3	1
+22	the cannon fire	has_a_duration_of	over one hundred and ten years	0	0
+23	the cannon fire	is_in_memory_of	an event from Zagreb history	3	1
+24	the cannon event	is_about	the Grič canon	3	1
+25	the Grič canon	fired	a discharge	3	1
+26	the Grič canon	fired_from	Lotrščak	3	1
+27	the Grič canon	fired_towards	the Turkish camp	3	1
+28	the Turkish camp	is_located_across	the Sava river	3	1
+29	the discharge	blew_out	a rooster or a turkey	3	1
+30	the rooster	is_taken_to	Pasha	3	1
+31	the cannon event	caused	the retreat of the Turks	3	1

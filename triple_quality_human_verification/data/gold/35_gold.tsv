@@ -1,0 +1,27 @@
+subject	relation	object
+reasonableness of prison regulations	depends_on	prison security level
+prison administrative challenges	include	prison crowding
+prison administrative challenges	include	volume of incoming mail
+Supreme Court	does_not_allow	content regulation of outgoing inmate mail
+outgoing inmate mail	can_be_searched_for	contraband
+content regulation of outgoing inmate mail	implicates	First Amendment rights of non-prisoner addressees
+prison regulations	can_prohibit_in_outgoing_mail	escape plans
+prison regulations	can_prohibit_in_outgoing_mail	threats
+prison regulations	can_prohibit_in_outgoing_mail	running a business
+prison regulations	can_prohibit_in_outgoing_mail	blackmail
+prisoner correspondence with extremist groups	cannot_be_banned_solely_for	correspondence content
+inmates	can_be_prevented_from_distributing	prison newsletter operated as a business
+attorney-client prison correspondence	is_subject_to	special rules
+prison correspondence implicating court access	is_subject_to	special rules
+prison officials	can_forbid	correspondence between incarcerated individuals
+prison officials	can_ban	former inmates from visiting prisons
+prison officials	can_ban	visitors who previously broke visiting rules
+extremist missionaries	can_be_barred_under	generally applicable visiting rules
+prisons	can_create	request procedures for visiting ministers
+prisons	can_require	external religious-organization sponsorship of visiting ministers
+prison officials	can_exclude	visiting missionaries who advocate violence
+prison officials	can_exclude	visiting missionaries who foment prison unrest
+prison officials	can_exclude	visiting missionaries who encourage racial tension
+RLUIPA	requires	least restrictive means for limiting clergy visits
+prison officials	have_no_duty_to_hire	minister for every represented denomination
+visiting-minister compensation	must_be	equal across denominations

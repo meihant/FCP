@@ -1,0 +1,18 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Session 40	has_theme	The Interstellar Medium	3	1
+1	Session 40	is_a	Display session	3	1
+2	Session 40	date	Tuesday, June 09	2	1
+3	Gamma Ray Burst (GRB) explosions above 10^7 K	create	kpc-size shells in the interstellar media (ISM) of spiral galaxies	1	0
+4	Gamma Ray Burst (GRB) explosions above 10^7 K	create	kpc-size holes in the interstellar media (ISM) of spiral galaxies	1	0
+5	Disk blowout	major_cause_for	energy loss in Gamma Ray Burst (GRB) explosions	3	1
+6	the bubble of Gamma Ray Burst (GRB) explosions	has_expansion_range	a kpc diameter	3	1
+7	shells formed by Gamma Ray Burst (GRB) explosions	is_different_to	shells formed by multiple supernovae	2	1
+8	shells formed by multiple supernovae	has_problem	radiative cooling	0	0
+9	shells formed by multiple supernovae	has_problem	evaporative losses	0	0
+10	shells formed by multiple supernovae	has_problem	disk blow-out	0	0
+11	evidence	is_summarized_for	giant shells	3	1
+12	giant shells	have_energies_of	~10^53 ergs	3	1
+13	some giant shells	contain	no obvious central star clusters	2	1
+14	some giant shells	may_be	Gamma Ray Burst (GRB) remnants	2	1
+15	sufficiently old clusters	would_be	hard to detect	2	1
+16	the expected frequency of GRBs in normal galaxies	can_account_for	the number of such shells	2	1

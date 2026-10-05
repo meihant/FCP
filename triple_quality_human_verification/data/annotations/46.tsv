@@ -1,0 +1,29 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	canine vaccines	include	leptospirosis	2	1
+1	canine vaccines	include	bordatella	2	1
+2	canine vaccines	include	canine parainfluenza virus	2	1
+3	canine vaccines	include	Lyme disease	2	1
+4	tailor-made vaccines	use	immune-response principles	3	1
+5	vaccine development	has_trends	progress in translatory medicine	0	0
+6	vaccine development	has_trends	demographics	0	0
+7	vaccine development	has_trends	regulatory science	0	0
+8	vaccine development	has_trends	political responses	0	0
+9	vaccine development	has_trends	cultural responses	0	0
+10	vaccine development	has_trends	social responses	0	0
+11	experimental vaccine CYT006-AngQb	investigated_as	possible treatment for high blood pressure	3	1
+12	World News (WN) Network	created	privacy statement	3	1
+13	World News (WN) Network	purpose_of_privacy_statement	demonstrating commitment to user privacy	2	1
+14	World News (WN) Network	discloses	information gathering and dissemination practices for wn.com	3	1
+15	World News (WN) Network	discloses	information gathering and dissemination practices for e-mail newsletters	3	1
+16	World News (WN) Network	does_not_collect	personally identifiable information	2	1
+17	World News (WN) Network	collects	personally identifiable information provided by users	3	1
+18	World News (WN) Network	may_retain	other companies and individuals	2	1
+19	World News (WN) Network	provides_access_to	personally identifiable information	2	1
+20	World News (WN) Network	provides_staff_access_to	personally identifiable information needed for staff functions	2	1
+21	World News (WN) Network	may_disclose	any information	2	1
+22	World News (WN) Network	may_disclose	personally identifiable information	2	1
+23	World News (WN) Network	may_disclose	information required by applicable law	3	1
+24	World News (WN) Network	may_disclose	information required by regulation	3	1
+25	World News (WN) Network	may_disclose	information required by legal proceedings	3	1
+26	World News (WN) Network	may_disclose	information required by governmental requests	3	1
+27	World News (WN) Network	does_not_want	user to receive unwanted e-mail	3	1

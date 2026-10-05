@@ -1,0 +1,34 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Alzheimer's disease	has	dark downside	0	0
+1	Rush University Alzheimer's disease study	was_released_on	Wednesday	3	1
+2	Rush University Alzheimer's disease study	found	rapid decline after delayed dementia symptoms	3	1
+3	dementia symptoms	become_evident	Alzheimer's disease	1	0
+4	Alzheimer's disease	diagnosed_in	patients	1	0
+5	mental decline	come_with	frightening speed	3	1
+6	finding	published_in	journal Neurology	3	1
+7	Rush University Alzheimer's disease study	followed_1157_seniors_for	average of just over 11 years	3	1
+8	study participants	engaged_in	mentally challenging activities	3	1
+9	researchers from Rush University Medical Center Alzheimer's Disease Center	made_periodic_assessments_of	study participants' cognitive health	3	1
+10	researchers from Rush University Medical Center Alzheimer's Disease Center	traced_trajectories_of	brain health	3	1
+11	participants	diagnosed_with	Alzheimer's disease	2	1
+12	participants	found_to_have	mild cognitive impairment	2	1
+13	mild cognitive impairment	is	intellectual problems	3	1
+14	mild cognitive impairment	less_severe_than	Alzheimer's disease	3	1
+15	mild cognitive impairment	often_precede	Alzheimer's disease diagnosis	3	1
+16	participants' mental function	showed_yearly_declines	yearly	1	0
+17	participants who had been diagnosed with Alzheimer's disease	had_steepest_downward_trajectories	mental decline	2	1
+18	participants who had been diagnosed with Alzheimer's disease	reported_high_levels_of	mental engagement	1	0
+19	Alzheimer's sufferers with low intellectual stimulation	showed_more_gradual_decline_in	mental function	3	1
+20	study results	suggest	benefit of delaying initial appearance of cognitive impairment	2	1
+21	study results	suggest	comes at cost of more rapid dementia progression	2	1
+22	intellectually active Alzheimer's disease patients	show	rapid decline after diagnosis	3	1
+23	findings	support	common observation	1	0
+24	findings	underscore	growing body of evidence	1	0
+25	bright and mentally-active	may_not_beat	Alzheimer's disease	3	1
+26	bright and mentally-active	can_hold_off	ravages of Alzheimer's disease	3	1
+27	mentally active people	delay_alzheimer_disease_longer_than	less mentally active people	3	1
+28	Dr. John M. Ringman	sees_regular_evidence_of	phenomenon	2	1
+29	Dr. John M. Ringman	observes_in_clinical_work	cognitive reserve phenomenon	3	1
+30	brain-imaging scans	detect	physical signs of Alzheimer's disease	3	1
+31	brain-imaging scans	detect	physical signs of Alzheimer's disease while patient is still alive	2	1
+32	patients with history of intensive mental engagement	develop	cognitive reserve	3	1

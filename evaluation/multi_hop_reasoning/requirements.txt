@@ -1,0 +1,4 @@
+-r ../../requirements.txt
+datasets==4.0.0
+numpy>=1.26
+peft

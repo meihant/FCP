@@ -1,0 +1,23 @@
+subject	relation	object
+white-throated magpie-jay	is_a	jay
+white-throated magpie-jay	travels_in	small flocks
+white-throated magpie-jay	has	varied songs and calls
+cited Animal Diversity Web page	has_author	P. Myers
+cited Animal Diversity Web page	has_author	R. Espinosa
+cited Animal Diversity Web page	has_author	C. S. Parr
+cited Animal Diversity Web page	has_author	T. Jones
+cited Animal Diversity Web page	has_author	G. S. Hammond
+cited Animal Diversity Web page	has_author	T. A. Dewey
+cited Animal Diversity Web page	was_published_in	2013
+cited Animal Diversity Web page	is_part_of	The Animal Diversity Web
+cited Animal Diversity Web page	has_url	http://animaldiversity.org
+The Animal Diversity Web	is_an	educational resource
+The Animal Diversity Web	is_written_by_and_for	college students
+The Animal Diversity Web	does_not_cover	all species in the world
+The Animal Diversity Web	does_not_include	all the latest scientific information
+The Animal Diversity Web	describes	organisms
+The Animal Diversity Web	edits	accounts for accuracy
+The Animal Diversity Web	cannot_guarantee	all information in accounts
+The Animal Diversity Web	provides_references_to	books
+The Animal Diversity Web	provides_references_to	websites
+The Animal Diversity Web	cannot_endorse	externally controlled reference content

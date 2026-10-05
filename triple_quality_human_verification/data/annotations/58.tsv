@@ -1,0 +1,48 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	sexual-orientation discrimination	is_as_unfair_as	racial discrimination	3	1
+1	sexual-orientation discrimination	is_as_unfair_as	religious discrimination	3	1
+2	sexual-orientation discrimination	is_as_unfair_as	gender discrimination	3	1
+3	access to housing	should_be_equal_to	all	3	1
+4	access to hotels	should_be_equal_to	all	3	1
+5	access to theaters	should_be_equal_to	all	3	1
+6	access to restaurants	should_be_equal_to	all	3	1
+7	Palm Beach County Commission	recognized	unfairness of sexual-orientation discrimination	3	1
+8	Palm Beach County Commission	passed	ordinance protecting homosexuals	3	1
+9	Palm Beach County Commission	passed	ordinance protecting unmarried couples	3	1
+10	Palm Beach County Commission	passed	ordinance protecting young people	3	1
+11	Palm Beach County Commission	passed	ordinance protecting from discrimination in renting	2	1
+12	Palm Beach County Commission	passed	ordinance protecting from discrimination in buying housing	2	1
+13	Palm Beach County Commission	passed	ordinance protecting from discrimination in public accommodations	2	1
+14	Palm Beach County ordinance	bans	discrimination based on race	3	1
+15	Palm Beach County ordinance	bans	discrimination based on religion	3	1
+16	Palm Beach County ordinance	bans	discrimination based on gender	3	1
+17	Palm Beach County ordinance	bans	discrimination based on ethnic origin	3	1
+18	Palm Beach County ordinance	bans	discrimination based on disability	3	1
+19	protection of gays	generated	opposition	2	1
+20	protection of gays	generated	demands for a countywide referendum	2	1
+21	other Florida counties	provide_no_protection_against	housing discrimination based on sexual orientation	1	0
+22	Dade County	passed	similar ordinance	3	1
+23	Dade County ordinance	was_repealed	in a voter referendum	3	1
+24	Broward County	effort_to_revise	human rights law	2	1
+25	Broward County effort	to_revise	human rights law	2	1
+26	Broward County law	was_adopted_through	Florida Legislature	3	1
+27	revision of Broward County law	must_get	legislative approval	3	1
+28	revision of Broward County law	must_be_ratified_in	public referendum	3	1
+29	Palm Beach County ordinance	passed	4-1	3	1
+30	commissioner Ron Howard	dissented	from Palm Beach County ordinance	3	1
+31	other four commissioners	demonstrated_courage	by refusing to buckle under to opponents	3	1
+32	other four commissioners	rejected	public referendum	3	1
+33	Palm Beach County commissioners	fulfilled_duty_to_make	difficult decisions	3	1
+34	Palm Beach County ordinance	exempts	landlord occupying a property with four or fewer housing units	3	1
+35	Palm Beach County ordinance	provides_exceptions	for a landlord who rents the rest	2	1
+36	Palm Beach County ordinance	exempts	seasonal resident renting a home for part of the year	3	1
+37	Palm Beach County ordinance	exempts	seasonal resident occupying the same home for the remainder of the year	2	1
+38	Palm Beach County ordinance	provides_exceptions	for religious organizations that own housing units	3	1
+39	exceptions in Palm Beach County ordinance	leave_the_vast_majority_of_housing_covered	under the new ordinance	3	1
+40	violators of Palm Beach County ordinance	face_fines_of_up_to	$50,000	3	1
+41	early decisive action against violators	by_law_enforcers	could make a clear statement	2	1
+42	early decisive action against violators	by_prosecutors	could make a clear statement	2	1
+43	early decisive action against violators	by_judges	could make a clear statement	2	1
+44	early decisive action against violators	could_make_a_clear_statement	that the county means business	3	1
+45	early decisive action against violators	would_signal_intolerance_of	housing discrimination	3	1
+46	early decisive action against violators	would_signal_intolerance_of	public-accommodation discrimination	3	1

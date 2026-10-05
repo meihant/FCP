@@ -1,0 +1,37 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	increase in number of different vaccines administered to children before entry into schools	may_be_due_to	government mandates and support	3	1
+1	increase in number of different vaccines administered to children before entry into schools	may_be_due_to	economic incentive	0	0
+2	filing of patents on vaccine development processes	can_be_viewed_as	obstacle to development of new vaccines	3	1
+3	protection of innovation regarding vaccines	is_often_made_through	patent of processes used on development of new vaccines	3	1
+4	protection of innovation regarding vaccines	is_often_made_through	protection of secrecy	3	1
+5	vaccine production	has	several stages	3	1
+6	vaccine production	first_stage	generation of antigen	3	1
+7	antigen	is_generated	by growing viruses on primary cells	2	1
+8	virus	is_grown	on primary cells such as chicken eggs	3	1
+9	virus	is_grown	for influenza	2	1
+10	antigen	is_generated	by growing viruses on continuous cell lines	2	1
+11	virus	is_grown	on continuous cell lines such as cultured human cells	3	1
+12	virus	is_grown	for hepatitis A	2	1
+13	antigen	is_generated	by growing bacteria in bioreactors	2	1
+14	bacteria	is_grown	in bioreactors	3	1
+15	bacteria	is_grown	for Haemophilus influenzae type b	2	1
+16	antigen	is_generated	by generating recombinant protein derived from viruses or bacteria	2	1
+17	recombinant protein	is_generated	in yeast	3	1
+18	recombinant protein	is_generated	in bacteria	3	1
+19	recombinant protein	is_generated	in cell cultures	3	1
+20	antigen	is_isolated_from	antigen-producing cells	3	1
+21	inactivated virus	may_require_no	further purification	2	1
+22	recombinant protein	needs	many operations involving ultrafiltration and column chromatography	3	1
+23	vaccine	is_formulated	by adding adjuvant stabilizers and preservatives as needed	1	0
+24	adjuvant	enhances	immune response of antigen	3	1
+25	stabilizers	increase	storage life	3	1
+26	preservatives	allow	use of multidose vials	3	1
+27	combination-vaccine development	is_complicated_by	ingredient incompatibilities	3	1
+28	vaccine production techniques	are_evolving	continuously	2	1
+29	cultured mammalian cells	are_expected_to_become_increasingly_important	compared to conventional options such as chicken eggs	2	1
+30	cultured mammalian cells	are_expected_to_become_increasingly_important	due to greater productivity and low incidence of problems with contamination	1	0
+31	recombination technology that produces genetically detoxified vaccine	is_expected_to_grow_in_popularity	for production of bacterial vaccines that use toxoids	2	1
+32	combination vaccines	are_expected_to_reduce_quantities_of_antigens_they_contain	thereby decreasing undesirable interactions	1	0
+33	combination vaccines	are_expected_to_decrease_undesirable_interactions	by using pathogen-associated molecular patterns	2	1
+34	India	produced	60 percent of world's vaccine	2	1
+35	India	produced	$900 million worth of vaccine	2	1

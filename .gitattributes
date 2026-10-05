@@ -1,0 +1,6 @@
+# Preserve reviewed source passages and TSV bytes, including original whitespace.
+triple_quality_human_verification/data/** whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
+# These retained experiment prompts include meaningful literal whitespace.
+triples_extraction_pipeline/text2fact_high_recall.py whitespace=-blank-at-eol
+evaluation/parametric_knowledge_probing/factscore/vendor/factscore/HFmodel.py whitespace=-blank-at-eol
+evaluation/parametric_knowledge_probing/factscore/vendor/factscore/Llama3LM.py whitespace=-blank-at-eol

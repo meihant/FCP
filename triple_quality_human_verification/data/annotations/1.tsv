@@ -1,0 +1,21 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	the American Academy of Child and Adolescent Psychiatry	is_place_to_seek_help_for	child	0	0
+1	the American Academy of Child and Adolescent Psychiatry	provide	Comprehensive Psychiatric Evaluation	1	0
+2	the American Academy of Child and Adolescent Psychiatry	represent	over 8,500 children	0	0
+3	the American Academy of Child and Adolescent Psychiatry	represent	adolescent psychiatrists	2	1
+4	adolescent psychiatrists in the American Academy of Child and Adolescent	are	physicians with at least five years of additional training	2	1
+5	adolescent psychiatrists in the American Academy of Child and Adolescent	graduate_from	medical school in general (adult) and child and adolescent psychiatry	1	0
+6	the American Academy of Child and Adolescent Psychiatry	develop	facts for Families© information sheets	3	1
+7	the American Academy of Child and Adolescent Psychiatry	own	facts for Families© information sheets	3	1
+8	the American Academy of Child and Adolescent Psychiatry	distribute	facts for Families© information sheets	3	1
+9	facts sheets	may_be_reproduced_for	personal use without written permission	2	1
+11	facts sheets	cannot_be_included_in	material presented for sale	3	1
+12	facts sheets	cannot_be_included_in	material presented for profit	3	1
+13	all Facts	can_be_viewed_from	the American Academy of Child and Adolescent Psychiatry website	3	1
+14	all Facts	can_be_printed_from	the American Academy of Child and Adolescent Psychiatry website	3	1
+15	facts sheets	may_not_be_reproduced_on	any other website without written consent from the American Academy of Child and Adolescent Psychiatry	2	1
+16	facts sheets	may_not_be_duplicated_on	any other website without written consent from the American Academy of Child and Adolescent Psychiatry	2	1
+17	facts sheets	may_not_be_posted_on	any other website without written consent from the American Academy of Child and Adolescent Psychiatry	2	1
+18	organizations	are_permitted_to_create_link_to	the American Academy of Child and Adolescent Psychiatry website	2	1
+19	questions	is_directed_to	the American Academy of Child and Adolescent Psychiatry Communications & Marketing Coordinator	2	1
+20	the American Academy of Child and Adolescent Psychiatry	hold_copyright_year	2012	1	0

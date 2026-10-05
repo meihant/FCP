@@ -1,0 +1,47 @@
+subject	relation	object
+vaccine	is	biological preparation
+vaccine	improves	immunity
+vaccine	contains	antigenic agent
+vaccine antigenic agent	resembles	disease-causing microorganism
+vaccine antigenic agent	can_be_made_from	weakened form of the target microbe
+vaccine antigenic agent	can_be_made_from	killed form of the target microbe
+vaccine antigenic agent	can_be_made_from	target microbe toxins
+vaccine antigenic agent	can_be_made_from	target microbe surface proteins
+vaccine antigenic agent	stimulates	body's immune system
+body's immune system	recognizes	vaccine antigenic agent as foreign
+body's immune system	destroys	vaccine antigenic agent
+body's immune system	remembers	vaccine antigenic agent
+immune system	recognizes	microorganism
+immune system	destroys	microorganism
+vaccine	is_prophylactic	to prevent effects of future infection
+vaccine	is_prophylactic	to ameliorate effects of future infection
+vaccine	is_being_investigated	for cancer
+term vaccine	derives_from	Edward Jenner
+Edward Jenner	uses	cow pox
+cow pox	also_called	Latin variola vaccinia
+Latin variola vaccinia	is_adapted_from	Latin vaccīn-us
+Latin vaccīn-us	is_adapted_from	vacca
+vacca	is	cow
+vaccine	does_not_guarantee	complete protection from disease
+vaccine	does_not_guarantee	protection from disease
+host	does_not_respond_adequately	to vaccine
+host	does_not_respond_at_all	to vaccine
+lowered immunity	is_due_to	diabetes
+lowered immunity	is_due_to	steroid use
+lowered immunity	is_due_to	HIV infection
+lowered immunity	is_due_to	age
+host	does_not_have	B cell capable of generating antibodies
+host	does_not_have	B cell capable of generating antibodies to antigen
+host	develops	antibodies
+immune system	might_not_defeat	infection immediately
+adjuvants	are_used_to_boost	immune response
+aluminium adjuvants	are_most_often_used	in vaccines
+squalene	is_used_as	adjuvant
+squalene	is_used_in	some vaccines
+phosphate adjuvants	are_used_in	some vaccines
+more vaccines	are_being_tested	with squalene and phosphate adjuvants
+larger doses	are_used_in	some cases
+larger doses	are_used_in	older people
+older people	are_in_range	50–75 years and up
+older people	have_not_as_strong	immune response to vaccine
+efficacy of vaccine	is_dependent_on	number of factors

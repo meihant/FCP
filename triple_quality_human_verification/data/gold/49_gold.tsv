@@ -1,0 +1,29 @@
+subject	relation	object
+Tiger project	was_funded_with	almost $3 million
+Tiger project	has	two prototypes
+Tiger prototype	weighs	nearly 5 tons
+Tiger prototype	fits_in	20-to-40-foot container
+Tiger project	was_developed_by	Defense Life Sciences LLC
+Tiger project	was_developed_by	Purdue University
+Tiger	is_a	hybrid waste-to-energy system
+Tiger	has	gasifier
+Tiger	has	bioreactor
+Tiger	has	generator
+Tiger	is_built_with	off-the-shelf components
+Tiger	has	grinder
+Tiger shredder	shreds	waste
+Tiger shredder	soaks_in_water	waste
+Tiger bioreactor	converts_sludge_into	ethanol
+Tiger pelletizer	compresses	undigested waste
+Tiger gasifier	produces	composite gas
+Tiger generator	uses	ethanol
+Tiger generator	uses	composite gas
+Tiger generator	uses	10% diesel
+Tiger	produces	electricity
+Tiger	requires_power_up_time_of	about six hours
+Pentagon	identified	military-base garbage as a logistical problem
+John Spiller	is_a	project officer with Army Rapid Equipping Force
+Baltimore Refuse Energy Systems Co	consumes_daily	up to 2,250 tons of refuse
+Baltimore Refuse Energy Systems Co	produces	steam
+Baltimore Refuse Energy Systems Co	produces	electricity
+Donald Kennedy	is_a	Edgewood spokesman

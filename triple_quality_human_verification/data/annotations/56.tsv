@@ -1,0 +1,36 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	ATLAS and CMS research groups	obtained	Higgs-search results	3	1
+1	Higgs-search results	reached	five sigma level of confidence	3	1
+2	five sigma level of confidence	is	statistical requirement	3	1
+3	five sigma confidence	is_required_for	scientific discovery	3	1
+4	either Higgs experiment	had_fluke_probability_below	three parts in 10 million	2	1
+5	chance	is	less than three parts in 10 million	2	1
+6	Vivek Sharma	reported_fluke_probability_below	three parts in 10 million	2	1
+7	Vivek Sharma	expressed_certainty_in	new-particle discovery	3	1
+8	UC San Diego physicist Vivek Sharma	and_others	stopped just shy of saying	0	0
+9	Vivek Sharma	did_not_confirm	new particle as Higgs boson	3	1
+10	new particle	resembled	Higgs boson	3	1
+11	new particle	quacks_like_a_duck	quacks like a duck	0	0
+12	new particle	walks_like_a_duck	walks like a duck	0	0
+13	Wilczek	considered_new_particle_likely_to_be	Higgs-related particle	2	1
+14	Wilczek	watched_live	CERN seminar	3	1
+15	Wilczek	while_vacationing_in_new_hampshire	vacationing in New Hampshire	1	0
+16	CERN leaders in Geneva	referred_to_their_discovery	new particle	2	1
+17	CERN leaders in Geneva	expressed	excitement	3	1
+18	original plan	had_been_to_present_the_latest_results_on_the_higgs_search	International Conference on High Energy Physics	1	0
+19	International Conference on High Energy Physics	is	big scientific meeting	3	1
+20	International Conference on High Energy Physics	began	Wednesday	3	1
+21	International Conference on High Energy Physics	in_melbourne	Melbourne	1	0
+22	CERN scientists	dawned_on	verge of a big announcement	2	1
+23	CERN officials	decided_to_honor_tradition	present the results on CERN's turf	2	1
+24	small number of scientists	theorized_the_existence_of_the_higgs_boson_in_the_1960s	Higgs boson	1	0
+25	small number of scientists	included	Higgs of the University of Edinburgh	3	1
+26	non-VIP set	lines_to_get_into_the_auditorium_began_forming	late Tuesday	2	1
+27	many	spent_the_night_in_sleeping_bags	sleeping bags	1	0
+28	Higgs boson	is_final_missing_piece_of	Standard Model of particle physics	3	1
+29	Standard Model of particle physics	describes	subatomic particles that make up everything in the universe	3	1
+30	Standard Model of particle physics	describes	forces between subatomic particles	3	1
+31	physicists	learned_more_about_the_standard_model	20th century	2	1
+32	physicists	sought_explanation_for	existence of matter	3	1
+33	Higgs and others	came_up_with_a_possible_explanation	particles gain mass by traveling through an energy field	3	1
+34	energy field	imparts_mass_to	particles	3	1

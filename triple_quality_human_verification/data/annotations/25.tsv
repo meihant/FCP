@@ -1,0 +1,22 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Octodon degus	is_preyed_on_by	culpeo foxes	3	1
+1	Octodon degus	is_preyed_on_by	barn owls	3	1
+2	Octodon degus	is_preyed_on_by	short-eared owls	3	1
+3	Octodon degus	is_preyed_on_by	black-chested buzzard eagles	3	1
+4	degus	avoid_predators_with	vigilance and cover	2	1
+5	degu pelage	matches	soil color	3	1
+6	matching soil color	reduces	visibility to predators	3	1
+7	degus	warn_others_with	alarm calls	3	1
+8	degus	retreat_to	communal burrow when a predator is spotted	1	0
+9	Octodon degus	affects	plant community through selective browsing	2	1
+10	degus	prefer	less fibrous and less thorny shrubs	2	1
+11	degus	are	important food source for predators	3	1
+12	degus	live_in_association_with	Bennett's chinchilla rats	1	0
+13	degus and Bennett's chinchilla rats	share	burrow systems	3	1
+14	degus	are_kept_as	pets	3	1
+15	degus	are_used_in	laboratory research	3	1
+16	degus	are_useful_for	circadian rhythm research	3	1
+17	degus	are_models_for	diabetes research	3	1
+18	degus	are	agricultural pests	3	1
+19	degus	feed_on	cultivated prickly pear cactus, wheat, vineyards, and orchards	2	1
+20	Octodon degus	hosts	three species of parasites that can infect humans	2	1

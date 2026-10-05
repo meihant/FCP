@@ -1,0 +1,67 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Connecting Countries: London to Vancouver	is_a	film	3	1
+1	Connecting Countries: London to Vancouver	features	Secondary School students	3	1
+2	Connecting Countries: London to Vancouver	documents	journey to Vancouver	3	1
+3	Connecting Countries: London to Vancouver	concerns	2010 Winter Paralympic Games	3	1
+4	Creative Interventions in the English Faculty	is_an	essay	3	1
+5	Creative Interventions in the English Faculty	provides	arts organisation perspective	3	1
+6	Creative Interventions in the English Faculty	explores	creative teaching strategies	3	1
+7	Creative Interventions in the English Faculty	concerns	East London school English curriculum	3	1
+8	Creative Teaching and Learning	is_a	case study	3	1
+9	Creative Teaching and Learning	examines	support from creative programmes	3	1
+10	Creative Teaching and Learning	concerns	creative teaching and learning	3	1
+11	Creativity and Change	is_an	essay	3	1
+12	Creativity and Change	explores	structural change	3	1
+13	Creativity and Change	explores	institutional change	3	1
+14	Creativity and Change	examines	creative programmes in three primary schools	3	1
+15	Creativity and Change	examines	creative programmes in one special school	3	1
+16	Cross-Curricular Creative Projects	is_an	essay	3	1
+17	Cross-Curricular Creative Projects	describes	cross-curricular approaches	3	1
+18	Cross-Curricular Creative Projects	examines	three East London primary schools	2	1
+19	Cross-Curricular Creative Projects	examines	one East London secondary school	2	1
+20	Developing a Learning Strategy for Artsadmin	is_a	paper	3	1
+21	Developing a Learning Strategy for Artsadmin	details	development of arts organisation education programme	3	1
+22	Developing a Learning Strategy for Artsadmin	involves_partnership_with	artists	1	0
+23	Developing a Learning Strategy for Artsadmin	involves_partnership_with	local schools	1	0
+24	Engaging Parents Creatively in the Foundation Stage	is_a	paper	3	1
+25	Engaging Parents Creatively in the Foundation Stage	presents	two examples	3	1
+26	Engaging Parents Creatively in the Foundation Stage	aims_to_increase	parental engagement	2	1
+27	Engaging Parents Creatively in the Foundation Stage	aims_to_increase	community involvement	2	1
+28	Forensic Science Murder Mystery	is_a	film	3	1
+29	Forensic Science Murder Mystery	documents	cross-curricular drama project	3	1
+30	Forensic Science Murder Mystery	features	secondary school students	3	1
+31	Forensic Science Murder Mystery	was_inspired_by	television crime series	0	0
+32	Grove Park Special School Takes Over the Borough of Brent	is_a	film	3	1
+33	Grove Park Special School Takes Over the Borough of Brent	was_made_by	students with physical and learning disabilities	3	1
+34	Grove Park Special School Takes Over the Borough of Brent	documents	investigation of local area	3	1
+35	ImagiNation	is_a	film	3	1
+36	ImagiNation	documents	18-month whole-school cross-curricular project	3	1
+37	ImagiNation	culminates_in	community carnival	1	0
+38	Imagine Nation	is_a	short film	3	1
+39	Imagine Nation	features	poem	3	1
+40	Imagine Nation	includes	literacy lesson activities	3	1
+41	Imagine Nation	explores	creativity	3	1
+42	Imagine Nation	explores	imagination	3	1
+43	Institutional Change	is_a	paper	3	1
+44	Institutional Change	explores	two whole-school-change approaches	3	1
+45	Institutional Change	examines	one special school	2	1
+46	Institutional Change	examines	one secondary school	2	1
+47	IPC Media Schools Design Programme	is_an	essay	3	1
+48	IPC Media Schools Design Programme	describes	graphic-design work-related learning programme	3	1
+49	IPC Media Schools Design Programme	was_initiated_in	2005	3	1
+50	Learning about Learning: Preferred Learning Styles and Creativity	is_a	publication	3	1
+51	Learning about Learning: Preferred Learning Styles and Creativity	explores	preferred-learning-style education approaches	3	1
+52	Learning about Learning: Preferred Learning Styles and Creativity	includes	essays	3	1
+53	Learning about Learning: Preferred Learning Styles and Creativity	includes	lesson-activity toolkit	3	1
+54	London to Beijing - a Dance Travelogue	is_a	film	3	1
+55	London to Beijing - a Dance Travelogue	features	Further Education dance students	3	1
+56	London to Beijing - a Dance Travelogue	documents	visit to Beijing dance school	3	1
+57	London to Beijing - a Dance Travelogue	takes_place_in	Beijing, China	3	1
+58	Making Things Happen - Here	is_a	project case study	3	1
+59	Making Things Happen - Here	includes	two films	3	1
+60	Making Things Happen - Here	features	group of primary schools	3	1
+61	Making Things Happen - Here	concerns	community imagination	2	1
+62	Olympics Literacy Resource	is_a	set of classroom resources	3	1
+63	Olympics Literacy Resource	is_designed_for	all year groups	3	1
+64	Olympics Literacy Resource	supports	poetry creation	3	1
+65	Olympics Literacy Resource	has_theme	Olympics	3	1

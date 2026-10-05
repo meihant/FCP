@@ -1,0 +1,46 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	virulent version of an agent	comes_along	body	1	0
+1	body	recognizes	protein coat on the virus	3	1
+2	body	is_prepared_to_respond	target agent	1	0
+3	body	neutralizes	target agent	3	1
+4	body	recognizes_and_destroys	infected cells	3	1
+5	two or more vaccines	mixed_together	same formulation	1	0
+6	live attenuated vaccines	interference_occurs	most frequently	1	0
+7	live attenuated vaccines	one_vaccine_component	more robust than others	2	1
+8	live attenuated vaccines	one_vaccine_component	suppresses growth of others	2	1
+9	live attenuated vaccines	one_vaccine_component	suppresses immune response to others	2	1
+10	trivalent Sabin polio vaccine	phenomenon_first_noted	trivalent Sabin polio vaccine	0	0
+11	trivalent Sabin polio vaccine	amount_of_serotype_2_virus	reduced	1	0
+12	trivalent Sabin polio vaccine	amount_of_serotype_2_virus	stops interference with serotype 1 and 3 viruses	0	0
+13	dengue vaccines	phenomenon_found_to_be_a_problem	currently being researched	1	0
+14	dengue vaccines	den_3_serotype	predominates	1	0
+15	dengue vaccines	den_3_serotype	suppresses response to DEN-1	2	1
+16	dengue vaccines	den_3_serotype	suppresses response to DEN-2	2	1
+17	dengue vaccines	den_3_serotype	suppresses response to DEN-4	2	1
+18	vaccines	contributed_to_eradication_of	smallpox	3	1
+19	smallpox	most_contagious_and_deadly_disease	known to man	1	0
+20	diseases such as rubella	nowhere_near_as_common	a hundred years ago	2	1
+21	diseases such as polio	nowhere_near_as_common	a hundred years ago	2	1
+22	diseases such as measles	nowhere_near_as_common	a hundred years ago	2	1
+23	diseases such as mumps	nowhere_near_as_common	a hundred years ago	2	1
+24	diseases such as chickenpox	nowhere_near_as_common	a hundred years ago	2	1
+25	diseases such as typhoid	nowhere_near_as_common	a hundred years ago	2	1
+26	vaccinated people	vast_majority	more difficult for outbreak of disease to occur	1	0
+27	vaccinated people	vast_majority	more difficult for spread of disease to occur	1	0
+28	vaccinated people	vast_majority	prevents outbreak of disease	1	0
+29	vaccinated people	vast_majority	prevents spread of disease	1	0
+30	effect called herd immunity	prevents_outbreak_of_disease	vaccinated people	1	0
+31	effect called herd immunity	prevents_spread_of_disease	vaccinated people	1	0
+32	polio	transmitted_only_between_humans	polio	1	0
+33	polio	targeted_by	extensive eradication campaign	3	1
+34	extensive eradication campaign	restricted_endemic_polio_to	parts of four countries	3	1
+35	parts of four countries	includes	Afghanistan	3	1
+36	parts of four countries	includes	India	3	1
+37	parts of four countries	includes	Nigeria	3	1
+38	parts of four countries	includes	Pakistan	3	1
+39	difficulty of reaching all children	caused	anticipated eradication date to be missed	3	1
+40	cultural misunderstandings	caused	anticipated eradication date to be missed	3	1
+41	children	recommended_to_receive_vaccinations	as soon as immune systems are sufficiently developed	2	1
+42	children	recommended_to_receive_vaccinations	respond to particular vaccines	0	0
+43	children	additional_booster_shots	required to achieve full immunity	2	1
+44	children	development_of_complex_vaccination_schedules	led to	0	0

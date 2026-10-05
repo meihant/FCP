@@ -1,0 +1,4 @@
+-r requirements.txt
+# Retrieval also requires the Java version expected by the installed Pyserini release.
+pyserini
+faiss-cpu

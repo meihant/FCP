@@ -1,0 +1,44 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	war	gave	Jeep	3	1
+1	war	gave	computer	3	1
+2	war	gave	microwave	3	1
+3	war in Iraq	would_give	Tiger	0	0
+4	Tiger	designed_to	turn food and waste into fuel	3	1
+5	Tiger	could_save	scores of American and Iraqi lives	2	1
+6	soldier	faces	roadside bombs	3	1
+7	roadside bombs	have_killed_or_maimed	thousands	3	1
+8	roadside bombs	have_killed_or_maimed	since	0	0
+9	roadside bombs	have_killed_or_maimed	U.S.-led invasion in 2003	0	0
+10	transporting garbage	becomes	potentially fatal routine	3	1
+11	transporting garbage	becomes	U.S. troops and military contractors	1	0
+12	Tiger	attempt_to_solve	two problems	3	1
+13	Tiger	attempt_to_solve	reduce trash hauls	2	1
+14	Tiger	attempt_to_solve	provide alternative source of fuel	2	1
+15	Tiger	is_latest_in	long line of wartime innovations	3	1
+16	Tiger	is_latest_in	from can openers to desert boots	0	0
+17	conflict in Iraq	produced	warlocks	3	1
+18	warlocks	jam	electronic signals	3	1
+19	warlocks	jam	cell phones	3	1
+20	warlocks	jam	garage door openers	3	1
+21	warlocks	jam	other electronic devices	3	1
+22	warlocks	jam	insurgents use to detonate roadside bombs	1	0
+23	wartime technology development	does_not_prioritize	profit	3	1
+24	wartime technology development	prioritizes	rapid deployment of new technology	3	1
+25	wartime	increases	research spending	3	1
+26	Peter Kindsvatter	is_military_historian	Aberdeen Proving Ground	0	0
+27	Tiger	being_tested_in	Baghdad	3	1
+28	Tiger	not_first_device	turn garbage into energy	2	1
+29	large incinerator near Baltimore stadiums	converts	garbage into energy	3	1
+30	Tiger	would_be_among_first	small-scale waste-to-energy systems	3	1
+31	Tiger	creators	say	0	0
+32	Tiger	creators	could one day become widely used in civilian life	0	0
+33	Tiger	creators	following the lead of other wartime innovations	0	0
+34	World War II	contractors_developed	Jeep	1	0
+35	Jeep	designed_to	meet the military's desire for a light all-purpose vehicle	3	1
+36	Jeep	designed_to	transport supplies	3	1
+37	World War II	development_of	radar technology	1	0
+38	radar technology	spot	Nazi planes	3	1
+39	radar technology	led_to	microwave	3	1
+40	World War II era	gave_birth_to	first electronic digital computer	3	1
+41	first electronic digital computer	named	Electronic Numerical Integrator and Computer	3	1
+42	first electronic digital computer	named	ENIAC	3	1

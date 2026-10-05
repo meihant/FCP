@@ -1,0 +1,30 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Chinese pregancy calendar	is_an_ancient_method_of	baby gender determination	3	1
+1	the Chinese pregancy calendar	is_known_as	a Chinese conception chart	3	1
+2	the Chinese pregancy calendar	is_known_as	a Chinese Conception Calendar	3	1
+3	the Chinese pregancy calendar	is_believed	almost 100% accuracy in baby gender prediction	3	1
+4	the Chinese pregancy calendar	was_developed_by	a Chinese scientist	3	1
+5	the Chinese pregancy calendar	has_origin_time	700 years ago	3	1
+6	the Chinese pregnancy calendar	can_predict	baby gender	2	1
+7	the Chinese pregnancy calendar	uses_variable	month of conception	3	1
+8	the Chinese pregnancy calendar	uses_variable	mother's age	3	1
+9	the Chinese pregnancy calendar	is_kept_in	a royal tomb	1	0
+10	the royal tomb	is_located_near	the city of Peking in China	3	1
+11	the Chinese pregnancy calendar	is_displayed_at	the Beijing institude of Science	3	1
+12	the Chinese pregancy calendar	is_found_to_be	97% effective in baby gender prediction	3	1
+13	the accuracy of the Chinese pregancy calendar	is_attributed_to	use of the lunar calendar	3	1
+14	the Chinese pregancy calendar	is_based_on	the baby's conceived month	2	1
+15	the Chinese pregancy calendar	is_not_based_on	the birth month	3	1
+16	the Chinese pregancy calendar	adjust	 mother's age at conception	1	0
+17	mother's age at conception	is_adjusted_by	adding 9 months	1	0
+18	adding 9 months	is_aligned_with	lunar_calendar	1	0
+19	the Chinese pregancy calendar	top_row	month of conception	1	0
+20	top_row	has_date_range	January to December	2	1
+21	the Chinese pregancy calendar	left_column	mother's age at conception	1	0
+22	Statistics	show	male births are more frequent than female_births	1	0
+23	young_and_healthy_parents	are_associated_with	higher probability of male births	3	1
+24	older_parents	are_associated_with	higher probability of female births	3	1
+25	Chinese_pregnancy_calendar_usage	has_step	note mother age at conception	3	1
+26	Chinese_pregnancy_calendar_usage	has_step	add 9 months to age	3	1
+27	Chinese_pregnancy_calendar_usage	has_step	note month of conception	3	1
+28	Chinese_pregnancy_calendar_usage	has_step	search calendar by age and month	3	1

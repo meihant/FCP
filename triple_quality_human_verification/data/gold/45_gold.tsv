@@ -1,0 +1,42 @@
+subject	relation	object
+vaccine	needs	preservative
+vaccine	prevents	serious adverse effect
+Staphylococcus infection	killed	12 of 21 children
+diphtheria vaccine	lacked	preservative
+preservative	available	thiomersal
+preservative	available	phenoxyethanol
+preservative	available	formaldehyde
+thiomersal	more_effective_against	bacteria
+thiomersal	has	better shelf life
+thiomersal	improves	vaccine stability
+thiomersal	improves	vaccine potency
+thiomersal	improves	vaccine safety
+thiomersal	no_longer_used	as preservative in childhood vaccines
+controversial claim	has_no_support_from	convincing scientific evidence
+possible method	includes	liposomes
+possible method	includes	ISCOM
+ISCOM	instance_of	immune stimulating complex
+latest development	in	vaccine delivery technologies
+latest development	resulted_in	oral vaccine
+polio vaccine	developed_and_tested	by volunteer vaccinations
+polio vaccine	results	positive
+polio vaccine	ease_of_vaccines	increased
+oral vaccine	no_risk_of	blood contamination
+oral vaccine	likely_to_be	solid
+solid	proven_to_be	more stable
+solid	has_lower_likelihood_of	freezing
+solid	reduces_need_for	cold chain
+cold chain	resources_required	keep vaccines within restricted temperature range
+cold chain	resources_required	from manufacturing stage to point of administration
+cold chain	may_decrease	costs of vaccines
+microneedle approach	uses	pointed projections fabricated into arrays
+nanopatch	instance_of	needle free vaccine delivery system
+nanopatch	has	about 20,000 microscopic projections per square inch
+nanopatch	when_worn_on_skin	delivers vaccine directly to skin
+skin	has	higher concentration of immune cells
+microneedles and syringes	deliver	vaccine
+plasmid	validated_in_preclinical_studies	as protective vaccine strategy
+plasmid	validated_in_preclinical_studies	for cancer
+plasmid	validated_in_preclinical_studies	for infectious diseases
+plasmid approach	failed_to_provide	clinically relevant benefit
+plasmid DNA vaccination	failed_to_provide_in_human_studies	clinically relevant benefit

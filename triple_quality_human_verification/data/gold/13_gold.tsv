@@ -1,0 +1,34 @@
+subject	relation	object
+Andra	pursues	industrial activity
+Andra	pursues	research activity
+Andra	pursues	information activity
+Andra	designs	radioactive-waste-disposal solutions
+Andra	implements	radioactive-waste-disposal solutions
+General Directorate for Energy and Climate	represents	French government
+General Directorate for Energy and Climate	part_of	Office of the Department for Ecology and Sustainable Development
+General Directorate for Energy and Climate	defines	French nuclear policy
+General Directorate for Energy and Climate	manages	energy supply
+General Directorate for Energy and Climate	manages	security of energy supply
+General Directorate for Energy and Climate	manages	oil refining
+General Directorate for Energy and Climate	oversees	nuclear industry
+General Directorate for Energy and Climate	oversees	coal sector
+General Directorate for Energy and Climate	oversees	mining sector
+General Directorate for Energy and Climate	designs	energy supply policy
+General Directorate for Energy and Climate	designs	raw-material supply policy
+General Directorate for Energy and Climate	implements	energy supply policy
+General Directorate for Energy and Climate	implements	raw-material supply policy
+General Directorate for Energy and Climate	ensures_opening_of	electricity market
+General Directorate for Energy and Climate	ensures_opening_of	gas market
+General Directorate for Energy and Climate	tracks	key energy sectors
+General Directorate for Energy and Climate	tracks	key raw-material sectors
+General Directorate for Energy and Climate	oversees	energy-sector enterprises
+General Directorate for Energy and Climate	oversees	energy-sector public institutions
+General Directorate for Energy and Climate	enforces	energy-sector rules
+General Directorate for Energy and Climate	enforces	energy-sector regulations
+General Directorate for Energy and Climate	participates_in	European energy projects
+General Directorate for Energy and Climate	participates_in	international energy projects
+General Directorate for Energy and Climate	participates_in	European working groups
+General Directorate for Energy and Climate	participates_in	international working groups
+General Directorate for Energy and Climate	provides	economic energy expertise
+General Directorate for Energy and Climate	provides	environmental energy expertise
+General Directorate for Energy and Climate	provides	fiscal energy expertise

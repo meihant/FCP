@@ -1,0 +1,5 @@
+Previous abstract Next abstract
+Session 40 - The Interstellar Medium.
+Display session, Tuesday, June 09
+Gamma Ray Burst (GRB) explosions can make kpc-size shells and holes in the interstellar media (ISM) of spiral galaxies if much of the energy heats the local gas to above 10^7 K. Disk blowout is probably the major cause for energy loss in this case, but the momentum acquired during the pressurized expansion phase can be large enough that the bubble still snowplows to a kpc diameter.  This differs from the standard model for the origin of such shells by multiple supernovae, which may have problems with radiative cooling, evaporative losses, and disk blow-out.  Evidence for giant shells with energies of \sim10^53 ergs are summarized.  Some contain no obvious central star clusters and may be GRB remnants, although sufficiently old clusters would be hard to detect.  The expected frequency of GRBs in normal galaxies can account for the number of such shells.
+Program listing for Tuesday

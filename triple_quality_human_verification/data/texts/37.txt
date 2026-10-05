@@ -1,0 +1,9 @@
+Wikipedia on particle physics
+Quickly. I was told that Wikipedia's definition of particle physics was very bad. And in fact, it was like this:
+Particle physics is a branch of physics that studies the elementary particle|elementary subatomic constituents of matter and radiation, and their interactions. The field is also called high energy physics, because many elementary particles do not occur under ambient conditions on Earth. They can only be created artificially during high-energy collisions with other particles in particle accelerators.
+Particle physics has evolved out of its parent field of nuclear physics and is typically still taught in close association with it. Scientific research in this area has produced a long list of particles.
+But what? Particles that can only be created in accelerators? Particle physics is taught together with nuclear physics? The research produces particles (that's great!)?
+What world does this person live in? I rewrote it:
+Particle Physics is a branch of physics that studies the existence and interactions of particles, which are the constituents of what is usually referred to as matter or radiation. In our current understanding, particles are excitations of quantum fields and interact following their dynamics. Most of the interest in this area is in fundamental fields, those that cannot be described as a bound state of other fields. The set of fundamental fields and their dynamics are summarized in a model called the Standard Model and, therefore, Particle Physics is largely the study of the Standard Model particle content and its possible extensions.
+
+I think it's much better now. Let's see how long it takes some hot-headed Wikipedia editor to revert it. Currently, it's a pain to participate in Wikipedia because of these people.

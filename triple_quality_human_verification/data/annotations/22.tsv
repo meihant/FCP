@@ -1,0 +1,26 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	male-male aggression	increases_during	annual breeding season	3	1
+1	male degus	exclude_from_burrow	other males	3	1
+2	male degus	monopolize	2 to 4 females living in the burrow	1	0
+3	both sexes	defend_territory_with	dustbathing	3	1
+4	both sexes	defend_territory_with	urine marking	3	1
+5	courting males	engage_in	mutual grooming with females	3	1
+6	courtship ritual	involves	tail wagging	3	1
+7	courtship ritual	involves	body trembling	3	1
+8	male degu	sprays_urine_onto	female degu	3	1
+9	related female degus	may_nurse	each other's young	3	1
+10	wild degus	breed	once per year	2	1
+11	breeding season	begins_in	late May	2	1
+12	young degus	are_conceived_in	September to October	3	1
+13	degus	may_produce	second litters in wet years	2	1
+14	gestation period	is	90 days	3	1
+15	litter size	is	4-6 pups	2	1
+16	young degus	are	precocial	3	1
+17	young degus	are_born_with	fur and teeth	2	1
+18	young degus	have	open eyes at birth	3	1
+19	young degus	can_move_independently_about	nest	3	1
+20	pups	are_weaned_at	4 to 5 weeks	3	1
+21	pups	become_sexually_mature_at	12 to 16 weeks	3	1
+22	degus	reach_adult_size_at	about 6 months	3	1
+23	degus	live_in	same-sex social groups until about 9 months old	2	1
+24	isolated laboratory pups	experience	severe neural and behavioral abnormalities	3	1

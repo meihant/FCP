@@ -1,0 +1,5 @@
+subject	relation	object
+wn.com	collects	e-mail address
+wn.com	requires	physical opt-in
+wn.com	sends	verification e-mail
+wn.com	allows	opt-out

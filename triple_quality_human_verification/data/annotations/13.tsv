@@ -1,0 +1,35 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Andra	pursues	industrial activity	3	1
+1	Andra	pursues	research activity	3	1
+2	Andra	pursues	information activity	3	1
+3	Andra	designs	radioactive-waste-disposal solutions	3	1
+4	Andra	implements	radioactive-waste-disposal solutions	3	1
+5	General Directorate for Energy and Climate	represents	French government	2	1
+6	General Directorate for Energy and Climate	part_of	Office of the Department for Ecology and Sustainable Development	3	1
+7	General Directorate for Energy and Climate	defines	French nuclear policy	3	1
+8	General Directorate for Energy and Climate	manages	energy supply	3	1
+9	General Directorate for Energy and Climate	manages	security of energy supply	3	1
+10	General Directorate for Energy and Climate	manages	oil refining	3	1
+11	General Directorate for Energy and Climate	manages	energy logistics	1	0
+12	General Directorate for Energy and Climate	oversees	nuclear industry	3	1
+13	General Directorate for Energy and Climate	oversees	coal sector	3	1
+14	General Directorate for Energy and Climate	oversees	mining sector	3	1
+15	General Directorate for Energy and Climate	designs	energy supply policy	3	1
+16	General Directorate for Energy and Climate	designs	raw-material supply policy	3	1
+17	General Directorate for Energy and Climate	implements	energy supply policy	3	1
+18	General Directorate for Energy and Climate	implements	raw-material supply policy	3	1
+19	General Directorate for Energy and Climate	ensures_opening_of	electricity market	3	1
+20	General Directorate for Energy and Climate	ensures_opening_of	gas market	3	1
+21	General Directorate for Energy and Climate	tracks	key energy sectors	3	1
+22	General Directorate for Energy and Climate	tracks	key raw-material sectors	3	1
+23	General Directorate for Energy and Climate	oversees	energy-sector enterprises	3	1
+24	General Directorate for Energy and Climate	oversees	energy-sector public institutions	3	1
+25	General Directorate for Energy and Climate	enforces	energy-sector rules	3	1
+26	General Directorate for Energy and Climate	enforces	energy-sector regulations	3	1
+27	General Directorate for Energy and Climate	participates_in	European energy projects	3	1
+28	General Directorate for Energy and Climate	participates_in	international energy projects	3	1
+29	General Directorate for Energy and Climate	participates_in	European working groups	3	1
+30	General Directorate for Energy and Climate	participates_in	international working groups	3	1
+31	General Directorate for Energy and Climate	provides	economic energy expertise	3	1
+32	General Directorate for Energy and Climate	provides	environmental energy expertise	3	1
+33	General Directorate for Energy and Climate	provides	fiscal energy expertise	3	1

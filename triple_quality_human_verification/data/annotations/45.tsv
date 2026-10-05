@@ -1,0 +1,54 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	vaccine	needs	preservative	3	1
+1	vaccine	prevents	serious adverse effect	2	1
+2	serious adverse effect	causes	Staphylococcus infection	0	0
+3	Staphylococcus infection	killed	12 of 21 children	3	1
+4	diphtheria vaccine	lacked	preservative	2	1
+5	preservative	available	thiomersal	2	1
+6	preservative	available	phenoxyethanol	2	1
+7	preservative	available	formaldehyde	2	1
+8	thiomersal	more_effective_against	bacteria	3	1
+9	thiomersal	has	better shelf life	3	1
+10	thiomersal	improves	vaccine stability	3	1
+11	thiomersal	improves	vaccine potency	3	1
+12	thiomersal	improves	vaccine safety	3	1
+13	thiomersal	no_longer_used	as preservative in childhood vaccines	2	1
+14	thiomersal	used_in	U.S	0	0
+15	thiomersal	used_in	European Union	0	0
+16	thiomersal	used_in	a few other affluent countries	0	0
+17	thiomersal	used_as_preservative_in_childhood_vaccines	due to mercury content	0	0
+18	controversial claim	made	thiomersal contributes to autism	1	0
+19	controversial claim	has_no_support_from	convincing scientific evidence	3	1
+20	vaccine delivery system	in_development	new	0	0
+21	vaccine delivery system	hope	more efficient vaccine delivery	1	0
+22	possible method	includes	liposomes	2	1
+23	possible method	includes	ISCOM	2	1
+24	ISCOM	instance_of	immune stimulating complex	3	1
+25	latest development	in	vaccine delivery technologies	2	1
+26	latest development	resulted_in	oral vaccine	2	1
+27	polio vaccine	developed_and_tested	by volunteer vaccinations	3	1
+28	polio vaccine	results	positive	2	1
+29	polio vaccine	ease_of_vaccines	increased	2	1
+30	oral vaccine	no_risk_of	blood contamination	3	1
+31	oral vaccine	likely_to_be	solid	2	1
+32	solid	proven_to_be	more stable	2	1
+33	solid	has_lower_likelihood_of	freezing	2	1
+34	solid	reduces_need_for	cold chain	2	1
+35	cold chain	resources_required	keep vaccines within restricted temperature range	3	1
+36	cold chain	resources_required	from manufacturing stage to point of administration	2	1
+37	cold chain	may_decrease	costs of vaccines	2	1
+38	microneedle approach	uses	pointed projections fabricated into arrays	3	1
+39	microneedle approach	uses	create vaccine delivery pathways through the skin	0	0
+40	nanopatch	instance_of	needle free vaccine delivery system	3	1
+41	nanopatch	stamp_sized_patch	similar to adhesive bandage	1	0
+42	nanopatch	has	about 20,000 microscopic projections per square inch	3	1
+43	nanopatch	when_worn_on_skin	delivers vaccine directly to skin	2	1
+44	skin	has	higher concentration of immune cells	3	1
+45	skin	compared_to	muscles	1	0
+46	microneedles and syringes	deliver	vaccine	2	1
+47	microneedles and syringes	use	lower amount of vaccine	1	0
+48	plasmid	validated_in_preclinical_studies	as protective vaccine strategy	3	1
+49	plasmid	validated_in_preclinical_studies	for cancer	3	1
+50	plasmid	validated_in_preclinical_studies	for infectious diseases	3	1
+51	plasmid approach	failed_to_provide	clinically relevant benefit	2	1
+52	plasmid DNA vaccination	failed_to_provide_in_human_studies	clinically relevant benefit	2	1

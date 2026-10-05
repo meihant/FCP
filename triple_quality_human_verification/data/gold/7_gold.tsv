@@ -1,0 +1,29 @@
+subject	relation	object
+the Archeological museum	is_located_in	 Zagreb
+Zagreb mummy	has_name	Nesi-hensu
+Nesi-hensu	is_the_wife_of	Aher-hensu
+Aher-hensu	has_role	the divine tailor of Thebes
+Nesi-hensu	is_wrapped_in	cut ribbons of Zagreb linen book
+the Zagreb linen book	is_wrtten_in	Etruscan language
+the Zagreb linen book	is	the longest preserved text in Etruscan language
+the Zagreb linen book	is	the only preserved sample of linen book in the entire Ancient world
+In Style	is_a	American magazine 
+In Style	published	the list of seven top world destinations
+reason to visit Croatia	is	 rich historical-cultural heritage
+reason to visit Croatia	is	 natural beauties
+reason to visit Croatia	is	 clean sea
+the list of top seven places	includes	Kenya
+the list of top seven places	includes	South Africa
+the list of top seven places	includes	London
+the list of top seven places	includes	Greek island Santorini 
+the cannon	is_located_on	the top of tower Lotrščak
+the cannon fire	time	exactly at noon
+the cannon fire	is_in_memory_of	an event from Zagreb history
+the cannon event	is_about	the Grič canon
+the Grič canon	fired	a discharge
+the Grič canon	fired_from	Lotrščak
+the Grič canon	fired_towards	the Turkish camp
+the Turkish camp	is_located_across	the Sava river
+the discharge	blew_out	a rooster or a turkey
+the rooster	is_taken_to	Pasha
+the cannon event	caused	the retreat of the Turks

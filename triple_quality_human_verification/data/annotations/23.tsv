@@ -1,0 +1,27 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	male degu	invests_considerable_energy_in	defense of territory and harem	2	1
+1	female degu	subsequently_expend	considerable energy in gestation and lactation	2	1
+2	pregnancy of degu	is	relatively long for a rodent	3	1
+3	young degu	are_born	well developed	3	1
+4	parent degu	protect_and_provision	pups	2	1
+5	degu	nest	communally	3	1
+6	group of related females	nurse	one another's young	3	1
+7	female degu	remains_close_to	pups until two weeks after birth	2	1
+8	male degu	huddles_with	young during nursing period	2	1
+9	male degu in the wild	spend_as_much_time_feeding_and_huddling_with	young as females do	2	1
+10	pups	begin_to_eat	solid food at about two weeks of age	3	1
+11	pups	venture_out_of	burrow at three weeks	3	1
+12	pups	wean_at	four to six weeks	3	1
+13	pups	are_able_to_live_independently_of	parents	0	0
+14	pups	form	same-sex social groups until pups' first breeding season	3	1
+15	degu in laboratory conditions	typically_live	five to eight years	3	1
+16	degu	are_social_and_tend_to_live_in_groups_of	one to two males and two to five related females	2	1
+17	female degu	participate_in_rearing	another's young	3	1
+18	group of degus	maintain_territories_throughout	much of the year	3	1
+19	degu	are_semi_fossorial_and_dig	extensive communal burrow systems	2	1
+20	burrow system of degu	is_shared_by	Bennett's chinchilla rat (Abrocoma bennettii)	3	1
+21	degu	feeds_exclusively_above	ground	3	1
+22	degu	engage_in	dustbathing as an important social behavior	2	1
+23	group of degus	repeatedly_mark_favorite_wallows_with	urine and anal gland secretions	3	1
+24	group of degus	identify_each_other_by_scent	as well as delineating territorial boundaries	1	0
+25	degu	are_mainly_diurnal_and_are_most_active_during	the morning and evening	2	1

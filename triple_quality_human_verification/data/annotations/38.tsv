@@ -1,0 +1,53 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	vaccine	is	biological preparation	3	1
+1	vaccine	improves	immunity	3	1
+2	vaccine	contains	antigenic agent	3	1
+3	vaccine antigenic agent	resembles	disease-causing microorganism	3	1
+4	vaccine antigenic agent	can_be_made_from	weakened form of the target microbe	3	1
+5	vaccine antigenic agent	can_be_made_from	killed form of the target microbe	3	1
+6	vaccine antigenic agent	can_be_made_from	target microbe toxins	3	1
+7	vaccine antigenic agent	can_be_made_from	target microbe surface proteins	3	1
+8	vaccine antigenic agent	stimulates	body's immune system	3	1
+9	body's immune system	recognizes	vaccine antigenic agent as foreign	3	1
+10	body's immune system	destroys	vaccine antigenic agent	3	1
+11	body's immune system	remembers	vaccine antigenic agent	3	1
+12	immune system	recognizes	microorganism	3	1
+13	immune system	destroys	microorganism	3	1
+14	vaccine	is_prophylactic	to prevent effects of future infection	2	1
+15	vaccine	is_prophylactic	to ameliorate effects of future infection	2	1
+16	vaccine	is_prophylactic	against natural or wild pathogen	1	0
+17	vaccine	is_therapeutic	against cancer	1	0
+18	vaccine	is_being_investigated	for cancer	3	1
+19	term vaccine	derives_from	Edward Jenner	2	1
+20	Edward Jenner	uses	cow pox	2	1
+21	cow pox	also_called	Latin variola vaccinia	3	1
+22	Latin variola vaccinia	is_adapted_from	Latin vaccīn-us	3	1
+23	Latin vaccīn-us	is_adapted_from	vacca	3	1
+24	vacca	is	cow	3	1
+25	vaccine	does_not_guarantee	complete protection from disease	3	1
+26	vaccine	does_not_guarantee	protection from disease	2	1
+27	host	does_not_respond_adequately	to vaccine	3	1
+28	host	does_not_respond_at_all	to vaccine	3	1
+29	host	has_lowered_immunity	due_to	1	0
+30	lowered immunity	is_due_to	diabetes	3	1
+31	lowered immunity	is_due_to	steroid use	3	1
+32	lowered immunity	is_due_to	HIV infection	3	1
+33	lowered immunity	is_due_to	age	3	1
+34	host	does_not_have	B cell capable of generating antibodies	2	1
+35	host	does_not_have	B cell capable of generating antibodies to antigen	2	1
+36	host	develops	antibodies	2	1
+37	immune system	is_not_perfect	in any case	1	0
+38	immune system	might_not_defeat	infection immediately	3	1
+39	infection	has_lower_severity_when_not_immediately_defeated_by	immune system	0	0
+40	infection	heals_faster_when_not_immediately_defeated_by	immune system	0	0
+41	adjuvants	are_used_to_boost	immune response	3	1
+42	aluminium adjuvants	are_most_often_used	in vaccines	2	1
+43	squalene	is_used_as	adjuvant	2	1
+44	squalene	is_used_in	some vaccines	3	1
+45	phosphate adjuvants	are_used_in	some vaccines	3	1
+46	more vaccines	are_being_tested	with squalene and phosphate adjuvants	2	1
+47	larger doses	are_used_in	some cases	2	1
+48	larger doses	are_used_in	older people	3	1
+49	older people	are_in_range	50–75 years and up	3	1
+50	older people	have_not_as_strong	immune response to vaccine	3	1
+51	efficacy of vaccine	is_dependent_on	number of factors	3	1

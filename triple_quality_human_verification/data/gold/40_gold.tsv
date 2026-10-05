@@ -1,0 +1,30 @@
+subject	relation	object
+toxoid vaccine	made_from	inactivated toxic compound
+toxoid vaccine	is	vaccine
+tetanus	instance_of	toxoid vaccine
+diphtheria	instance_of	toxoid vaccine
+toxoid vaccine	known_for	efficacy
+toxoid	not_all	for micro-organism
+protein subunit vaccine	create	immune response
+Hepatitis B virus subunit vaccine	composed_of	surface protein
+Hepatitis B virus subunit vaccine	extracted_from	blood serum of chronically infected patient
+Hepatitis B virus subunit vaccine	produced_by	recombination of viral gene into yeast
+human papillomavirus virus-like particle vaccine	composed_of	viral major capsid protein
+influenza virus subunit vaccine	composed_of	hemagglutinin
+influenza virus subunit vaccine	composed_of	neuraminidase
+plague immunization	uses	subunit vaccine
+conjugate vaccine	link_polysaccharide_outer_coat	protein
+conjugate vaccine	link_toxin	protein
+conjugate vaccine	lead_to	recognize polysaccharide as protein antigen
+Haemophilus influenzae type B vaccine	uses	conjugate vaccine
+synthetic vaccine	composed_of	synthetic peptide
+synthetic vaccine	composed_of	carbohydrate
+synthetic vaccine	composed_of	antigen
+monovalent vaccine	designed_to	immunize against single antigen
+monovalent vaccine	designed_to	immunize against single microorganism
+multivalent vaccine	designed_to	immunize against two or more strains of same microorganism
+multivalent vaccine	designed_to	immunize against two or more microorganisms
+monovalent vaccine	preferable_for	rapidly developing strong immune response
+immune system	recognizes	vaccine agent
+immune system	destroys	vaccine agent
+immune system	remembers	vaccine agent

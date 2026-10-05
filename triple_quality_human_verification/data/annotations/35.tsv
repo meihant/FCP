@@ -1,0 +1,27 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	reasonableness of prison regulations	depends_on	prison security level	3	1
+1	prison administrative challenges	include	prison crowding	3	1
+2	prison administrative challenges	include	volume of incoming mail	3	1
+3	Supreme Court	does_not_allow	content regulation of outgoing inmate mail	3	1
+4	outgoing inmate mail	can_be_searched_for	contraband	3	1
+5	content regulation of outgoing inmate mail	implicates	First Amendment rights of non-prisoner addressees	3	1
+6	prison regulations	can_prohibit_in_outgoing_mail	escape plans	3	1
+7	prison regulations	can_prohibit_in_outgoing_mail	threats	3	1
+8	prison regulations	can_prohibit_in_outgoing_mail	running a business	3	1
+9	prison regulations	can_prohibit_in_outgoing_mail	blackmail	3	1
+10	prisoner correspondence with extremist groups	cannot_be_banned_solely_for	correspondence content	3	1
+11	inmates	can_be_prevented_from_distributing	prison newsletter operated as a business	3	1
+12	attorney-client prison correspondence	is_subject_to	special rules	3	1
+13	prison correspondence implicating court access	is_subject_to	special rules	3	1
+14	prison officials	can_forbid	correspondence between incarcerated individuals	3	1
+15	prison officials	can_ban	former inmates from visiting prisons	3	1
+16	prison officials	can_ban	visitors who previously broke visiting rules	3	1
+17	extremist missionaries	can_be_barred_under	generally applicable visiting rules	3	1
+18	prisons	can_create	request procedures for visiting ministers	3	1
+19	prisons	can_require	external religious-organization sponsorship of visiting ministers	3	1
+20	prison officials	can_exclude	visiting missionaries who advocate violence	3	1
+21	prison officials	can_exclude	visiting missionaries who foment prison unrest	3	1
+22	prison officials	can_exclude	visiting missionaries who encourage racial tension	2	1
+23	RLUIPA	requires	least restrictive means for limiting clergy visits	3	1
+24	prison officials	have_no_duty_to_hire	minister for every represented denomination	3	1
+25	visiting-minister compensation	must_be	equal across denominations	3	1

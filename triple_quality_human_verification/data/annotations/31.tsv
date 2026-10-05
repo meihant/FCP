@@ -1,0 +1,38 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Perseid Meteor Shower	occurs_each	August	3	1
+1	Earth	passes_through	dust trail of comet Swift-Tuttle	2	1
+2	comet Swift-Tuttle dust	trails_along	orbit of comet Swift-Tuttle	2	1
+3	comet Swift-Tuttle	is_a	periodic comet	2	1
+4	Perseid Meteor Shower	is_visible_when	Earth passes through comet Swift-Tuttle dust	2	1
+5	skygazers	can_observe	Perseid Meteor Shower	3	1
+6	2010 Perseid Meteor Shower	was_expected_to_peak_on	August 12	2	1
+7	2010 Perseid Meteor Shower	was_best_seen_after	moonset	3	1
+8	2010 Perseid Meteor Shower	was_best_seen_before	dawn	2	1
+9	Earth	moves_through_at_shower_peak	denser part of comet Swift-Tuttle dust trail	1	0
+10	Perseid meteors	were_observed_for	many days before the peak	1	0
+11	bright Perseid meteor	was_observed_on	August 8	3	1
+12	bright Perseid meteor	was_observed_near	Lake Balaton	3	1
+13	Lake Balaton	is_located_in	Hungary	3	1
+14	Church of St. Andrew ruin	appears_in_foreground_of	three-frame panorama	3	1
+15	Jupiter	appears_right_of	Church of St. Andrew ruin	3	1
+16	Jupiter	has_appearance	bright	3	1
+17	three-frame panorama	has_view	wide-angle	2	1
+18	three-frame panorama	has_frame_count	3	2	1
+19	Milky Way	appears_in_background_of	three-frame panorama	3	1
+20	Milky Way	has_appearance	luminous arc	2	1
+21	Andromeda Galaxy	appears_in_background_of	three-frame panorama	3	1
+22	Andromeda Galaxy	has_appearance	faint smudge	2	1
+23	Andromeda Galaxy	is_more_distant_than	Milky Way	3	1
+24	Andromeda Galaxy	appears_above	leftmost wall of Church of St. Andrew ruin	3	1
+25	early evening sky show	features	bright planets	3	1
+26	early evening sky show	features	young crescent Moon	3	1
+27	early evening sky show	appears_near	western horizon	2	1
+28	early evening sky show	occurs_after	sunset	3	1
+29	Perseid Meteor Shower page	has_date	August 12, 2010	3	1
+30	Perseid Meteor Shower page	has_author_or_editor	Jerry Bonnell	3	1
+31	Jerry Bonnell	is_affiliated_with	UMCP	3	1
+32	Perseid Meteor Shower page	has_nasa_official	Phillip Newman	2	1
+33	Perseid Meteor Shower page	is_a_service_of	ASD at NASA/GSFC	3	1
+34	Perseid Meteor Shower page	is_a_service_of	Michigan Tech. U.	3	1
+35	Perseid Meteor Shower page	features	cosmos image	3	1
+36	cosmos image	is_accompanied_by	astronomer-written explanation	3	1

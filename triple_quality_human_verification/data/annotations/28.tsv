@@ -1,0 +1,49 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	On the relationship between herbaceous cover and vigilance activity of degus	has_author	L. Ebensperger	3	1
+1	On the relationship between herbaceous cover and vigilance activity of degus	has_author	M. Hurtado	3	1
+2	On the relationship between herbaceous cover and vigilance activity of degus	was_published_in	2005	3	1
+3	On the relationship between herbaceous cover and vigilance activity of degus	was_published_in	Ethology	3	1
+4	On the relationship between herbaceous cover and vigilance activity of degus	has_volume	111	3	1
+5	On the relationship between herbaceous cover and vigilance activity of degus	has_issue	6	3	1
+6	On the relationship between herbaceous cover and vigilance activity of degus	has_page_range	593-608	3	1
+7	Seasonal changes in the time budget of degus	has_author	L. Ebensperger	3	1
+8	Seasonal changes in the time budget of degus	has_author	M. Hurtado	3	1
+9	Seasonal changes in the time budget of degus	was_published_in	2005	3	1
+10	Seasonal changes in the time budget of degus	was_published_in	Behaviour	3	1
+11	Seasonal changes in the time budget of degus	has_volume	142	3	1
+12	Seasonal changes in the time budget of degus	has_page_range	91-112	3	1
+13	Communal nesting and kinship in degus	has_author	L. Ebensperger	3	1
+14	Communal nesting and kinship in degus	has_author	M. Hurtado	3	1
+15	Communal nesting and kinship in degus	has_author	M. Soto-Gamboa	3	1
+16	Communal nesting and kinship in degus	has_author	E. Lacey	3	1
+17	Communal nesting and kinship in degus	has_author	A. Chang	3	1
+18	Communal nesting and kinship in degus	was_published_in	2004	3	1
+19	Communal nesting and kinship in degus	was_published_in	Naturwissenschaften	3	1
+20	Communal nesting and kinship in degus	has_volume	91	3	1
+21	Communal nesting and kinship in degus	has_page_range	391-395	3	1
+22	Grouping increases the ability of the social rodent Octodon degus to detect predators when using exposed microhabitats	has_author	L. Ebensperger	3	1
+23	Grouping increases the ability of the social rodent Octodon degus to detect predators when using exposed microhabitats	has_author	P. Wallem	3	1
+24	Grouping increases the ability of the social rodent Octodon degus to detect predators when using exposed microhabitats	was_published_in	2002	3	1
+25	Grouping increases the ability of the social rodent Octodon degus to detect predators when using exposed microhabitats	was_published_in	Oikos	3	1
+26	Grouping increases the ability of the social rodent Octodon degus to detect predators when using exposed microhabitats	has_volume	98	3	1
+27	Grouping increases the ability of the social rodent Octodon degus to detect predators when using exposed microhabitats	has_page_range	491-497	3	1
+28	Notes on the activity, reproduction, and social behavior of Octodon degus	has_author	G. Fulk	3	1
+29	Notes on the activity, reproduction, and social behavior of Octodon degus	was_published_in	1976	3	1
+30	Notes on the activity, reproduction, and social behavior of Octodon degus	was_published_in	Journal of Mammalogy	3	1
+31	Notes on the activity, reproduction, and social behavior of Octodon degus	has_volume	57	3	1
+32	Notes on the activity, reproduction, and social behavior of Octodon degus	has_issue	3	3	1
+33	Notes on the activity, reproduction, and social behavior of Octodon degus	has_page_range	495-505	3	1
+34	Diet selection in captivity by a generalist herbivorous rodent from the Chilean coastal desert	has_author	J. Gutierrez	3	1
+35	Diet selection in captivity by a generalist herbivorous rodent from the Chilean coastal desert	has_author	F. Bozinovic	3	1
+36	Diet selection in captivity by a generalist herbivorous rodent from the Chilean coastal desert	was_published_in	1998	3	1
+37	Diet selection in captivity by a generalist herbivorous rodent from the Chilean coastal desert	was_published_in	Journal of Arid Environments	3	1
+38	Diet selection in captivity by a generalist herbivorous rodent from the Chilean coastal desert	has_volume	39	3	1
+39	Diet selection in captivity by a generalist herbivorous rodent from the Chilean coastal desert	has_page_range	601-607	3	1
+40	Daily and seasonal limits of time and temperature to activity of degus	has_author	G. Kenagy	3	1
+41	Daily and seasonal limits of time and temperature to activity of degus	has_author	R. Nespolo	3	1
+42	Daily and seasonal limits of time and temperature to activity of degus	has_author	R. Vasquez	3	1
+43	Daily and seasonal limits of time and temperature to activity of degus	has_author	F. Bozinovic	3	1
+44	Daily and seasonal limits of time and temperature to activity of degus	was_published_in	2002	3	1
+45	Daily and seasonal limits of time and temperature to activity of degus	was_published_in	Revista Chilena de Historia Natural	3	1
+46	Daily and seasonal limits of time and temperature to activity of degus	has_volume	75	3	1
+47	Daily and seasonal limits of time and temperature to activity of degus	has_page_range	567-581	3	1

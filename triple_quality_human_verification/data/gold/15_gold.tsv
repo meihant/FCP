@@ -1,0 +1,22 @@
+subject	relation	object
+Mexico	covered_area	region where náhuatl was spoken
+region where náhuatl was spoken	current_location	area surrounding the city of Mexico
+Mexico	referred_to_as	New Spain
+Mexico	became_sovereign_nation	1821
+Mexico	had_borders_extending_from	California
+Mexico	had_borders_extending_to	Guatemala
+Mexico	consisted_of	ethnically diverse regions
+Mexico	consisted_of	linguistically diverse regions
+Mexico	consisted_of	economically diverse regions
+Mexico	consisted_of	regions striving_for_national_unification
+Texas	was_part_of	Coahuila and Tejas
+Coahuila and Tejas	was_part_of	Mexico
+Texas	recruited_immigrants_from	United States
+Texas	declared_independence_as	republic
+Texas	later_became	state_of_United States
+Mexico	lost_territory_in	1853
+print	depicts	Battle of Chapultepec
+print	shows	General Winfield Scott on a white horse
+General Winfield Scott	led	southern division of the U.S. Army
+southern division of the U.S. Army	successfully_captured	Mexico City
+Mexico City	was_captured_during	Mexican American War

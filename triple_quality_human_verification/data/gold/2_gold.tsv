@@ -1,0 +1,13 @@
+subject	relation	object
+Session 40	has_theme	The Interstellar Medium
+Session 40	is_a	Display session
+Session 40	date	Tuesday, June 09
+Disk blowout	major_cause_for	energy loss in Gamma Ray Burst (GRB) explosions
+the bubble of Gamma Ray Burst (GRB) explosions	has_expansion_range	a kpc diameter
+shells formed by Gamma Ray Burst (GRB) explosions	is_different_to	shells formed by multiple supernovae
+evidence	is_summarized_for	giant shells
+giant shells	have_energies_of	~10^53 ergs
+some giant shells	contain	no obvious central star clusters
+some giant shells	may_be	Gamma Ray Burst (GRB) remnants
+sufficiently old clusters	would_be	hard to detect
+the expected frequency of GRBs in normal galaxies	can_account_for	the number of such shells

@@ -1,0 +1,36 @@
+subject	relation	object
+degu social groups	occupy	home areas of roughly 200 square meters
+degus	have	well-developed sight
+degus	have	well-developed smell
+degus	have	well-developed hearing
+degus	communicate_with	alarm calls
+degus	communicate_with	mating calls
+vision	is_important_for	predator avoidance
+vision	is_important_for	foraging
+degus	can_see	ultraviolet wavelengths
+fresh degu urine	reflects_in	UV range
+degu urine scent marks	may_be	visual cues
+scent marks	are_used_as	dust wallows
+degus	are	generalist herbivores
+degus	feed_on	leaves, bark, and seeds of shrubs and forbs
+degus	prefer	young leaves
+degus	avoid	woodier shrubs
+degus	digest_food_by	microbial fermentation in enlarged cecum
+degus	are	hindgut fermenters
+degus	reingest	a large percentage of degu feces
+degus	store_food_in	winter
+degus	occasionally_eat	meat in old age
+degus	prefer	bark of Cestrum palqui
+degus	prefer	bark of Mimosa cavenia
+degus	prefer	leaves of Proustia cuneifolia
+degus	prefer	bark of Proustia cuneifolia
+degus	prefer	leaves of Atriplex repunda
+degus	prefer	bark of Atriplex repunda
+degus	prefer	leaves of Acacia caven
+degus	prefer	bark of Acacia caven
+degus	prefer	Erodium cicutarum when in season
+degus	prefer	green grasses
+degus	prefer	thistle seeds
+degus	select_food_to_reduce	dietary fiber
+degus	select_food_to_increase	dietary nitrogen
+degus	select_food_to_increase	dietary moisture

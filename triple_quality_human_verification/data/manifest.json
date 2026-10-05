@@ -1,0 +1,252 @@
+{
+  "documents": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60
+  ],
+  "gold_triples": 1684,
+  "candidate_triples": 1951,
+  "threshold": 0.8,
+  "aggregation": "macro mean over 60 document Hard F1 scores",
+  "matching": "best match in each direction; not one-to-one assignment",
+  "fuzzy": {
+    "metric": "token_set",
+    "remove_stopwords": true,
+    "triple_text_mode": "plain"
+  },
+  "judge": {
+    "repo_id": "meta-llama/Llama-3.1-70B-Instruct",
+    "temperature": 0.0,
+    "max_new_tokens": 32
+  },
+  "models": [
+    {
+      "family": "DeepSeek-R1-Distill",
+      "model": "DeepSeek-R1-Distill-Qwen-1.5B",
+      "repo_id": "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B",
+      "role": "extractor"
+    },
+    {
+      "family": "DeepSeek-R1-Distill",
+      "model": "DeepSeek-R1-Distill-Qwen-7B",
+      "repo_id": "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B",
+      "role": "extractor"
+    },
+    {
+      "family": "DeepSeek-R1-Distill",
+      "model": "DeepSeek-R1-Distill-Qwen-14B",
+      "repo_id": "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B",
+      "role": "extractor"
+    },
+    {
+      "family": "DeepSeek-R1-Distill",
+      "model": "DeepSeek-R1-Distill-Llama-8B",
+      "repo_id": "deepseek-ai/DeepSeek-R1-Distill-Llama-8B",
+      "role": "extractor"
+    },
+    {
+      "family": "Llama-3.2",
+      "model": "Llama-3.2-1B-Instruct",
+      "repo_id": "meta-llama/Llama-3.2-1B-Instruct",
+      "role": "extractor"
+    },
+    {
+      "family": "Llama-3.2",
+      "model": "Llama-3.2-3B-Instruct",
+      "repo_id": "meta-llama/Llama-3.2-3B-Instruct",
+      "role": "extractor"
+    },
+    {
+      "family": "Mistral",
+      "model": "Ministral-8B-Instruct-2410",
+      "repo_id": "mistralai/Ministral-8B-Instruct-2410",
+      "role": "extractor"
+    },
+    {
+      "family": "Mistral",
+      "model": "Mistral-Nemo-Instruct-2407",
+      "repo_id": "mistralai/Mistral-Nemo-Instruct-2407",
+      "role": "extractor"
+    },
+    {
+      "family": "Phi",
+      "model": "Phi-4-mini-instruct",
+      "repo_id": "microsoft/Phi-4-mini-instruct",
+      "role": "extractor"
+    },
+    {
+      "family": "Phi",
+      "model": "phi-4",
+      "repo_id": "microsoft/phi-4",
+      "role": "extractor"
+    },
+    {
+      "family": "Qwen3",
+      "model": "Qwen3-0.6B",
+      "repo_id": "Qwen/Qwen3-0.6B",
+      "role": "extractor"
+    },
+    {
+      "family": "Qwen3",
+      "model": "Qwen3-1.7B",
+      "repo_id": "Qwen/Qwen3-1.7B",
+      "role": "extractor"
+    },
+    {
+      "family": "Qwen3",
+      "model": "Qwen3-4B",
+      "repo_id": "Qwen/Qwen3-4B",
+      "role": "extractor"
+    },
+    {
+      "family": "Qwen3",
+      "model": "Qwen3-8B",
+      "repo_id": "Qwen/Qwen3-8B",
+      "role": "extractor"
+    },
+    {
+      "family": "Qwen3",
+      "model": "Qwen3-14B",
+      "repo_id": "Qwen/Qwen3-14B",
+      "role": "extractor"
+    },
+    {
+      "family": "Gemma-3",
+      "model": "gemma-3-1b-it",
+      "repo_id": "google/gemma-3-1b-it",
+      "role": "extractor"
+    },
+    {
+      "family": "Gemma-3",
+      "model": "gemma-3-4b-it",
+      "repo_id": "google/gemma-3-4b-it",
+      "role": "extractor"
+    },
+    {
+      "family": "Gemma-3",
+      "model": "gemma-3-12b-it",
+      "repo_id": "google/gemma-3-12b-it",
+      "role": "extractor"
+    }
+  ],
+  "gold_sha256": {
+    "0": "80137f50412c09c4767c3b3cbe778ac69bf4ade95221703d22044b6ace6fc816",
+    "1": "48d90f9a8c1e2f577fb45a23f218e06ebe2f19aa99127bd4373727a6832cfa92",
+    "2": "53789e92f5dd0101f71e72bc7471c845187eb657503703eab4358f6c1aaafdc7",
+    "3": "ba6986ad19b7de50e2df36b0faa285808b556f2693912095d20ce4dfa1412e67",
+    "4": "9c1dd48186d4730789136faa697136683e997f6d564830e9662bb449c9fa8a5e",
+    "5": "d270de08d85af6f5dc4ab24a53883743abdfc353aead7229a2b993ca2f97e750",
+    "6": "ee624356a46fb5a30967dedabdeb977a9596de93d8af07e1b3e4aff191f39bd0",
+    "7": "318688a2d7444c4b7bdb210bb343d27a2b10d697180e0be0ea223e0694883e21",
+    "8": "cec787b7b07a7be48c845e19e99ae866864171a105871d26ba7a841f534223db",
+    "9": "7f5f757c08207ab8f6dc3780c100899ff87ca00997c2d6044a856c78fac68c6d",
+    "11": "b7de55d6a6cf3538f08a78373485d50ac2480afb909e532fb7e54a86155c2e0c",
+    "12": "6935ac619ac0d6cf0c0b5e8f3918319f63e828a8ed359f1a3b1b27f687fd00f0",
+    "13": "3ff8ebeb73ed7db71540037db196e6ed70e6ec4140ca33c0b447a64ceaec1899",
+    "14": "15e802a35cb86567830655fda550a3a39db30e6b98ff06b9a379510b21b86012",
+    "15": "59c91bb793568649d0fcb3931ef958b53490655f61dcddefe869a4704337674f",
+    "16": "b7768c8da182acd8ba80e023a7ac657031ae598bb18759b92717940f35cc4f6c",
+    "17": "a3b3e464dcbfedea9b63dc8cb1e07243c307b894236dc8537c4e3b52d2ddf3ea",
+    "18": "51bee81560249c716bb003a3815736d17718ccc4329598e8ed1073bf0074c9d1",
+    "19": "714920dc815364b3e07bd595b13d112713887052bd9daaa666e768e1c449b028",
+    "20": "2c6fa79d908b5e7d679d0eb121328ca1ab63e1c7f1f842f45b7b6c315c3869e1",
+    "21": "0e9ed1b8d2e5676aa3b94df4f3a5970fbc27bb403ca3c48f90a21d07a576c9c9",
+    "22": "6b168adcbd0e66ff50caba70c2351e75ee32f4585e7c79bafac96ad5ec1f6540",
+    "23": "9ee3eec5ce33f55542f9b9bf14afda43e259fef0a814c02a8202474c11273af2",
+    "24": "082c323caea1b6db6292bd655d6ba7efb18f0d815a13ad93139f230b324c0422",
+    "25": "0bac23c9d7d13035b108f10244ecbf96c3fee04dc113f715ef0d5a3b61242113",
+    "26": "35988bb6169a41f3c56c8bd3f8ac86a1db43536970f70bb836503de4889a3794",
+    "27": "9802fcb3089ade4f8055b722682691eed852c8cae2c95553e4af70b73abd1a74",
+    "28": "e66636db937c596ef1cfd1d929a005acd83915f22661070b27f1aeb2da340d7d",
+    "29": "bb83565be6e2272de5930a15499c394b9ea25f355d4663955ee332bbffcbbfae",
+    "30": "1a2feedfdbc362d34857a43ec1799820901d473cc3e7ef64303bf51695b37f45",
+    "31": "db0548f48532010335677cb891003dd77782ee46033ea1bf01a3c34002f6d181",
+    "32": "769392cf761319809399a0fa53358f5449f9dcd460481e40ea313057eefe19e2",
+    "33": "a2de0a1a08e72841c51a69dda6de977a29a193480326ba6a35e9096f0e248588",
+    "34": "27ba93b30d735f30f020a864951e8228d7f4713072e0a7865a50ca3218d7eede",
+    "35": "a3e8be4d6af8af2c35851612990075140993e4628e59bd048a156df1c599abc0",
+    "36": "0657990370114380ab1809d013a31f395eed480ea021f73a1963484ecfb30790",
+    "37": "ae2141bb13e696d4365e4fa55d1f8321c94462d53eeb93123e16eadae7a92d61",
+    "38": "f7bcca7f3410413b6c3c3ca0bd615ffb94d4b05fe53cea450dd3319eacd45a04",
+    "39": "c9c29587fb80a2839b0e1ea9f704dab11f82433aa837fc51c6a25c2ac13be752",
+    "40": "40cc0e6b17975b2eef4dc55faab45861527597ddc2eb05e7e189fdbfcf8af75b",
+    "41": "50b06b93a399d29790c25042f4d51c564daca6b5b63ca132e22c5e13b6dd49b7",
+    "42": "a84a65ede90b0c906584cbd3e0d64548ddb8113584aebe706832225ed6443ef6",
+    "43": "29809c1d0787400e1b01088938b206769251784011f130f0913b397b64d359fb",
+    "44": "e5dd89ef59556dd14b56de2999e6baeb1da0450164cc9c5926584a900a6fa2b8",
+    "45": "63db5d64f0d4fdf37b43f193e05309af2b9683a7fda790470014659d00c0aa45",
+    "46": "eaad20666603ec7daef90bd2fac88308be3c668a18dfa2b749f98af6df11e1de",
+    "47": "f46c9f7cbe8cf27ced6a56aac31840d2a58d03169cc6a023c875f73b134b079c",
+    "48": "54ab4f25a498378e320081c395aca84d46e4dedf7dacf802639776478cb687cc",
+    "49": "8bbdebae474d176e3e9e057bb097d4fd733fe788c68970f42edf327793b2f6f0",
+    "50": "934cdf47974a9b8b419861f24cf5cd3717da05eeb5db302b59cd138473d42439",
+    "51": "a797f88a63ad20a195ca2e3eb235776274ef588e0dca0433518596f56e2fbf81",
+    "52": "3f984be637637669a318b10cd5382c6d42d6cf2cc5d8c786994c48fc3862de80",
+    "53": "e94bc65942d1de1395c82767919d0361ca26e0d910aeb0f45af971d7c0b75754",
+    "54": "1817904b16070ab56de04f9d3d628f33bdf66d6d9aced4bb3afc9d41d5f0caca",
+    "55": "4f91205768035cee9b5ee921ad442c0c546518e6152b8b95c481924e058a620e",
+    "56": "889387226abdbe90aad44319137b532306b2958199c60b4c974965944b644f31",
+    "57": "6bcdd42ff9439fa402d153778f9526527e12afa82fef24be93681383049e3160",
+    "58": "ca4dc20044ec7591baaa9ec558a7b4b2a8700508aaf7f7305a7405f1c9e9e9c9",
+    "59": "bd7c1ac9e63cb49b8fe925e4369f69575b64772ec2806e866367e73e39c8b22f",
+    "60": "4ef357d456d5584fd4ef69b252ad49e9e15e81cf78c9ff758f5569b93d88c48a"
+  },
+  "majority_rule": "At least two of three positive labels; duplicate rows in document 49 retain the first occurrence."
+}

@@ -1,0 +1,36 @@
+subject	relation	object
+Perseid Meteor Shower	occurs_each	August
+Earth	passes_through	dust trail of comet Swift-Tuttle
+comet Swift-Tuttle dust	trails_along	orbit of comet Swift-Tuttle
+comet Swift-Tuttle	is_a	periodic comet
+Perseid Meteor Shower	is_visible_when	Earth passes through comet Swift-Tuttle dust
+skygazers	can_observe	Perseid Meteor Shower
+2010 Perseid Meteor Shower	was_expected_to_peak_on	August 12
+2010 Perseid Meteor Shower	was_best_seen_after	moonset
+2010 Perseid Meteor Shower	was_best_seen_before	dawn
+bright Perseid meteor	was_observed_on	August 8
+bright Perseid meteor	was_observed_near	Lake Balaton
+Lake Balaton	is_located_in	Hungary
+Church of St. Andrew ruin	appears_in_foreground_of	three-frame panorama
+Jupiter	appears_right_of	Church of St. Andrew ruin
+Jupiter	has_appearance	bright
+three-frame panorama	has_view	wide-angle
+three-frame panorama	has_frame_count	3
+Milky Way	appears_in_background_of	three-frame panorama
+Milky Way	has_appearance	luminous arc
+Andromeda Galaxy	appears_in_background_of	three-frame panorama
+Andromeda Galaxy	has_appearance	faint smudge
+Andromeda Galaxy	is_more_distant_than	Milky Way
+Andromeda Galaxy	appears_above	leftmost wall of Church of St. Andrew ruin
+early evening sky show	features	bright planets
+early evening sky show	features	young crescent Moon
+early evening sky show	appears_near	western horizon
+early evening sky show	occurs_after	sunset
+Perseid Meteor Shower page	has_date	August 12, 2010
+Perseid Meteor Shower page	has_author_or_editor	Jerry Bonnell
+Jerry Bonnell	is_affiliated_with	UMCP
+Perseid Meteor Shower page	has_nasa_official	Phillip Newman
+Perseid Meteor Shower page	is_a_service_of	ASD at NASA/GSFC
+Perseid Meteor Shower page	is_a_service_of	Michigan Tech. U.
+Perseid Meteor Shower page	features	cosmos image
+cosmos image	is_accompanied_by	astronomer-written explanation

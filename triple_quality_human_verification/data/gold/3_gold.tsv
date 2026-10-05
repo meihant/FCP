@@ -1,0 +1,7 @@
+subject	relation	object
+bipolar disorder	is_typically_associate_with	depressive episodes
+major depression	is_typically_associate_with	depressive episodes
+bipolar disorder	has	periods of elevation
+bipolar disorder	has	periods of severe irritability
+periods of elevation	are_called	manic episodes
+periods of elevation	are_called	hypomanic episodes

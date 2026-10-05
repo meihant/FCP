@@ -1,0 +1,30 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	A New Direction Schools Forum: Effective Partnership Working	is_a	resource	3	1
+1	A New Direction Schools Forum: Effective Partnership Working	summarises	partnership ideas	0	0
+2	A New Direction Schools Forum: Effective Partnership Working	draws_from	school discussions	1	0
+3	A New Direction Schools Forum: Effective Partnership Working	draws_from	arts and cultural organisation discussions	2	1
+4	A Personal Journey through Preferred Learning Styles	is_an	essay	3	1
+5	A Personal Journey through Preferred Learning Styles	was_written_by	creative practitioner	3	1
+6	A Personal Journey through Preferred Learning Styles	examines	action research	1	0
+7	A Personal Journey through Preferred Learning Styles	explores	preferred learning styles	2	1
+8	A Personal Journey through Preferred Learning Styles	explores	creativity	2	1
+9	Artists and Teachers Partnerships	is_an	essay	3	1
+10	Artists and Teachers Partnerships	explores	creative-practitioner and teacher partnerships	2	1
+11	Artists and Teachers Partnerships	examines	Early Years setting	1	0
+12	Artists and Teachers Partnerships	examines	secondary school	1	0
+13	Arts Beyond the Classroom	is_a	film	3	1
+14	Arts Beyond the Classroom	documents	pupil experiences	3	1
+15	Arts Beyond the Classroom	documents	parent experiences	3	1
+16	Arts Beyond the Classroom	concerns	Arts Beyond the Classroom project	3	1
+17	Beneath the Hood	is_a	resource pack	2	1
+18	Beneath the Hood	includes	film portrait of PRU students	3	1
+19	Beneath the Hood	includes	poetry cards	3	1
+20	Beneath the Hood	includes	resource guide	3	1
+21	Building Partnerships	is_an	essay	3	1
+22	Building Partnerships	describes	three partnership projects	3	1
+23	Building Partnerships	examines	two primary schools	2	1
+24	Building Partnerships	examines	one FE college	2	1
+25	Co-construction of Learning	is_a	case study	3	1
+26	Co-construction of Learning	explores	creative-project examples	3	1
+27	Co-construction of Learning	examines	youth-guided school change	2	1
+28	Co-construction of Learning	uses	co-construction	0	0

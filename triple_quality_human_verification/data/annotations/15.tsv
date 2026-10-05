@@ -1,0 +1,25 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Mexico	was_known_as	Imperio Azteca	0	0
+1	Mexico	covered_area	region where náhuatl was spoken	3	1
+2	region where náhuatl was spoken	current_location	area surrounding the city of Mexico	3	1
+3	Mexico	referred_to_as	New Spain	3	1
+4	Mexico	became_sovereign_nation	1821	3	1
+5	Mexico	had_borders_extending_from	California	3	1
+6	Mexico	had_borders_extending_to	Guatemala	3	1
+7	Mexico	consisted_of	ethnically diverse regions	3	1
+8	Mexico	consisted_of	linguistically diverse regions	3	1
+9	Mexico	consisted_of	economically diverse regions	3	1
+10	Mexico	consisted_of	regions striving_for_national_unification	3	1
+11	Texas	was_part_of	Coahuila and Tejas	3	1
+12	Coahuila and Tejas	was_part_of	Mexico	3	1
+13	Texas	recruited_immigrants_from	United States	3	1
+14	Texas	declared_independence_as	republic	2	1
+15	Texas	later_became	state_of_United States	3	1
+16	Texas	became_first_ancestor_of	Mexican American culture	1	0
+17	Mexico	lost_territory_in	1853	2	1
+18	Mexico	imposed_new_border_limits	1853	0	0
+19	print	depicts	Battle of Chapultepec	2	1
+20	print	shows	General Winfield Scott on a white horse	3	1
+21	General Winfield Scott	led	southern division of the U.S. Army	3	1
+22	southern division of the U.S. Army	successfully_captured	Mexico City	3	1
+23	Mexico City	was_captured_during	Mexican American War	3	1

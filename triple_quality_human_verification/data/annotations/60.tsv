@@ -1,0 +1,21 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	tiny chemical exposures	can_affect	highly sensitive people	3	1
+1	complaints	should_be_viewed_as	warnings of a low-level toxin	3	1
+2	sick building syndrome	usually_relates_to	general nature of the building	3	1
+3	carbon monoxide	can_come_from	combustibles	3	1
+4	moisture	can_cause	mold	3	1
+5	moisture	can_support	airborne infectious agents	3	1
+6	volatile organic compounds	can_come_from	cleaning agents or building materials	2	1
+7	volatile organic compounds	may_emit	unpleasant or toxic gases	3	1
+8	formaldehydes	can_be_found_in	new carpet, pressed wood, or other building products	2	1
+9	applied poisons	include	pesticides, insecticides, rodenticides, and herbicides	2	1
+10	post-World War II properties	are_prone_to	indoor-air-quality problems	3	1
+11	school district	should_initiate	patterns for preventing air-quality problems	3	1
+12	school district	should_establish	baseline building information	3	1
+13	proactive building investigation	should_include	basic testing	3	1
+14	proactive building investigation	should_include	professional review of the microbial matrix	3	1
+15	microbial review	can_help_isolate	exact nature of an air-quality problem	3	1
+16	administrators	should_consider_hiring	outside contractor	3	1
+17	outside contractor	should_review	air-handling and mechanical-engineering systems	3	1
+18	epidemiological profile of comparative absenteeism	should_be	archived	3	1
+19	administrators	should_implement	reporting system for air-quality concerns	3	1

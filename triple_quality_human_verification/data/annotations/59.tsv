@@ -1,0 +1,28 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	sick building syndrome	has_no	regulatory definition	3	1
+1	sick building syndrome	often_relates_to	indoor-air-quality problems	3	1
+2	sick building syndrome	causes	building-occupant discomfort	2	1
+3	sick building syndrome	causes	building-occupant illness	2	1
+4	sick building syndrome	is_linked_to	post-World War II school architecture	3	1
+5	sick building syndrome	is_linked_to	post-World War II school engineering	3	1
+6	sick building syndrome	affects_between	1-in-5 and 1-in-15 school facilities	3	1
+7	sick building syndrome	has_symptom_category	radical reaction	3	1
+8	sick building syndrome	has_symptom_category	unhealthy atmosphere	3	1
+9	sick building syndrome	has_symptom_category	hypersensitive reaction	3	1
+10	radical sick-building reaction	affects	multiple people suddenly	3	1
+11	radical sick-building reaction	is_associated_with	limited air exchange	3	1
+12	radical sick-building reaction	can_be_triggered_by	chemical cleaner	3	1
+13	radical sick-building reaction	can_be_triggered_by	misbatched pool chlorine	3	1
+14	radical sick-building reaction	can_be_triggered_by	kiln ventilation failure	3	1
+15	radical sick-building reaction	can_be_triggered_by	mechanical air-exchange failure	3	1
+16	unhealthy sick-building atmosphere	causes	sore eyes	3	1
+17	unhealthy sick-building atmosphere	causes	sore throat	3	1
+18	unhealthy sick-building atmosphere	causes	sore nasal membranes	3	1
+19	unhealthy sick-building atmosphere	causes	lethargy	3	1
+20	unhealthy sick-building atmosphere	causes	upper-respiratory infections	3	1
+21	unhealthy sick-building atmosphere	causes	asthmatic reactions	3	1
+22	unhealthy sick-building atmosphere	causes	low-grade headaches	3	1
+23	unhealthy sick-building atmosphere	causes	muscle pain	3	1
+24	unhealthy sick-building atmosphere	is_linked_to	oxygen deprivation	3	1
+25	unhealthy sick-building atmosphere	is_linked_to	microbial infestation	3	1
+26	hypersensitive sick-building reaction	affects	one or two individuals	3	1

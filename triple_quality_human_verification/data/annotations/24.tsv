@@ -1,0 +1,37 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	degu social groups	occupy	home areas of roughly 200 square meters	2	1
+1	degus	have_density_of	about 75 degus per hectare	1	0
+2	degus	have	well-developed sight	3	1
+3	degus	have	well-developed smell	3	1
+4	degus	have	well-developed hearing	3	1
+5	degus	communicate_with	alarm calls	3	1
+6	degus	communicate_with	mating calls	3	1
+7	vision	is_important_for	predator avoidance	3	1
+8	vision	is_important_for	foraging	3	1
+9	degus	can_see	ultraviolet wavelengths	3	1
+10	fresh degu urine	reflects_in	UV range	3	1
+11	degu urine scent marks	may_be	visual cues	3	1
+12	scent marks	are_used_as	dust wallows	3	1
+13	degus	are	generalist herbivores	3	1
+14	degus	feed_on	leaves, bark, and seeds of shrubs and forbs	2	1
+15	degus	prefer	young leaves	3	1
+16	degus	avoid	woodier shrubs	3	1
+17	degus	digest_food_by	microbial fermentation in enlarged cecum	2	1
+18	degus	are	hindgut fermenters	3	1
+19	degus	reingest	a large percentage of degu feces	3	1
+20	degus	store_food_in	winter	3	1
+21	degus	occasionally_eat	meat in old age	3	1
+22	degus	prefer	bark of Cestrum palqui	3	1
+23	degus	prefer	bark of Mimosa cavenia	3	1
+24	degus	prefer	leaves of Proustia cuneifolia	3	1
+25	degus	prefer	bark of Proustia cuneifolia	3	1
+26	degus	prefer	leaves of Atriplex repunda	3	1
+27	degus	prefer	bark of Atriplex repunda	3	1
+28	degus	prefer	leaves of Acacia caven	3	1
+29	degus	prefer	bark of Acacia caven	3	1
+30	degus	prefer	Erodium cicutarum when in season	3	1
+31	degus	prefer	green grasses	3	1
+32	degus	prefer	thistle seeds	3	1
+33	degus	select_food_to_reduce	dietary fiber	3	1
+34	degus	select_food_to_increase	dietary nitrogen	3	1
+35	degus	select_food_to_increase	dietary moisture	3	1

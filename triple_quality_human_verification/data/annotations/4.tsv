@@ -1,0 +1,24 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	This fact sheet(pdf)	provide	state_specific_information	3	1
+1	This fact sheet(pdf)	addresses	the economic imperative	1	0
+2	This fact sheet(pdf)	addresses	the equity imperative	1	0
+3	This fact sheet(pdf)	addresses	the expectations imperative of the college- and career-ready agenda	2	1
+4	This fact sheet(pdf)	can_be_served_as	the foundation for a personalized presentation or fact sheet(word) 	2	1
+5	This fact sheet(pdf)	can_be_specific_with	 state-specific details and examples	0	0
+6	slide deck	provide	state_specific_information	2	1
+7	slide deck	addresses	the economic imperative	1	0
+8	slide deck	addresses	the equity imperative	1	0
+9	slide deck	addresses	the expectations imperative of the college- and career-ready agenda	2	1
+10	slide deck	can_be_served_as	the foundation for a personalized presentation or fact sheet(word)	2	1
+11	slide deck	can_be_specific_with	 state-specific details and examples	0	0
+12	slide deck	is_developed_with	various users in mind	3	1
+13	slide deck	contains	a wide range of case-making data	3	1
+14	a wide range of case-making data	can_support	your own advocacy efforts	2	1
+15	surveys from Achieve	promote	college and career readiness	1	0
+16	surveys from Achieve	identify_progress_in	adopting critical college- and career-ready policies	2	1
+17	Idaho State accountability systems	collaborate	teachers, students, parents, administrators and policymakers	0	0
+18	Idaho State accountability systems	aim_to_ensure	students meet established goals	2	1
+19	Idaho State accountability systems	aim_to_ensure	teachers meet established goals	1	0
+20	Idaho State accountability systems	aim_to_ensure	students ready for college	2	1
+21	Idaho State accountability systems	aim_to_ensure	students ready for careers	2	1
+22	Idaho accountability system	does_not_use	 key college- and career-ready indicators	2	1

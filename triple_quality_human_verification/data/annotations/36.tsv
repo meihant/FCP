@@ -1,0 +1,27 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	security limitation	applies_to	inmate-led prayer	3	1
+1	security limitation	applies_to	inmate-led services	3	1
+2	prison	must_show	least restrictive means	3	1
+3	prison	must_use	least restrictive means to achieve compelling interest	1	0
+4	prison	can_limit	frequency of meetings	3	1
+5	prison	can_limit	number of attendees	3	1
+6	prison	can_require	supervision	3	1
+7	prison	cannot_ban	gatherings	2	1
+8	religious dietary requirements	became_issue	dealing_with extremists	0	0
+9	extremists	adopt	religious practices	3	1
+10	religious practices	not_based_on	sincere beliefs	3	1
+11	religious practices	aimed_at	obtaining special privileges	3	1
+12	special privileges	include	specialized diets	3	1
+13	inmate's request	based_on	sincerely held belief	3	1
+14	inmate's request	based_on	religious nature	3	1
+15	inmate	has	constitutionally protected interest	3	1
+16	request for special religious diet	can_only_be_refused	compelling prison interest	1	0
+17	request for special religious diet	can_only_be_refused	least restrictive means possible	1	0
+18	prison	may_offer	limited food selection	3	1
+19	prison	may_offer	religious dietary limitations	3	1
+20	prison	may_provide	cold kosher meals	3	1
+21	prison	may_not_provide	hot religious-diet meals	2	1
+22	court	considered	dietary restrictions	2	1
+23	court	considered	central to religious observance	0	0
+24	RLUIPA	would_not_be_relevant	determination	1	0
+25	inmate religious-diet request	must_arise_from	sincerely held religious belief	3	1

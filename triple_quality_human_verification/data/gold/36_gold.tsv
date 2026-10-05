@@ -1,0 +1,21 @@
+subject	relation	object
+security limitation	applies_to	inmate-led prayer
+security limitation	applies_to	inmate-led services
+prison	must_show	least restrictive means
+prison	can_limit	frequency of meetings
+prison	can_limit	number of attendees
+prison	can_require	supervision
+prison	cannot_ban	gatherings
+extremists	adopt	religious practices
+religious practices	not_based_on	sincere beliefs
+religious practices	aimed_at	obtaining special privileges
+special privileges	include	specialized diets
+inmate's request	based_on	sincerely held belief
+inmate's request	based_on	religious nature
+inmate	has	constitutionally protected interest
+prison	may_offer	limited food selection
+prison	may_offer	religious dietary limitations
+prison	may_provide	cold kosher meals
+prison	may_not_provide	hot religious-diet meals
+court	considered	dietary restrictions
+inmate religious-diet request	must_arise_from	sincerely held religious belief

@@ -1,0 +1,30 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Tiger project	was_funded_with	almost $3 million	2	1
+1	Tiger project	has	two prototypes	3	1
+2	Tiger prototype	weighs	nearly 5 tons	3	1
+3	Tiger prototype	fits_in	20-to-40-foot container	3	1
+4	Tiger project	was_developed_by	Defense Life Sciences LLC	3	1
+5	Tiger project	was_developed_by	Purdue University	3	1
+6	Tiger	is_a	hybrid waste-to-energy system	3	1
+7	Tiger	has	gasifier	3	1
+8	Tiger	has	bioreactor	3	1
+9	Tiger	has	generator	3	1
+10	Tiger	is_built_with	off-the-shelf components	3	1
+11	Tiger	has	grinder	2	1
+12	Tiger shredder	shreds	waste	2	1
+13	Tiger shredder	soaks_in_water	waste	3	1
+14	Tiger bioreactor	converts_sludge_into	ethanol	3	1
+15	Tiger pelletizer	compresses	undigested waste	3	1
+16	Tiger gasifier	produces	composite gas	3	1
+17	Tiger generator	uses	ethanol	3	1
+18	Tiger generator	uses	composite gas	3	1
+19	Tiger generator	uses	10% diesel	3	1
+20	Tiger	produces	electricity	3	1
+21	Tiger	requires_power_up_time_of	about six hours	3	1
+22	Pentagon	identified	military-base garbage as a logistical problem	3	1
+23	John Spiller	is_a	project officer with Army Rapid Equipping Force	3	1
+24	John Spiller	funds	Tiger project	0	0
+25	Baltimore Refuse Energy Systems Co	consumes_daily	up to 2,250 tons of refuse	3	1
+26	Baltimore Refuse Energy Systems Co	produces	steam	3	1
+27	Baltimore Refuse Energy Systems Co	produces	electricity	3	1
+28	Donald Kennedy	is_a	Edgewood spokesman	3	1

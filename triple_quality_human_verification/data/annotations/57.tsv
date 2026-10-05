@@ -1,0 +1,12 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Higgs field	came_to_be_known_as	energy field	2	1
+1	Higgs boson	associated_with	Higgs field	3	1
+2	Higgs	published_theory_in	1964	3	1
+3	physicists	chased	Higgs boson	3	1
+4	finding_Higgs boson	would_provide	experimental confirmation	3	1
+5	experimental confirmation	needed_to_show	current understanding of the Standard Model	3	1
+6	ruling_out_Higgs boson	would_mean	return to the drawing board	3	1
+7	return to the drawing board	to_look_for	alternative Higgs particle	3	1
+8	return to the drawing board	to_look_for	several alternative Higgs particles	2	1
+9	return to the drawing board	to_rethink	Standard Model from the bottom up	3	1
+10	either outcome	would_be_monumental	scientists said	2	1

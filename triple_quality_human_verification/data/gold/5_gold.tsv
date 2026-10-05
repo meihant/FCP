@@ -1,0 +1,35 @@
+subject	relation	object
+Croatia	has	rich cultural heritage
+cultural heritage of Croatia	is_reflected_in	the walls of numerous museums, galleries and churches
+Croatian cultural heritage	include	The Festivity of Saint Blaise
+Croatian cultural heritage	include	lace-making in Lepoglava
+Croatian cultural heritage	include	Hvar and Pag
+Croatian cultural heritage	include	the bell ringers from the Kastav region
+Croatian cultural heritage	include	the Hvar Procession Za Križem
+Croatian cultural heritage	include	two-part singing in the Istrian scale in Istria and Hrvatsko Primorje
+Croatian cultural heritage	include	the spring procession of ‘Ljelje’ 
+Croatian cultural heritage	include	traditional manufacture of wooden toys in the Hrvatsko zagorje region
+Nikola Tesla	is_a	famous scientist
+Nikola Tesla	date_of_birth	1856
+Nikola Tesla	date_of_death	1943
+Nikola Tesla	is_an	inventor of alternating current
+Nikola Tesla	place_of_birth	Smiljan, Croatia
+Nikola Tesla	place_of_death	New York, USA.
+a small Franciscan monastery	is_located_in	Zaostrog
+a painting	is_located_in	a small Franciscan monastery in Zaostrog
+the painting	dates_to	1724
+the painting	depicts	a Dalmatian dog
+the painting	is_first_depiction_of	a Dalmatian dog
+a patent	belongs_to	Slavoljub Eduard Penkala
+the patent	is_for	a ballpoint (penkala)
+the patent	is_for	a holder for a fountain pen
+the patent	date_for_application	1906
+tie	is_part_of	the Croatian national costume
+Croats	move_to	central Europe
+the_movement	is_in	the 16th century
+tie	is_taken_over_by	Croatian soldiers
+tie	is_taken_over_by	the French in the 17th century
+Royal cravate	lead_by	Louis XIV
+Louis XIV	is_called	God of Sun 
+Royal cravate	is	a horsemen unit
+Royal cravate	wore_mostly	red collar ribbons

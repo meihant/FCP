@@ -1,0 +1,25 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Francois Englert	speaks_with	British physicist	3	1
+1	Higgs boson	exists_for	fraction of a second	3	1
+2	Higgs boson	long_theorized	but_never_glimpsed	1	0
+3	Higgs boson	thought_to_be_key_to	understanding_existence_of_mass	3	1
+4	Higgs boson	detected_amid	hundreds_of_trillions_of_high-speed_collisions	3	1
+5	Higgs boson	detected_amid	17-mile_track	2	1
+6	Higgs boson	detected_amid	near_Geneva	2	1
+7	Large Hadron Collider	correct_amount	$10 billion	2	1
+8	Peter Higgs	shed_tears	after_data_presented	3	1
+9	Peter Higgs	first_hypothesized_existence_of	Higgs boson	3	1
+10	Peter Higgs	presented_data	at_CERN	0	0
+11	Frank Wilczek	described_higgs_discovery_as	gigantic triumph for physics	3	1
+12	Frank Wilczek	described_higgs_discovery_as	demonstration of the physics community	2	1
+13	Higgs boson discovery	confirms_physicist_understanding_of	origin of mass in universe	3	1
+14	mass	makes	stars	2	1
+15	mass	makes	planets	2	1
+16	mass	makes	people	2	1
+17	Higgs boson_discovery	points_way_toward	new_path_of_scientific_inquiry	3	1
+18	Higgs boson_discovery	points_way_toward	mass-generating_mechanism	3	1
+19	UCLA_physicist_Robert_Cousins	said	"""I_compare_it_to_turning_the_corner_and_walking_around_a_building"""	2	1
+20	UCLA_physicist_Robert_Cousins	said	"""there's_a_whole_new_set_of_things_you_can_look_at"""	2	1
+21	UCLA_physicist_Robert_Cousins	said	"""It_is_a_beginning_not_an_end"""	2	1
+22	ATLAS and CMS team leaders	reported	independent evidence of a previously unseen subatomic particle	3	1
+23	previously_unseen_subatomic_particle	has_mass_of	125_to_126_billion_electron_volts	3	1

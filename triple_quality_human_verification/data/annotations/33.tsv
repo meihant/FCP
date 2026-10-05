@@ -1,0 +1,21 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	Supreme Court	has_acknowledged	compelling government interest in prison administration	3	1
+1	courts	defer_to	prison officials' assessments of security threats	3	1
+2	courts	give_deference_to	prison regulations based on security assessments	2	1
+3	prison regulation	is_upheld_when	reasonably related to legitimate penological objectives	3	1
+4	prison officials	can_ban_due_to_security_concerns	extremist materials	2	1
+5	extremist books	have_been_forbidden_to	prisoners	3	1
+6	extremist leaflets	have_been_forbidden_to	prisoners	3	1
+7	extremist magazines	have_been_forbidden_to	prisoners	3	1
+8	prisons	have_blocked_from_mail	extremist materials	3	1
+9	prison libraries	have_excluded	extremist materials	3	1
+10	Religious Land Use and Institutionalized Persons Act	is_abbreviated_as	RLUIPA	3	1
+11	Religious Land Use and Institutionalized Persons Act	reduces	prison discretion over inmate religious practices	3	1
+12	prison-official discretion over extremist materials	may_depend_on	material relation to inmate religious exercise	3	1
+13	challenged prison regulations affecting religious exercise	receive	careful judicial review	3	1
+14	Supreme Court	established	Turner v. Safley review standard	3	1
+15	Turner v. Safley	involved	challenge to complete prohibition on inmate marriage	3	1
+16	prison regulation	is_constitutional_under_turner_when	reasonably related to legitimate penological objectives	3	1
+17	obvious and easy alternatives to challenged regulation	are_evidence_of	regulation arbitrariness	3	1
+18	Turner v. Safley review standard	does_not_apply_to	alleged violations of inmate free-exercise rights	3	1
+19	compelling government interest in prison administration	can_warrant	limitations on prisoners' rights	3	1

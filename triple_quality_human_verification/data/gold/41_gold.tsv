@@ -1,0 +1,27 @@
+subject	relation	object
+body	recognizes	protein coat on the virus
+body	neutralizes	target agent
+body	recognizes_and_destroys	infected cells
+live attenuated vaccines	one_vaccine_component	more robust than others
+live attenuated vaccines	one_vaccine_component	suppresses growth of others
+live attenuated vaccines	one_vaccine_component	suppresses immune response to others
+dengue vaccines	den_3_serotype	suppresses response to DEN-1
+dengue vaccines	den_3_serotype	suppresses response to DEN-2
+dengue vaccines	den_3_serotype	suppresses response to DEN-4
+vaccines	contributed_to_eradication_of	smallpox
+diseases such as rubella	nowhere_near_as_common	a hundred years ago
+diseases such as polio	nowhere_near_as_common	a hundred years ago
+diseases such as measles	nowhere_near_as_common	a hundred years ago
+diseases such as mumps	nowhere_near_as_common	a hundred years ago
+diseases such as chickenpox	nowhere_near_as_common	a hundred years ago
+diseases such as typhoid	nowhere_near_as_common	a hundred years ago
+polio	targeted_by	extensive eradication campaign
+extensive eradication campaign	restricted_endemic_polio_to	parts of four countries
+parts of four countries	includes	Afghanistan
+parts of four countries	includes	India
+parts of four countries	includes	Nigeria
+parts of four countries	includes	Pakistan
+difficulty of reaching all children	caused	anticipated eradication date to be missed
+cultural misunderstandings	caused	anticipated eradication date to be missed
+children	recommended_to_receive_vaccinations	as soon as immune systems are sufficiently developed
+children	additional_booster_shots	required to achieve full immunity

@@ -1,0 +1,37 @@
+id	subject	relation	object	positive_votes	majority_correct
+0	anti-abortion protest	appearing_before	Court	2	1
+1	anti-abortion protest	related_to	protest_and_picketing_rights	0	0
+2	anti-abortion protest	related_to	practices	0	0
+3	Los Angeles deputy district attorney	wants	Court	0	0
+4	Los Angeles deputy district attorney	wants	declare	0	0
+5	Los Angeles deputy district attorney	wants	free-speech_rights_violated	0	0
+6	Los Angeles deputy district attorney	disciplined_for	informing_defense_attorney	3	1
+7	Los Angeles deputy district attorney	disciplined_for	ethical_problems_in_pending_case	1	0
+8	Miers_confirmation_process	should_be_complete_by	end_of_year	3	1
+9	Miers	chances_of_confirmation	good	3	1
+10	Senate	rejected	34_nominations	3	1
+11	Senate	rejected	155_nominations	0	0
+12	Roberts	views_on_issues	not_much_known	2	1
+13	Miers	views_on_issues	even_less_known	2	1
+14	First Amendment advocates	hope	Court	0	0
+15	First Amendment advocates	hope	new_course	1	0
+16	First Amendment advocates	hope	free_expression	2	1
+17	Justice Brandeis	set_example	First Amendment champion	2	1
+18	Justice Brandeis	served_on	Supreme Court	3	1
+19	Justice Brandeis	served_on	23_years	2	1
+20	Justice Brandeis	published_statement_in	1927	2	1
+21	Justice Brandeis	described_liberty_as	secret of happiness	3	1
+22	Justice Brandeis	described_free_thought_and_speech_as	indispensable means for discovering and spreading political truth	2	1
+23	cause_of_liberty	would_be_better_served	Court's_future_rulings	1	0
+24	Court's_future_rulings	transcend	individual_temperament_and_ideology	1	0
+25	Court's_future_rulings	embrace	freedom_for_speech	1	0
+26	Court's_future_rulings	embrace	tolerance_for_belief	1	0
+27	Court's_future_rulings	define	vital_democracy	1	0
+28	Paul K. McMasters	is_a	First Amendment ombudsman	3	1
+29	Paul K. McMasters	works_at	First Amendment Center	3	1
+30	Paul K. McMasters	located_at	1101 Wilson Blvd	1	0
+31	Paul K. McMasters	located_at	Arlington	1	0
+32	Paul K. McMasters	located_at	Va	1	0
+33	Paul K. McMasters	located_at	22209	1	0
+34	Paul K. McMasters	has_website	www.firstamendmentcenter.org	2	1
+35	Paul K. McMasters	has_email	email@example.com	2	1
