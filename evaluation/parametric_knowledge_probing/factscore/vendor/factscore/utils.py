@@ -57,10 +57,10 @@ def get_memory_footprint(model, return_buffers=True):
     return mem
 
 
-def ـreplace_linear_with_int8linear(model, modules_to_not_convert="lm_head"):
-    """ـreplace linear with int8linear. Inputs: model, modules_to_not_convert."""
+def _replace_linear_with_int8linear(model, modules_to_not_convert="lm_head"):
+    """Recursively replace eligible linear layers with int8 quantized layers."""
     for name, module in model.named_children():
-        ـreplace_linear_with_int8linear(module, modules_to_not_convert)
+        _replace_linear_with_int8linear(module, modules_to_not_convert)
 
         if isinstance(module, torch.nn.Linear) and name != modules_to_not_convert:
             model._modules[name] = QuantizedLinearInt8(linear_layer=module)
@@ -118,7 +118,7 @@ def convert_model_to_int8_on_gpu(model, device):
 
     memory_before_quantization = get_memory_footprint(model)  # without lm_head
 
-    ـreplace_linear_with_int8linear(model)  # replace `Linear` with `QuantizedLinearInt8`
+    _replace_linear_with_int8linear(model)  # replace `Linear` with `QuantizedLinearInt8`
 
     model.to(device=device)
     memory_after_quantization = get_memory_footprint(model)  # without lm_head
