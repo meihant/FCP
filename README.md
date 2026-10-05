@@ -8,11 +8,11 @@ facts directly available in context, the model faces less pressure to encode
 those factual associations in its parameters.
 
 Our experiments show that FCP reduces parametric factual memorization while
-preserving linguistic competence. It improves factoid QA with gold evidence,
-contextual faithfulness and calibration when evidence conflicts with memorized
-knowledge, and multi-hop reasoning when the required facts are supplied in
+preserving linguistic competence. It improves factoid QA when given gold evidence,
+enhances contextual faithfulness and calibration when evidence conflicts with memorized
+knowledge, and promotes multi-hop reasoning when the required facts are supplied in
 context. These results suggest that reducing factual memorization can improve
-an LLM's ability to rely on external knowledge.
+an LLM's ability to faithfully follow the external knowledge, minimizing hallucinations in LLMs.
 
 ## Layout
 
