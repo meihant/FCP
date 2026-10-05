@@ -162,26 +162,6 @@ python generate.py --model "$FCP_MODEL" \
   --prompt "Who wrote Nineteen Eighty-Four?" --triples-file triples.txt
 ```
 
-In Python, pass the triple text as `triples=` instead of `context=`.
-
-<details>
-<summary>Advanced: passage reconstruction and prompt behavior</summary>
-
-To reconstruct a passage from triples instead of answering a question:
-
-```bash
-python generate.py --model "$FCP_MODEL" --prompt "Reconstruct the passage" \
-  --triples-file triples.txt --reconstruct --max-new-tokens 256
-```
-
-The Python equivalent is to supply triples with `completion=""`.
-Evidence-conditioned QA continues inside the reconstruction assistant turn.
-FCP reconstruction pretraining does not imply general instruction tuning.
-Overlong prompts and malformed triples raise errors; they are not silently
-removed.
-
-</details>
-
 ## Extract triples and construct training data
 
 Supply the anonymous Hugging Face corpus ID and pin its revision. The dataset
