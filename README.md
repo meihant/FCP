@@ -1,16 +1,23 @@
 # FCP
 
-FCP trains a causal language model to reconstruct the original passage from factual
-triples. The reconstruction request uses ChatML; only the passage (assistant
-response) contributes to the training loss. The release includes training,
-Qwen3-8B triple extraction, downstream evaluation, and a reviewed 60-document
-triple-quality benchmark.
+Factual knowledge memorized during pretraining is difficult to update and can
+conflict with external evidence. **Fact-Conditional Pretraining (FCP)** reduces
+the need to memorize facts by prepending factual triples extracted from each
+document and training the model to predict the original text. With the relevant
+facts directly available in context, the model faces less pressure to encode
+those factual associations in its parameters.
 
-This is an anonymous review artifact. Author-owned model and corpus identifiers
-are supplied explicitly at runtime. Public benchmark and third-party model
-identifiers are retained for reproducibility. No model weights are included.
+Our experiments show that FCP reduces parametric factual memorization while
+preserving linguistic competence. It improves factoid QA with gold evidence,
+contextual faithfulness and calibration when evidence conflicts with memorized
+knowledge, and multi-hop reasoning when the required facts are supplied in
+context. These results suggest that reducing factual memorization can improve
+an LLM's ability to rely on external knowledge.
 
 ## Layout
+
+The release includes training, Qwen3-8B triple extraction, downstream evaluation,
+and a reviewed 60-document triple-quality benchmark.
 
 ```text
 train/                              FCP reconstruction training
@@ -164,9 +171,10 @@ see [the extraction instructions](triples_extraction_pipeline/README.md).
 
 Training initializes model weights **from the base architecture configuration**;
 `--base_model` supplies the architecture/tokenizer, not pretrained weights. The
-trainer adds the four triple markers and ChatML tokens, masks prompt loss, and
-streams JSONL or gzip JSONL files. Configure the architecture and token budget to
-match the experiment being reproduced.
+trainer adds the four triple markers and formats reconstruction requests using
+ChatML. Only the original passage (the assistant response) contributes to the
+training loss. Training streams JSONL or gzip JSONL files. Configure the
+architecture and token budget to match the experiment being reproduced.
 
 ```bash
 torchrun --nproc_per_node=1 -m train.fcp \
@@ -217,6 +225,10 @@ prefix while retaining all answer tokens. Empty answers and answers that cannot
 fit with a context token are rejected.
 
 ## Validation and release status
+
+This is an anonymous review artifact. Author-owned model and corpus identifiers
+are supplied explicitly at runtime. Public benchmark and third-party model
+identifiers are retained for reproducibility. No model weights are included.
 
 ```bash
 python -m unittest discover -s tests -v
