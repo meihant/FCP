@@ -30,6 +30,16 @@ resolved evidence and must match the experiment.
 
 ## Prepare, train, and score
 
+Choose the pretrained initialization:
+
+```bash
+export FCP_MODEL=anonymous-review-0/FCP-135M
+```
+
+`FCP-360M` and `FCP-1.7B` are also available. Both tokenizer and model are pinned
+to the [released revision](../README.md); `--revision` overrides it. Locally
+fine-tuned output directories load independently of the release pin.
+
 ```bash
 python -m evaluation.factoid_qa.build_oracle_qa_data --dataset squad_open \
   --split train --output data/squad_train.jsonl
@@ -43,6 +53,19 @@ answer-bearing Wikipedia evidence page and a passage window. These are explicit
 **oracle-context** protocols, not closed-book QA or a claim of retrieval success.
 Keep the exact evidence snapshot, frozen IDs, and preprocessing configuration
 when reproducing a particular table.
+
+To check the pretrained checkpoint directly on a small oracle-context subset:
+
+```bash
+python -m evaluation.factoid_qa.evaluate_oracle_qa \
+  --model "$FCP_MODEL" --data data/squad_validation.jsonl \
+  --prefix-mode fcp_context --max-examples 32 \
+  --output runs/squad-pretrained/predictions.jsonl
+```
+
+This is a small zero-shot check. It does not reproduce a full fine-tuned result.
+The evaluator uses the supplied `context` field as-is; it does not automatically
+run Qwen extraction. Supply triples in that field for the triple-context condition.
 
 ```bash
 python -m evaluation.factoid_qa.train_oracle_qa \

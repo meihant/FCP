@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+from fcp_resources import model_revision
 import json
 from pathlib import Path
 
@@ -15,6 +16,7 @@ def main():
     """Parse command-line arguments and execute this module's documented workflow."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
+    ap.add_argument("--revision", default=None)
     ap.add_argument("--data", required=True)
     ap.add_argument("--output", required=True)
     ap.add_argument("--variant", choices=["baseline_raw", "fcp_raw", "fcp_triples"], required=True)
@@ -22,8 +24,13 @@ def main():
     ap.add_argument("--max-input-length", type=int, default=8192)
     ap.add_argument("--max-new-tokens", type=int, default=32)
     args = ap.parse_args()
+    args.revision = model_revision(args.model, args.revision)
     rows = list(iter_jsonl(args.data))
-    tok = AutoTokenizer.from_pretrained(args.model, padding_side="left")
+    if not rows:
+        ap.error("No evaluation examples supplied")
+    if args.batch_size < 1 or args.max_new_tokens < 1:
+        ap.error("Batch size and generation length must be positive")
+    tok = AutoTokenizer.from_pretrained(args.model, revision=args.revision, padding_side="left")
     if tok.pad_token_id is None:
         tok.pad_token = tok.eos_token
     prompts = [prompt_for(row, tok, args.variant) for row in rows]
@@ -42,6 +49,7 @@ def main():
             if any(t not in prompt for t in oracle_triples):
                 oracle_missing.append(i)
     audit = {
+        "model": args.model, "revision": args.revision,
         "examples": len(rows), "variant": args.variant,
         "prompt_tokens_p50": float(np.percentile(lengths, 50)),
         "prompt_tokens_p90": float(np.percentile(lengths, 90)),
@@ -59,7 +67,7 @@ def main():
         raise RuntimeError(f"prompt audit failed: overflow={overflow[:10]} oracle_missing={oracle_missing[:10]}")
 
     model = AutoModelForCausalLM.from_pretrained(
-        args.model, torch_dtype=torch.bfloat16, device_map="cuda").eval()
+        args.model, revision=args.revision, torch_dtype=torch.bfloat16, device_map="cuda").eval()
     out = []
     for start in range(0, len(rows), args.batch_size):
         batch_rows = rows[start:start + args.batch_size]

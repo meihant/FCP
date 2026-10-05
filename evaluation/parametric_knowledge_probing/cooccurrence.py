@@ -2,6 +2,7 @@
 import argparse
 from collections import defaultdict
 import re
+from fcp_resources import PRETRAIN_DATASET, corpus_revision
 from evaluation.io import read_jsonl, sha256, write_json, write_jsonl
 
 
@@ -55,7 +56,7 @@ def main():
     """Scan the specified corpus or refilter cached counts using a new threshold."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--facts', required=True)
-    parser.add_argument('--dataset', help='HF dataset containing the exact pretraining documents')
+    parser.add_argument('--dataset', default=PRETRAIN_DATASET, help='HF dataset containing the exact pretraining documents')
     parser.add_argument('--config', default=None)
     parser.add_argument('--split', default='train')
     parser.add_argument('--revision', default=None)
@@ -64,6 +65,7 @@ def main():
     parser.add_argument('--counts-only-input', action='store_true')
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
+    args.revision = corpus_revision(args.dataset, args.revision)
     rows = list(read_jsonl(args.facts))
     if not rows:
         parser.error('No facts supplied')

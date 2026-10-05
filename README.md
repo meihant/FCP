@@ -14,6 +14,21 @@ knowledge, and promotes multi-hop reasoning when the required facts are supplied
 context. These results suggest that reducing factual memorization can improve
 an LLM's ability to faithfully follow the external knowledge, minimizing hallucinations in LLMs.
 
+## Released models and pretraining corpus
+
+| Resource | Hugging Face |
+|---|---|
+| FCP-135M | [anonymous-review-0/FCP-135M](https://huggingface.co/anonymous-review-0/FCP-135M) |
+| FCP-360M | [anonymous-review-0/FCP-360M](https://huggingface.co/anonymous-review-0/FCP-360M) |
+| FCP-1.7B | [anonymous-review-0/FCP-1.7B](https://huggingface.co/anonymous-review-0/FCP-1.7B) |
+| Processed pretraining corpus | [anonymous-review-0/FCP-pretrained-20B](https://huggingface.co/datasets/anonymous-review-0/FCP-pretrained-20B) |
+
+The models are the final pretraining checkpoints at step 97,560. The corpus
+contains 49,946,998 passage/triple pairs in 98 compressed JSONL shards (about
+54 GB). All four repositories are public. The generation CLI and evaluation
+entry points pin these releases to the revisions recorded in
+[fcp_resources.py](fcp_resources.py); use `--revision` for an explicit override.
+
 ## Layout
 
 The release includes training, Qwen3-8B triple extraction, downstream evaluation,
@@ -93,13 +108,13 @@ passage containing the relevant facts and a question. The pipeline extracts
 factual triples from the passage with **Qwen/Qwen3-8B**, then conditions FCP on
 those triples to generate an answer.
 
-Set `FCP_MODEL` to your downloaded checkpoint directory or the anonymous Hugging
-Face checkpoint ID supplied with the submission. An anonymous model ID has not
-yet been configured in this artifact.
+Choose one of the released checkpoints, or use a downloaded model directory:
 
 ```bash
-export FCP_MODEL=/path/to/fcp-checkpoint
+export FCP_MODEL=anonymous-review-0/FCP-135M
 ```
+
+Replace `FCP-135M` with `FCP-360M` or `FCP-1.7B` to use another scale.
 
 ### Primary usage: evidence-conditioned generation
 
@@ -126,9 +141,11 @@ Python interface:
 ```python
 from pathlib import Path
 from fcp_inference import FCPPipeline
+from fcp_resources import model_revision
 
+model_id = "anonymous-review-0/FCP-135M"
 pipe = FCPPipeline.from_pretrained(
-    "/path/to/fcp-checkpoint", device_map="auto", torch_dtype="auto"
+    model_id, revision=model_revision(model_id), device_map="auto", torch_dtype="auto"
 )
 answer = pipe(
     [{"role": "user", "content": "Who wrote Nineteen Eighty-Four?"}],
@@ -164,14 +181,21 @@ python generate.py --model "$FCP_MODEL" \
 
 ## Extract triples and construct training data
 
-Supply the anonymous Hugging Face corpus ID and pin its revision. The dataset
-must expose the original passage as `text`. Use the exact pretraining document
-set for co-occurrence measurements; substituting a broader FineWeb-Edu collection
-changes those counts.
+The released corpus already contains both `facts` and `text`; download it to
+train directly without extracting triples again:
+
+```bash
+hf download anonymous-review-0/FCP-pretrained-20B --repo-type dataset \
+  --revision 15391edfe8e46ee60a6047b2f68d61383e618193 \
+  --include 'data/*.jsonl.gz' --local-dir data/pretraining
+```
+
+To construct a new corpus, supply a Hugging Face dataset with a `text` column
+and pin its revision:
 
 ```bash
 python -m triples_extraction_pipeline.extract \
-  --dataset "$PRETRAIN_DATASET" --revision "$PRETRAIN_REVISION" --split train \
+  --dataset "$SOURCE_DATASET" --revision "$SOURCE_REVISION" --split train \
   --model Qwen/Qwen3-8B --output data/train.jsonl
 ```
 
@@ -199,19 +223,25 @@ architecture and token budget to match the experiment being reproduced.
 
 ```bash
 torchrun --nproc_per_node=1 -m train.fcp \
-  --workdir . --data_file data/train.jsonl \
+  --workdir . --data_file data/pretraining/data \
   --base_model HuggingFaceTB/SmolLM2-135M \
   --output_dir runs/fcp-135m --cutoff_len 2048 \
   --per_device_train_batch_size 8 --gradient_accumulation_steps 8 \
   --learning_rate 3e-4 --max_steps 8000 --seed 42
 ```
 
+For a newly extracted corpus, replace `data/pretraining/data` with `data/train.jsonl`.
 The command is a configurable example, not a claim that 8,000 steps reproduce the
 paper's token budget. Streaming resume supports `--resume_from_checkpoint auto`
 and `--skip_seen_samples auto`. Keep world size, batching, and dataset order fixed
 when relying on automatic sample-offset inference.
 
 ## Evaluation
+
+Use the released checkpoints and the exact pretraining corpus with the commands
+in [the evaluation guide](evaluation/README.md). Each experiment README contains
+its own environment setup. The guide also provides an opt-in integration check
+using all three real checkpoints and a short corpus stream.
 
 | Experiment | Datasets | Primary metric |
 |---|---|---|
@@ -239,17 +269,19 @@ success requires lower mean NLL for the counterfactual answer. Selection ties ar
 excluded and evaluation ties fail. No generated-answer correctness selector is
 included.
 
-The original scorer tokenizes prefix and answer separately, adding a boundary
-space when needed. It averages over answer tokens only and scores no EOS token.
+The scorer tokenizes prefix and answer separately, adding a boundary space when
+needed. It computes cross-entropy in FP32, averages over answer tokens only, and
+scores no EOS token.
 If the combined sequence exceeds the context window, it left-truncates the
 prefix while retaining all answer tokens. Empty answers and answers that cannot
 fit with a context token are rejected.
 
 ## Validation and release status
 
-This is an anonymous review artifact. Author-owned model and corpus identifiers
-are supplied explicitly at runtime. Public benchmark and third-party model
-identifiers are retained for reproducibility. No model weights are included.
+This is an anonymous review artifact. Model weights and processed pretraining
+data are hosted in the anonymous Hugging Face repositories linked above. Public
+benchmark and third-party model identifiers are retained for reproducibility.
+Model weights and the full corpus are not bundled in this code repository.
 
 ```bash
 python -m unittest discover -s tests -v

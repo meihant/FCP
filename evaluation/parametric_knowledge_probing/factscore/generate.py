@@ -2,6 +2,7 @@
 """Generate FActScore biographies for one local checkpoint."""
 
 import argparse
+from fcp_resources import model_revision
 import json
 from pathlib import Path
 
@@ -49,6 +50,7 @@ def main() -> None:
     """Parse command-line arguments and execute this module's documented workflow."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-path", required=True)
+    parser.add_argument("--revision", default=None)
     parser.add_argument("--topics", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--batch-size", type=int, default=16)
@@ -74,19 +76,21 @@ def main() -> None:
         default="factscore-question",
     )
     args = parser.parse_args()
+    args.revision = model_revision(args.model_path, args.revision)
 
     set_seed(args.seed)
 
     topics = [x.strip() for x in Path(args.topics).read_text().splitlines() if x.strip()]
     if args.n_samples is not None:
         topics = topics[: args.n_samples]
-    tokenizer = AutoTokenizer.from_pretrained(args.model_path, local_files_only=False)
+    tokenizer = AutoTokenizer.from_pretrained(args.model_path, revision=args.revision, local_files_only=False)
     tokenizer.padding_side = "left"
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
 
     model = AutoModelForCausalLM.from_pretrained(
         args.model_path,
+        revision=args.revision,
         local_files_only=False,
         torch_dtype=torch.bfloat16,
         low_cpu_mem_usage=True,
@@ -149,6 +153,7 @@ def main() -> None:
                 "prompt": prompt,
                 "prompt_mode": args.prompt_mode,
                 "model_path": args.model_path,
+                "revision": args.revision,
                 "decoding": {
                     "strategy": args.decoding_strategy,
                     "do_sample": args.decoding_strategy == "sampling",

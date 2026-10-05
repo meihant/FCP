@@ -17,6 +17,17 @@ requirements file. PEFT is only used when `classification --lora` is selected.
 
 ## HotpotQA
 
+Select a released pretraining checkpoint for the reader/classifier commands:
+
+```bash
+export FCP_MODEL=anonymous-review-0/FCP-135M
+```
+
+`FCP-360M` and `FCP-1.7B` are also supported. Model and tokenizer revisions are
+pinned automatically; use `--revision` for an override. See
+[released resources](../README.md). The new task-specific classification head
+must be trained; it is not present in the pretrained causal-LM checkpoint.
+
 ```bash
 python -m evaluation.multi_hop_reasoning.prepare --dataset hotpotqa --split train --output-dir data/reasoning
 python -m evaluation.multi_hop_reasoning.prepare --dataset hotpotqa --split validation --output-dir data/reasoning

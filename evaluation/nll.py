@@ -1,5 +1,6 @@
 """Candidate-token likelihood primitives retained from the experiment implementation."""
 
+import json
 import math
 from typing import Any, Dict, List, Tuple
 import torch
@@ -169,17 +170,19 @@ def compute_conditional_token_nlls(
 
     # Causal LM shifting:
     # logits[:, :-1] predicts input_ids[:, 1:].
-    shift_logits = logits[:, :-1, :].contiguous()
+    shift_logits = logits[:, :-1, :]
     shift_labels = input_ids[:, 1:].contiguous()
     shift_label_mask = label_mask[:, 1:].contiguous()
 
-    vocab_size = shift_logits.size(-1)
-
-    token_nll = F.cross_entropy(
-        shift_logits.view(-1, vocab_size),
-        shift_labels.view(-1),
+    # Convert only scored answer positions to FP32. Converting every prefix
+    # logit would substantially increase memory usage for long evidence inputs.
+    answer_positions = shift_label_mask.bool()
+    token_nll = torch.zeros_like(shift_label_mask)
+    token_nll[answer_positions] = F.cross_entropy(
+        shift_logits[answer_positions].float(),
+        shift_labels[answer_positions],
         reduction="none",
-    ).view(shift_labels.size())
+    )
 
     masked_token_nll = token_nll * shift_label_mask
 

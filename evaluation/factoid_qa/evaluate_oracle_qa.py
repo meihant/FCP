@@ -2,6 +2,7 @@
 """Greedy short-answer evaluation for oracle-context QA."""
 
 import argparse
+from fcp_resources import model_revision
 import json
 from pathlib import Path
 
@@ -18,6 +19,7 @@ def main():
     """Parse command-line arguments and execute this module's documented workflow."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True)
+    parser.add_argument("--revision", default=None)
     parser.add_argument("--data", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--batch-size", type=int, default=8)
@@ -29,6 +31,7 @@ def main():
     parser.add_argument("--max-demo-context-tokens", type=int, default=256)
     parser.add_argument("--prefix-mode", choices=["none", "fcp", "fcp_context"], default="none")
     args = parser.parse_args()
+    args.revision = model_revision(args.model, args.revision)
     if args.prefix_mode == "fcp_context" and args.num_shots:
         parser.error("fcp_context currently supports zero-shot evaluation only")
 
@@ -42,11 +45,15 @@ def main():
             rows = [row for row in rows if row["id"] not in demo_ids]
     if args.max_examples:
         rows = rows[:args.max_examples]
-    tokenizer = AutoTokenizer.from_pretrained(args.model, padding_side="left", use_fast=True)
+    if not rows:
+        parser.error("No evaluation examples remain")
+    if args.batch_size < 1 or args.max_new_tokens < 1:
+        parser.error("Batch size and generation length must be positive")
+    tokenizer = AutoTokenizer.from_pretrained(args.model, revision=args.revision, padding_side="left", use_fast=True)
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
     model = AutoModelForCausalLM.from_pretrained(
-        args.model, torch_dtype=torch.bfloat16, device_map="auto")
+        args.model, revision=args.revision, torch_dtype=torch.bfloat16, device_map="auto")
     model.eval()
     results = []
     truncated = 0
@@ -114,6 +121,7 @@ def main():
         print(f"generated {min(start + len(batch), len(rows))}/{len(rows)}", flush=True)
     write_jsonl(args.output, results)
     metrics = {
+        "model": args.model, "revision": args.revision,
         "examples": len(results),
         "num_shots": len(demonstrations),
         "demonstration_ids": [row["id"] for row in demonstrations],

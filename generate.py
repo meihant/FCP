@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 from fcp_inference import FCPPipeline
+from fcp_resources import model_revision
 
 
 def main():
@@ -20,6 +21,7 @@ def main():
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--temperature', type=float, default=0.0)
     args = parser.parse_args()
+    args.revision = model_revision(args.model, args.revision)
     if args.reconstruct and not (args.context_file or args.triples_file):
         parser.error('--reconstruct requires evidence')
     if args.max_new_tokens < 1 or args.temperature < 0:

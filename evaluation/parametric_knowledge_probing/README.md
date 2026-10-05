@@ -19,6 +19,17 @@ are listed in its `requirements.txt`.
 
 ## Protocol and commands
 
+Select a released model and the exact processed pretraining corpus:
+
+```bash
+export FCP_MODEL=anonymous-review-0/FCP-135M
+export PRETRAIN_DATASET=anonymous-review-0/FCP-pretrained-20B
+export PRETRAIN_REVISION=15391edfe8e46ee60a6047b2f68d61383e618193
+```
+
+Use `FCP-360M` or `FCP-1.7B` for the other scales. Model revisions are pinned
+automatically; see [released resources](../README.md). The scanner also defaults
+to this pinned corpus when `--dataset` and `--revision` are omitted.
 
 Prepare original benchmark facts before scanning the pretraining corpus:
 
@@ -47,8 +58,8 @@ Repeat for the other benchmarks. Counts are document counts, not mention counts:
 subject and object must both occur as normalized whole-token surface forms in the
 same original `text` document. Normalization casefolds and collapses punctuation.
 No alias expansion is used. The default cutoff is **strictly greater than 50**.
-`--threshold` changes it. The scan streams a caller-specified Hugging Face dataset,
-which must be the exact pretraining document set.
+`--threshold` changes it. The scan streams the released Hugging Face pretraining
+dataset. A replacement dataset must contain the exact pretraining document set.
 
 The scan saves all counts to `OUTPUT.counts.jsonl`. Refilter without rescanning:
 
@@ -69,7 +80,8 @@ python -m evaluation.parametric_knowledge_probing.rank \
 ```
 
 For vanilla, change the model and use `--representation vanilla`. The rank score
-is mean answer-token NLL (lower is better), not total sequence NLL. FCP receives
+is mean answer-token NLL (lower is better), computed with FP32 cross-entropy,
+not total sequence NLL. FCP receives
 the empty-facts reconstruction prefix; it is not given the tested fact. Rank ties
 use stable candidate order, matching the original rank implementation, and are
 also reported explicitly. Context-faithfulness ties follow its separate strict

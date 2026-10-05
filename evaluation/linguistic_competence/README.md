@@ -19,6 +19,15 @@ are listed in its `requirements.txt`.
 
 ## Protocol and commands
 
+```bash
+export FCP_MODEL=anonymous-review-0/FCP-135M
+```
+
+Use `FCP-360M` or `FCP-1.7B` for another scale. The tokenizer and model load the
+same pinned release revision automatically; `--revision` overrides it. See
+[released resources](../README.md). Supervised tasks fine-tune the selected
+pretraining checkpoint; BLiMP directly evaluates it.
+
 
 Prepare MRPC, PAWS, CoLA, and all BLiMP configurations:
 

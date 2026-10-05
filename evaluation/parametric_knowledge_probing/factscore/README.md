@@ -25,6 +25,15 @@ GPU memory must accommodate the generation/verifier models used by this pipeline
 ## Generate biographies
 
 ```bash
+export FCP_MODEL=anonymous-review-0/FCP-135M
+```
+
+Replace `FCP-135M` with `FCP-360M` or `FCP-1.7B` for another scale. The generator
+pins both tokenizer and model to the [released revision](../../README.md);
+`--revision` overrides it. This checkpoint is the biography generator; the
+FActScore judge and retrieval resources below are separate dependencies.
+
+```bash
 python -m evaluation.parametric_knowledge_probing.factscore.generate \
   --model-path "$FCP_MODEL" --topics data/factscore/topics.txt \
   --output runs/factscore/fcp.jsonl --use-facts-template \

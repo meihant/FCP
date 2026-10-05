@@ -2,6 +2,7 @@
 """Full-parameter SFT on oracle-context short-answer QA."""
 
 import argparse
+from fcp_resources import model_revision
 import json
 from pathlib import Path
 
@@ -98,6 +99,7 @@ def main():
     """Parse command-line arguments and execute this module's documented workflow."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True)
+    parser.add_argument("--revision", default=None)
     parser.add_argument("--train-data", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--max-length", type=int, default=2048)
@@ -111,11 +113,14 @@ def main():
     parser.add_argument("--prefix-mode", choices=["none", "fcp", "fcp_context"], default="none")
     parser.add_argument("--context-source", choices=["oracle", "oracle_dpr_top5"], default="oracle")
     args = parser.parse_args()
+    args.revision = model_revision(args.model, args.revision)
 
     rows = list(iter_jsonl(args.train_data))
     if args.max_examples:
         rows = rows[:args.max_examples]
-    tokenizer = AutoTokenizer.from_pretrained(args.model, use_fast=True)
+    if not rows:
+        parser.error("No training examples supplied")
+    tokenizer = AutoTokenizer.from_pretrained(args.model, revision=args.revision, use_fast=True)
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
     encoded = [
@@ -124,6 +129,7 @@ def main():
     ]
     lengths = [len(row["input_ids"]) for row in encoded]
     stats = {
+        "model": args.model, "revision": args.revision,
         "examples": len(encoded), "max_length": max(lengths),
         "mean_length": sum(lengths) / len(lengths),
         "at_limit": sum(length == args.max_length for length in lengths),
@@ -135,7 +141,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     (output / "train_data_stats.json").write_text(json.dumps(stats, indent=2) + "\n")
 
-    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=torch.bfloat16)
+    model = AutoModelForCausalLM.from_pretrained(args.model, revision=args.revision, torch_dtype=torch.bfloat16)
     model.config.use_cache = False
     model.gradient_checkpointing_enable()
     train_args = TrainingArguments(

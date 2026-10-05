@@ -24,9 +24,14 @@ loopback example, not a deployment hostname.
 
 ## Direct extraction
 
+The [released pretraining corpus](https://huggingface.co/datasets/anonymous-review-0/FCP-pretrained-20B)
+already contains `facts` and `text`; use it directly for training and co-occurrence
+tests. The following commands extract triples for a new source corpus or new
+evaluation contexts:
+
 ```bash
 python -m triples_extraction_pipeline.extract \
-  --dataset "$PRETRAIN_DATASET" --revision "$PRETRAIN_REVISION" \
+  --dataset "$SOURCE_DATASET" --revision "$SOURCE_REVISION" \
   --split train --text-field text --output data/train.jsonl
 python -m triples_extraction_pipeline.extract \
   --input data/eval_contexts.jsonl --text-field context --output data/eval_triples.jsonl

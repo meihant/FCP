@@ -1,0 +1,109 @@
+{
+  "date": "2026-10-05",
+  "status": "passed",
+  "versions": {
+    "python": "3.11",
+    "torch": "2.9.1+cu128",
+    "transformers": "5.6.0",
+    "datasets": "4.0.0"
+  },
+  "unit_tests": {
+    "passed": 27,
+    "skipped": 0
+  },
+  "integration": {
+    "scope": "integration smoke checks; synthetic prompts, not paper benchmark results",
+    "corpus": {
+      "dataset": "anonymous-review-0/FCP-pretrained-20B",
+      "revision": "15391edfe8e46ee60a6047b2f68d61383e618193",
+      "streamed_records": 3,
+      "document_matcher_passed": true,
+      "full_corpus_scan": false
+    },
+    "models": [
+      {
+        "model": "anonymous-review-0/FCP-135M",
+        "revision": "d270fde972063ecfef1bb5a20afbacafa460a5db",
+        "answer_nll_matches_masked_loss": true,
+        "candidate_rank_in_range": true,
+        "context_nll_and_calibration": true,
+        "qa_prompt": true,
+        "linguistic_likelihood": true,
+        "direct_triple_generation": true
+      },
+      {
+        "model": "anonymous-review-0/FCP-360M",
+        "revision": "a227bcdc381a4ea00a843d5aacbcdfde744f1cbd",
+        "answer_nll_matches_masked_loss": true,
+        "candidate_rank_in_range": true,
+        "context_nll_and_calibration": true,
+        "qa_prompt": true,
+        "linguistic_likelihood": true,
+        "direct_triple_generation": true
+      },
+      {
+        "model": "anonymous-review-0/FCP-1.7B",
+        "revision": "1051b6282e317d4dbce248ef1dd48701edf0f4ec",
+        "answer_nll_matches_masked_loss": true,
+        "candidate_rank_in_range": true,
+        "context_nll_and_calibration": true,
+        "qa_prompt": true,
+        "linguistic_likelihood": true,
+        "direct_triple_generation": true
+      }
+    ],
+    "cli_imports": [
+      "evaluation.parametric_knowledge_probing.rank",
+      "evaluation.parametric_knowledge_probing.cooccurrence",
+      "evaluation.context_faithfulness.evaluate",
+      "evaluation.factoid_qa.train_oracle_qa",
+      "evaluation.factoid_qa.evaluate_oracle_qa",
+      "evaluation.factoid_qa.evaluate_oracle_zeroshot",
+      "evaluation.linguistic_competence.lingprobe.generate_predictions",
+      "evaluation.multi_hop_reasoning.classification",
+      "evaluation.parametric_knowledge_probing.factscore.generate"
+    ],
+    "status": "passed"
+  },
+  "cli_checks": {
+    "status": "passed",
+    "model": "anonymous-review-0/FCP-135M",
+    "revision": "d270fde972063ecfef1bb5a20afbacafa460a5db",
+    "synthetic_fixtures": true,
+    "checks": [
+      "parametric_rank",
+      "context_faithfulness",
+      "oracle_qa",
+      "oracle_dpr_qa",
+      "factscore_biography_generation",
+      "barda_classifier_one_training_step"
+    ]
+  },
+  "training_checks": [
+    "one synthetic CPU Trainer step",
+    "one synthetic FCP CLI training step and checkpoint saving"
+  ],
+  "static_check": {
+    "tool": "pyflakes 3.4.0",
+    "undefined_names": 0,
+    "duplicate_dictionary_keys": 0
+  },
+  "limitations": [
+    "Not a full paper benchmark reproduction",
+    "Full-corpus co-occurrence counting was not rerun",
+    "Qwen extraction and external LLM/FActScore judging were not run",
+    "Matched vanilla checkpoints remain caller-supplied"
+  ],
+  "source_sha256": {
+    "fcp_resources.py": "e50e121dd4b6dc2e73eb3e05077d4be2b556193779c893f27572784d9cfccc13",
+    "evaluation/nll.py": "49cd3f28ba19d9d56db92b733257530e08516756e3f83d68e8d7efc38f1580c3",
+    "evaluation/smoke.py": "47bb4f7141bac110d8ae7d9dba7ddfce25065a2e8310efc90f21ef05441af0e2",
+    "generate.py": "143ff17007840c02d324a6753d16a236351a32eb063c8329e7f8a79f395a1168",
+    "evaluation/parametric_knowledge_probing/rank.py": "3bfcf41e24d8ba59d6fe8825e3dc736834d3785f87f1bb061be4df6ac6b32baf",
+    "evaluation/context_faithfulness/evaluate.py": "5ca6da6cd3ff7dac7a67190b2a5fe73709a80ee27181ac2e4d2d3ad7b5987ac8",
+    "evaluation/factoid_qa/evaluate_oracle_qa.py": "78c0ea494fb7ce0b187634a4c97581f0276a83a10176523fea7205c10226187f",
+    "evaluation/factoid_qa/evaluate_oracle_zeroshot.py": "7b03ab4b0c51d7c2b0e937b8c641a1c801d9061c513ac7c9f633edafd1ce6012",
+    "evaluation/multi_hop_reasoning/classification.py": "06c9256d8848e339a1836f4bdbc3b27dd54f3a35f8019e672666af3d1f8fcdc3",
+    "triple_quality_human_verification/triple_similarity_local.py": "c888343363573613a5ee66446a2f6fc5a839604285c9b02ed6e592474b5f9663"
+  }
+}

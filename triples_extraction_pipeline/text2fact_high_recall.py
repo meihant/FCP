@@ -617,7 +617,6 @@ class VLLMBatchGenerator:
         payload = {
             "model": self.model_name,
             "temperature": 0.0,
-            "max_tokens": 4096,
             "prompt": prompt,
             "max_tokens": self.max_new_tokens,
             #"messages": [

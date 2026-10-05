@@ -19,6 +19,17 @@ are listed in its `requirements.txt`.
 
 ## Protocol and commands
 
+```bash
+export FCP_MODEL=anonymous-review-0/FCP-135M
+```
+
+Change the suffix to `360M` or `1.7B` for another released scale. FCP model
+revisions are pinned automatically; see [released resources](../README.md).
+Set `VANILLA_MODEL` separately to the matched vanilla-pretrained control of the
+same scale and training budget. The three released FCP checkpoints do not supply
+that control. An FCP model evaluated with `--representation vanilla` is not a
+substitute for a vanilla-pretrained model.
+
 
 Prepare CounterFact and ZsRE from the original ROME sources, NQ-Swap from
 `younanna/NQ-Swap`, and the SQuAD/TriviaQA test files of Faithfulness-QA:

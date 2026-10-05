@@ -44,6 +44,10 @@ no credentials belong in the repository. BERTScore is an optional diagnostic in
 the retained similarity library and requires `pip install bert-score`; it is
 not the main fuzzy/LLM metric.
 
+The optional `triple_similarity_local` CLI also uses a vLLM judge server for
+`--method llm`. Configure `--judge-url`, `--served-model`, and `--llm_model`
+(the matching tokenizer ID/path). It does not load the judge weights itself.
+
 ## Prepare a run and generate triples
 
 ```bash

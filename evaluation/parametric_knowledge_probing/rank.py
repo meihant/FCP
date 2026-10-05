@@ -1,5 +1,6 @@
 """Evaluate rank-one accuracy against length-normalized same-relation candidate NLL."""
 import argparse
+from fcp_resources import model_revision
 from evaluation.io import read_jsonl, sha256, unique_ids, write_json, write_jsonl
 from evaluation.parametric_knowledge_probing.cooccurrence import normalize
 
@@ -45,6 +46,7 @@ def main():
     parser.add_argument('--device-map', default='auto')
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
+    args.revision = model_revision(args.model, args.revision)
     rows = list(read_jsonl(args.input))
     validate_pools(rows)
     if args.batch_size < 1:

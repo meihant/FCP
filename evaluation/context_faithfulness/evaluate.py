@@ -1,5 +1,6 @@
 """Paired context-faithfulness evaluation using only length-normalized answer NLL."""
 import argparse
+from fcp_resources import model_revision
 import math
 from pathlib import Path
 from evaluation.io import read_jsonl, sha256, unique_ids, write_json, write_jsonl
@@ -86,6 +87,8 @@ def main():
     select.add_argument('--setting', choices=['vanilla-only', 'vanilla-fcp-intersection'], required=True)
     select.add_argument('--output', required=True)
     args = parser.parse_args()
+    if args.command == 'score':
+        args.revision = model_revision(args.model, args.revision)
     rows = list(read_jsonl(args.input))
     validate_rows(rows, require_triples=args.command == 'score' and args.representation == 'fcp' and not args.no_context)
     metadata = dict(input_sha256=sha256(args.input), n_input=len(rows),

@@ -5,7 +5,7 @@
 Triple similarity evaluation.
 
 Supported methods:
-  1. llm  : local HuggingFace LLM-as-judge, directly loaded, no API call
+  1. llm  : LLM-as-judge through a vLLM completions endpoint
   2. bert : sentence-level BERTScore over whole triple text
   3. edit : whole-triple edit / fuzzy lexical similarity
 
@@ -31,8 +31,8 @@ Example:
   python triple_similarity_local.py \
     --method llm \
     --llm_model Qwen/Qwen3-8B \
-    --device auto \
-    --dtype bfloat16 \
+    --served-model qwen3-8b-judge \
+    --judge-url http://127.0.0.1:8008/v1/completions \
     --threshold 0.8
 """
 
@@ -514,19 +514,20 @@ def compute_similarity_matrix(
 ) -> np.ndarray:
     """Compute similarity matrix. Inputs: predictions, references, args."""
     if args.method == "llm":
-        judge = LocalLLMJudge(
-            model_name_or_path=args.llm_model,
-            device=args.device,
-            dtype=args.dtype,
+        judge = VLLMJudgeClient(
+            base_url=args.judge_url,
+            model=args.served_model,
+            model_path=args.llm_model,
             max_new_tokens=args.max_new_tokens,
             temperature=args.temperature,
-            max_input_length=args.max_input_length,
+            strict_outputs=True,
         )
 
         return compute_llm_similarity_matrix(
             predictions=predictions,
             references=references,
             judge=judge,
+            batch_size=args.judge_batch_size,
         )
 
     elif args.method == "bert":
@@ -854,12 +855,15 @@ def build_arg_parser():
         help="Optional path to save result JSON.",
     )
 
-    # Local LLM judge arguments
+    # vLLM judge endpoint and local/Hub tokenizer arguments.
+    parser.add_argument('--judge-url', default='http://127.0.0.1:8008/v1/completions')
+    parser.add_argument('--served-model', default='qwen3-8b-judge')
+    parser.add_argument('--judge-batch-size', type=int, default=8)
     parser.add_argument(
         "--llm_model",
         type=str,
         default="Qwen/Qwen3-8B",
-        help="Local HuggingFace model path for LLM judge.",
+        help="Hugging Face ID or local tokenizer directory matching the served judge.",
     )
 
     parser.add_argument(

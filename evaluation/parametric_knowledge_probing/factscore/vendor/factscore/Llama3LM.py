@@ -106,7 +106,7 @@ class Llama3LM(LM):
                 print ("Prediction:", gen)
 
             if self.model_name.startswith("llama-sni"):
-                gen = en.split("</s>")[0]
+                gen = gen.split("</s>")[0]
             self.logger.debug("scores: %s\ntokens:%s\ngen:%s", gen_scores, gen_tokens, gen)
             generations.append(gen)
             scores.append(gen_scores)

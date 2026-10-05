@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Direct sequence-classification SFT and evaluation for belief-bias datasets."""
 import argparse
+from fcp_resources import model_revision
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -119,6 +120,7 @@ def main():
     """Parse command-line arguments and execute this module's documented workflow."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True); ap.add_argument("--train", required=True)
+    ap.add_argument("--revision", default=None)
     ap.add_argument("--test", required=True); ap.add_argument("--mode", choices=["baseline", "ours", "fcp_raw", "fcp_random_plain"], required=True)
     ap.add_argument("--output", required=True); ap.add_argument("--epochs", type=float, default=3.0)
     ap.add_argument("--learning-rate", type=float, default=2e-5); ap.add_argument("--batch-size", type=int, default=4)
@@ -127,6 +129,7 @@ def main():
     ap.add_argument("--lora", action="store_true")
     ap.add_argument("--lora-r", type=int, default=16); ap.add_argument("--lora-alpha", type=int, default=32)
     args = ap.parse_args()
+    args.revision = model_revision(args.model, args.revision)
     # TrainingArguments seeds the training loop, but the classification head is
     # created before Trainer. Seed here so paired baseline/ours runs start from
     # the same deterministic head initialization.
@@ -135,11 +138,11 @@ def main():
     if args.limit: train, test = train[:args.limit], test[:args.limit]
     dataset = train[0]["dataset"]; labels = LABELS[dataset]
     label2id = {x: i for i, x in enumerate(labels)}; id2label = {i: x for x, i in label2id.items()}
-    tok = AutoTokenizer.from_pretrained(args.model, trust_remote_code=True)
+    tok = AutoTokenizer.from_pretrained(args.model, revision=args.revision, trust_remote_code=True)
     if tok.pad_token_id is None: tok.pad_token = tok.eos_token
     if args.mode == "ours": tok.chat_template = CHATML_TEMPLATE
     model = AutoModelForSequenceClassification.from_pretrained(
-        args.model, num_labels=len(labels), label2id=label2id, id2label=id2label,
+        args.model, revision=args.revision, num_labels=len(labels), label2id=label2id, id2label=id2label,
         torch_dtype=torch.bfloat16, trust_remote_code=True)
     model.config.pad_token_id = tok.pad_token_id; model.config.use_cache = False
     if args.lora:
@@ -171,6 +174,7 @@ def main():
         item["prediction"] = id2label[label_id]; item["correct"] = item["prediction"] == item["gold"]
         rows.append(item)
     payload = {"dataset": dataset, "mode": args.mode, "base_model": args.model,
+               "revision": args.revision,
                "labels": labels, "metrics": metrics(rows, dataset), "predictions": rows}
     json.dump(payload, (out / "results.json").open("w", encoding="utf-8"), ensure_ascii=False, indent=2)
     model.save_pretrained(out / "model", safe_serialization=True); tok.save_pretrained(out / "model")

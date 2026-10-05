@@ -14,6 +14,7 @@ Modes by task:
 from __future__ import annotations
 
 import argparse
+from fcp_resources import model_revision
 import inspect
 import json
 import random
@@ -93,17 +94,18 @@ def ensure_tokenizer_padding(tokenizer) -> None:
         tokenizer.add_special_tokens({"pad_token": "<|pad|>"})
 
 
-def load_tokenizer(model_path: str, trust_remote_code: bool):
+def load_tokenizer(model_path: str, trust_remote_code: bool, revision=None):
     """Load tokenizer. Inputs: model_path, trust_remote_code."""
-    tokenizer = AutoTokenizer.from_pretrained(model_path, use_fast=True, trust_remote_code=trust_remote_code)
+    tokenizer = AutoTokenizer.from_pretrained(model_path, revision=model_revision(model_path, revision), use_fast=True, trust_remote_code=trust_remote_code)
     ensure_tokenizer_padding(tokenizer)
     return tokenizer
 
 
-def load_seq_model(model_path: str, task: TaskSpec, tokenizer, trust_remote_code: bool):
+def load_seq_model(model_path: str, task: TaskSpec, tokenizer, trust_remote_code: bool, revision=None):
     """Load seq model. Inputs: model_path, task, tokenizer, trust_remote_code."""
     model = AutoModelForSequenceClassification.from_pretrained(
         model_path,
+        revision=model_revision(model_path, revision),
         num_labels=task.num_labels,
         ignore_mismatched_sizes=True,
         trust_remote_code=trust_remote_code,
@@ -305,7 +307,8 @@ def run_supervised_task(model_path: str, model_name: str, task: TaskSpec, args: 
     out_dir.mkdir(parents=True, exist_ok=True)
 
     raw_ds = load_task_dataset(data_dir, task)
-    tokenizer = load_tokenizer(model_path if not args.skip_train else str(ckpt_dir), args.trust_remote_code)
+    tokenizer = load_tokenizer(model_path if not args.skip_train else str(ckpt_dir), args.trust_remote_code,
+                               revision=None if args.skip_train else args.revision)
     selected_raw, tok_ds = tokenize_and_select(
         raw_ds=raw_ds,
         task=task,
@@ -329,7 +332,7 @@ def run_supervised_task(model_path: str, model_name: str, task: TaskSpec, args: 
             raise FileNotFoundError(f"--skip_train requested but checkpoint does not exist: {ckpt_dir}")
         model = load_seq_model(str(ckpt_dir), task, tokenizer, args.trust_remote_code)
     else:
-        model = load_seq_model(model_path, task, tokenizer, args.trust_remote_code)
+        model = load_seq_model(model_path, task, tokenizer, args.trust_remote_code, revision=args.revision)
 
     training_args = make_training_args(out_dir / "trainer", args)
     data_collator = DataCollatorWithPadding(tokenizer=tokenizer)
@@ -361,6 +364,7 @@ def run_supervised_task(model_path: str, model_name: str, task: TaskSpec, args: 
     summary = {
         "model_name": model_name,
         "model_path": model_path,
+        "revision": args.revision,
         "task": task.name,
         "task_type": task.task_type,
         "train_split": task.train_split,
@@ -522,8 +526,8 @@ def run_blimp_task(model_path: str, model_name: str, args: argparse.Namespace) -
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    tokenizer = load_tokenizer(model_path, args.trust_remote_code)
-    model = AutoModelForCausalLM.from_pretrained(model_path, trust_remote_code=args.trust_remote_code)
+    tokenizer = load_tokenizer(model_path, args.trust_remote_code, revision=args.revision)
+    model = AutoModelForCausalLM.from_pretrained(model_path, revision=args.revision, trust_remote_code=args.trust_remote_code)
     if len(tokenizer) > model.get_input_embeddings().num_embeddings:
         model.resize_token_embeddings(len(tokenizer))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -566,6 +570,7 @@ def run_blimp_task(model_path: str, model_name: str, args: argparse.Namespace) -
     summary = {
         "model_name": model_name,
         "model_path": model_path,
+        "revision": args.revision,
         "task": "blimp",
         "metrics": overall,
         "per_config": per_config,
@@ -589,6 +594,7 @@ def run(args: argparse.Namespace) -> None:
         raise ValueError("--model_path is required")
     if not args.model_name:
         raise ValueError("--model_name is required")
+    args.revision = model_revision(args.model_path, getattr(args, 'revision', None))
     set_seed(args.seed)
     set_all_seeds(args.seed)
 
@@ -619,6 +625,7 @@ def parse_args() -> argparse.Namespace:
     """Parse and validate the command-line options for this workflow."""
     p = argparse.ArgumentParser()
     p.add_argument("--model_path", required=True)
+    p.add_argument("--revision", default=None)
     p.add_argument("--model_name", required=True)
     p.add_argument("--trust_remote_code", action="store_true")
     p.add_argument("--tasks", default=",".join(DEFAULT_TASKS))
