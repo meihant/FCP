@@ -88,42 +88,43 @@ setup belongs to each evaluation README linked below.
 
 ## Generate with a trained FCP model
 
-Set `FCP_MODEL` to the anonymous Hugging Face checkpoint ID provided with the
-submission, or to a downloaded checkpoint directory. A real anonymous model ID
-has not yet been configured in this artifact; no author-identifying fallback is
-embedded.
+The primary way to use FCP is **evidence-conditioned generation**: provide a
+passage containing the relevant facts and a question. The pipeline extracts
+factual triples from the passage with **Qwen/Qwen3-8B**, then conditions FCP on
+those triples to generate an answer.
+
+Set `FCP_MODEL` to your downloaded checkpoint directory or the anonymous Hugging
+Face checkpoint ID supplied with the submission. An anonymous model ID has not
+yet been configured in this artifact.
 
 ```bash
 export FCP_MODEL=/path/to/fcp-checkpoint
-python generate.py --model "$FCP_MODEL" --prompt "Who wrote Nineteen Eighty-Four?"
 ```
 
-For evidence-conditioned generation, put a passage in `passage.txt`:
+### Primary usage: evidence-conditioned generation
+
+Create a plain-text file named `passage.txt`, for example:
+
+```text
+Nineteen Eighty-Four is a novel written by George Orwell. It was published in 1949.
+The novel depicts a society under constant surveillance by a totalitarian state.
+```
+
+Ask a question using that passage as evidence:
 
 ```bash
 python generate.py --model "$FCP_MODEL" \
   --prompt "Who wrote Nineteen Eighty-Four?" --context-file passage.txt
 ```
 
-This loads **Qwen/Qwen3-8B** as a separate extractor. Budget its memory in addition
-to the FCP model. Pre-extracted triples avoid loading an extractor:
-
-```bash
-python generate.py --model "$FCP_MODEL" \
-  --prompt "Who wrote Nineteen Eighty-Four?" --triples-file triples.txt
-python generate.py --model "$FCP_MODEL" --prompt "Reconstruct the passage" \
-  --triples-file triples.txt --reconstruct --max-new-tokens 256
-```
-
-The triple format is one triple per line:
-
-```text
-[Start]Nineteen Eighty-Four[Mid-SR]written_by[Mid-RO]George Orwell[End]
-```
+The evidence supports the answer **George Orwell**. Triple extraction is included
+in this command; no separate preprocessing step is required. Qwen3-8B loads as a
+separate model, so budget its memory in addition to the FCP model.
 
 Python interface:
 
 ```python
+from pathlib import Path
 from fcp_inference import FCPPipeline
 
 pipe = FCPPipeline.from_pretrained(
@@ -131,15 +132,55 @@ pipe = FCPPipeline.from_pretrained(
 )
 answer = pipe(
     [{"role": "user", "content": "Who wrote Nineteen Eighty-Four?"}],
-    triples="[Start]Nineteen Eighty-Four[Mid-SR]written_by[Mid-RO]George Orwell[End]",
+    context=Path("passage.txt").read_text(encoding="utf-8"),
 )
 print(answer)
 ```
 
+### Variant: no context
+
+Omit the evidence arguments to generate from the question alone. This variant
+does not extract triples or provide external facts.
+
+```bash
+python generate.py --model "$FCP_MODEL" --prompt "Who wrote Nineteen Eighty-Four?"
+```
+
+### Variant: direct triple context
+
+If you already have factual triples, save them in `triples.txt`, one per line:
+
+```text
+[Start]Nineteen Eighty-Four[Mid-SR]written_by[Mid-RO]George Orwell[End]
+[Start]Nineteen Eighty-Four[Mid-SR]published_in[Mid-RO]1949[End]
+```
+
+Supply them directly to FCP, skipping extraction and loading only the FCP model:
+
+```bash
+python generate.py --model "$FCP_MODEL" \
+  --prompt "Who wrote Nineteen Eighty-Four?" --triples-file triples.txt
+```
+
+In Python, pass the triple text as `triples=` instead of `context=`.
+
+<details>
+<summary>Advanced: passage reconstruction and prompt behavior</summary>
+
+To reconstruct a passage from triples instead of answering a question:
+
+```bash
+python generate.py --model "$FCP_MODEL" --prompt "Reconstruct the passage" \
+  --triples-file triples.txt --reconstruct --max-new-tokens 256
+```
+
+The Python equivalent is to supply triples with `completion=""`.
 Evidence-conditioned QA continues inside the reconstruction assistant turn.
-`completion=""` reconstructs the passage instead. FCP reconstruction pretraining
-does not imply general instruction tuning. Overlong prompts and malformed
-triples raise errors; they are not silently removed.
+FCP reconstruction pretraining does not imply general instruction tuning.
+Overlong prompts and malformed triples raise errors; they are not silently
+removed.
+
+</details>
 
 ## Extract triples and construct training data
 

@@ -2,6 +2,9 @@
 
 ## Released human data
 
+The paper's [annotation guidelines](data/README.md) describe the extraction task,
+general rules, subject/object and relation conventions, and special cases.
+
 `data/annotations/` contains the final majority decisions for **60 documents**:
 1,951 candidate triples, of which 1,684 are majority-positive. Each annotation
 records the triple, positive-vote count, and final label. `data/gold/` contains
