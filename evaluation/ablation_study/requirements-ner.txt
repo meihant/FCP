@@ -1,0 +1,2 @@
+# Install alongside requirements.txt only when regenerating the KLLM corpus.
+flair==0.15.1

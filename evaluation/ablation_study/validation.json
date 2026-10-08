@@ -1,0 +1,62 @@
+{
+  "torch": "2.9.1+cu128",
+  "transformers": "4.57.1",
+  "replacement_invariant_checks": 8,
+  "variants": {
+    "random_text": {
+      "global_step": 1,
+      "finite_loss": true,
+      "saved_weights": true
+    },
+    "random_triple": {
+      "global_step": 1,
+      "finite_loss": true,
+      "saved_weights": true
+    },
+    "kllm": {
+      "global_step": 1,
+      "finite_loss": true,
+      "saved_weights": true
+    }
+  },
+  "full_pretraining_rerun": false,
+  "full_ner_tested": false,
+  "unit_tests": {
+    "run": 21,
+    "failures": 0,
+    "errors": 0
+  },
+  "anonymity_audit": {
+    "findings": 0
+  },
+  "recipe": {
+    "all_variants_max_steps": 9756,
+    "scheduler": "cosine",
+    "warmup_ratio": 0.03,
+    "global_batch_records": 512
+  },
+  "source_sha256": {
+    "README.md": "126587f61d98441fb1370078b8bf7b8ba2945f19e2b573f73e85166c4f469bcc",
+    "fcp_random_text.py": "ae7b883a1944ca6fe29614e0fdb974eb9f91c24851a9ef31e1509c6b6f7496fc",
+    "fcp_random_triple.py": "a9cb3dcdeb9dfdb18a7f88bafe02f0d6d8839ed41c6ea12bde8abc7be6b68e4a",
+    "kllm_anonymization.py": "63788cbfb5491081203d36d31430f0d7ede05ed542a9120b5594ec289860d331",
+    "prepare_base.py": "77f2f84bb4bb795fc24ae16622b8633ebe81eee2d1c7833a36179ce619f17ffe",
+    "prepare_fcp_random_text.py": "da02546af5aa367fbc65489005d2d7722c54c18f9e86a7e90d34db9b319929a5",
+    "prepare_fcp_random_triple.py": "068c072b6dfb93c98286cc6f6e4395a23a27e9fb1ed39549dcd424d7b70d1330",
+    "prepare_kllm_anonymized_corpus.py": "21883f0707373535cacce1144eebb30a6dcb498bc7ae185d9a05ede44c02af47",
+    "requirements-ner.txt": "db24b310bec26a9dd801aa5ee68400619d435563568d779fe80823ea36547e15",
+    "requirements.txt": "564ed7067b4cc102b106357cf8686cfc04e17089268d6d71ace3196f8f59ed9f",
+    "run_training.sh": "b53e1b7fe3a9aa58f0f9b7701d5dfdd8aa0477be12fcc908d7a222725ac73a1b",
+    "smoke.py": "cad23883220d04c70db9afe62530c91c1e4ec75d80095b11b99afc4b8be76a31",
+    "source_manifest.json": "d7718d7ecf78c4db21761b631f9704395a83c1b778c62a78c668ec9f3ce3e2ab",
+    "tests/test_fcp_random_text.py": "cfad4bd32e964b1f8ffc086dfa88f2e74340127e0465ad7673b1fe6fdc317fe8",
+    "tests/test_fcp_random_triple.py": "6948d6a5d765d66d03ca859ac04f4d435855a3fd1a74521bccf630ebe612836b",
+    "tests/test_kllm_anonymization.py": "10bd7e0053935fe26f717299614313a7c0f7406eecd5831201b17de97390c1e8",
+    "tests/test_recipes.py": "c29b0db783a5db749185123fbe72b6cf847cff4ed329f58303b1958a7be1ec71",
+    "train_smollm2_baseline.py": "f7b54d36373daf95015a6b49b26d9150b033a4be47d72711289816c746db9a89",
+    "train_smollm2_kllm.py": "a7ce2a24d5686d425ec46cea7e6bcfb8cb18adce878905104a9797674487f4bf",
+    "train_smollm2_ours.py": "6e7ab5153fc72bde9c391d3510985ec6d7f18d9dde7fa72fabdbe992a1ee7b53",
+    "train_smollm2_random_text.py": "075583904e1c034943b4abc5e9ab8f22f9de2b88c16d8ff762a756a53d35d3c4",
+    "train_smollm2_random_triple.py": "7cdbce109c2c6b65ad677e9df42efc4c4d21496cae0452959ed8304a56048541"
+  }
+}

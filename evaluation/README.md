@@ -68,3 +68,5 @@ The completed validation record is available in
 - [Factoid QA](factoid_qa/README.md)
 - [Context faithfulness](context_faithfulness/README.md)
 - [Multi-hop reasoning](multi_hop_reasoning/README.md)
+
+- [2B ablation training: KLLM and random-prefix controls](ablation_study/README.md)

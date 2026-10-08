@@ -1,0 +1,19 @@
+{
+  "description": "SHA-256 of the historical source files before documented portability and documentation edits; no machine-specific paths are included.",
+  "files": {
+    "train_smollm2_ours.py": "4635b584157153cc0c61975f296e13a04c48c0bac138e3dd88644c3a8c378603",
+    "train_smollm2_baseline.py": "f54d3a70bb0cec8acc0eb31986a866888e4cf8aee22fc8853fe4661b4f310e46",
+    "train_smollm2_kllm.py": "a7ce2a24d5686d425ec46cea7e6bcfb8cb18adce878905104a9797674487f4bf",
+    "train_smollm2_random_text.py": "099cb51d4003bfb3ef839a313d069bb5c28027ba69ef4a0ee65a7ef71abf7a6b",
+    "train_smollm2_random_triple.py": "ca24f0afd4278972486acaea9a1548f3b437cc45b7d7c0702ed247ba3afc1412",
+    "fcp_random_text.py": "8a2589dd39febcb817c0f997320ac4da5a85cacab8814e810a55022b0d1cf2fa",
+    "fcp_random_triple.py": "c20f8ff426cf7b53b8beb0767476f38ce1758651005b38625f64755084619d37",
+    "kllm_anonymization.py": "aaa25be83acc792411cf8ac0dcc36ac30f668a4e95709d36d2517afba45eaa4a",
+    "prepare_kllm_anonymized_corpus.py": "c6105c5fcbac6f19dfe5a922b3c5e1cc03c24df8d538bbfd95156d306a59c942",
+    "scripts/prepare_fcp_random_text.py": "e4a91d069509358d2b61bd79552351dc52b4f1bac1b5e0c838b9f0d3ba7a7ff9",
+    "scripts/prepare_fcp_random_triple.py": "c8f6a31e05b573c240f17211e097eef45b5e97b0aec8aa767d124e7a3acc786d",
+    "tests/test_fcp_random_text.py": "e4efa3a75f93681ba4b13b4bfca5088085a223dcdf1130b9b91517c25a909064",
+    "tests/test_fcp_random_triple.py": "a29bb26ef78f8e043e53a32f0a2ceae7ab2877bb5c20b7b657819563b287cd48",
+    "test_kllm_anonymization.py": "a19afd042a6291ea924da54cbcc14bfe1791ad94496d3be67bc73b7a66023fec"
+  }
+}
