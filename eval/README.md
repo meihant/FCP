@@ -163,3 +163,36 @@ Dependencies include PyTorch, Transformers, tokenizers, safetensors, FlashAttent
 vLLM (extraction/filtering), Flair (NER), FAISS and the Co-LMLM vendor dependencies.
 GPU runtime compatibility is checked by the retained audits. CPU packaging tests
 do not establish GPU correctness or new benchmark scores.
+
+## Canonical runtime and corrected benchmark releases
+
+All subsequent cluster quality evaluations, including the current NQ 20B replay,
+execute these per-dataset entry points from an immutable Git commit. Cluster
+wrappers only select assets, launch processes and collect receipts; they do not
+carry separate generation or scoring implementations. Record that commit and
+input SHA-256 with every result. Never follow a moving branch during a run.
+
+After single-round DeepSeek completion repair and the required independent
+post-generation spotcheck pass, corrected inputs are published in the existing
+**model** repository `meihant/AnonymousModel-mht`, under
+`factoid_qa_benchmarks_for_base_model/<dataset>/`. This is a benchmark directory
+inside that repository, not a separately created Hugging Face dataset repository.
+All ten datasets share the field schema defined by `_current/benchmark_data.py`.
+The directory name also contains the four Faithfulness datasets. All text,
+metadata and documentation in the release are English.
+
+`evaluation.json` contains supplied-context evidence. The six Groundedness
+folders additionally contain `retrieval_evaluation.json` and `retrieval_fcp.json`.
+`answers` contains the unchanged accepted aliases, `target` the primary answer;
+SealQA retains its original AND-of-OR `required_alias_groups`. Other sets use a
+single OR group. Original extra metadata is preserved in `metadata_json`.
+Only the final `completion` is published; no previous-prefix or per-row rewrite
+history is included. `completion_version` binds results to the repaired version. This export does not change evidence or labels.
+
+Run corrected files through the same `--data` interface. Regenerate KLLM maps only for rows whose context or completion changed, using `pre-processing.py --stage anonymize` and supply matching `--anonymous-data`.
+All current datasets have a nonempty original question; reuse all FCP triples
+because that question and context stay unchanged. No model-facing transformation sees targets, answers or aliases.
+No pending or unresolved DeepSeek output is published as an accepted release.
+Historical packaged pre-DeepSeek inputs remain reproducible and explicitly named.
+
+The optional `alias` field lists existing accepted variants other than the primary `target`; it is empty when none exist. Original `answers` remains unchanged for exact scorer compatibility. No new aliases are invented.

@@ -2,6 +2,7 @@
 import argparse,json,os,sys
 from pathlib import Path
 from suite import ROOT,read,save,sha,data,lines,rescore
+from benchmark_data import completion_version
 
 def source(task,suite,method='vanilla'):
     registry=read(ROOT/'protocol.json')
@@ -27,7 +28,7 @@ def preprocess(task):
         if not a.output:p.error('--output is required')
         if a.output.exists():raise FileExistsError(a.output)
         rows=data(task,src);save(a.output,rows)
-        save(a.output.with_suffix('.READY.json'),dict(passed=True,n=len(rows),source_sha256=sha(src),sha256=sha(a.output),completion_version='pre-DeepSeek',suite=a.suite))
+        save(a.output.with_suffix('.READY.json'),dict(passed=True,n=len(rows),source_sha256=sha(src),sha256=sha(a.output),completion_version=completion_version(rows),suite=a.suite))
         return
     if a.output:p.error('Use the delegated --out argument for this stage')
     if a.stage=='retrieve':
@@ -87,6 +88,6 @@ def evaluation(task):
     def text(x):return x['contextual']['answer'] if 'contextual' in x else x['generated_text']
     legacy=legacy_seal_scoring if task=='sealqa' else legacy_scoring
     strict=sum(legacy.score(text(x),r)['correct'] for x,r in zip(pp,rows))
-    result.update(historical_correct=strict,historical_alias_hit_percent=100*strict/len(rows),metric='normalized alias containment; not whole-output exact match',suite=a.suite,dataset=task,completion_version='pre-DeepSeek',predictions_sha256=sha(a.predictions),input_sha256=sha(src))
+    result.update(historical_correct=strict,historical_alias_hit_percent=100*strict/len(rows),metric='normalized alias containment; not whole-output exact match',suite=a.suite,dataset=task,completion_version=completion_version(rows),predictions_sha256=sha(a.predictions),input_sha256=sha(src))
     if a.output:save(a.output,result)
     print(json.dumps(result,indent=2));return result

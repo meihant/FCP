@@ -9,5 +9,8 @@
   "source_runtime": "evidence20b_32_20261130",
   "checkpoint_recovery": "SHA-256-verified HF FCP/KLLM 360M 20B weights; NQ replay submitted separately",
   "golden_colmlm_prompt_policy": "completion_only_context_index_v1",
-  "context_only_regression_tests": 5
+  "context_only_regression_tests": 5,
+  "cpu_tests": 16,
+  "corrected_schema_tests": 4,
+  "gpu_validation": "pending"
 }
