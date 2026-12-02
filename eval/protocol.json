@@ -1,5 +1,5 @@
 {
-  "version": "evidence20b_32_pre_deepseek_20261202",
+  "version": "evidence20b_32_pre_deepseek_context_indexonly_20261202",
   "default": false,
   "groundedness": [
     "nq",
@@ -25,7 +25,7 @@
     "total_window": 4096
   },
   "fcp": "original-question-guided Qwen3-8B high-recall v4; guided-only triples",
-  "colmlm": "Independent supplied-context index; Top-1 cosine >=0.7; no retrieval-count limit; native rollback and ordinary greedy generation after a miss",
+  "colmlm": "Completion-only generation for both evidence suites; golden contexts build independent per-question indexes; retrieval uses the original full-Wikipedia index.",
   "datasets": {
     "nq": {
       "name": "nq",
@@ -165,5 +165,10 @@
     "retrieval_groundedness": "all four architectures",
     "retrieval_faithfulness": false,
     "total_cells": 208
+  },
+  "colmlm_golden_input": {
+    "generation_prompt": "completion",
+    "context_usage": "per_question_index_only",
+    "policy": "completion_only_context_index_v1"
   }
 }

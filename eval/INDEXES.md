@@ -63,4 +63,5 @@ Top-3 passages. Labels and aliases are never passed to the encoder. Regeneration
 preserves source order and question/completion/labels, replaces contexts, and
 invalidates previous triples/maps. Use explicit `--data` paths for these new
 representations. Golden-evidence Co-LMLM uses per-question context indexes and
-does not accept this global-index argument as a replacement.
+completion-only generation (no raw context in the prompt). It does not accept
+this global-index argument as a replacement.

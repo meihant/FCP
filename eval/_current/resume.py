@@ -24,6 +24,8 @@ def guard(args,task,method):
     if method=='colmlm':
         signature['vendor_src']=str(args.vendor_src)
         signature['retrieval_policy']=read(ROOT/'protocol.json')['colmlm_retrieval']
+        signature['generation_input']='completion_only'
+        signature['prompt_policy']=getattr(args,'prompt_policy','completion_only_global_index_v1')
     if getattr(args,'index_manifest',None):signature['index_manifest_sha256']=sha(args.index_manifest)
     path=args.out/'signature.json'
     if path.exists():assert read(path)==signature,'Resume signature changed'

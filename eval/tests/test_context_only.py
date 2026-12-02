@@ -1,0 +1,54 @@
+"""Execute the actual orchestration method with spies, without GPU libraries."""
+import ast,hashlib,time,types,unittest
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+R=ROOT/'_current/colmlm'
+
+def load_run():
+    ns={};exec(compile((R/'protocol.py').read_text(),str(R/'protocol.py'),'exec'),ns)
+    tree=ast.parse((R/'online_system.py').read_text())
+    cls=next(x for x in tree.body if isinstance(x,ast.ClassDef) and x.name=='OnlineSystem')
+    fn=next(x for x in cls.body if isinstance(x,ast.FunctionDef) and x.name=='run')
+    ns.update(torch=types.SimpleNamespace(cuda=types.SimpleNamespace(synchronize=lambda:None)),time=time)
+    exec(compile(ast.Module(body=[fn],type_ignores=[]),str(R/'online_system.py'),'exec'),ns)
+    return ns
+
+class ContextOnly(unittest.TestCase):
+    def fixture(self):
+        ns=load_run();calls=[];s=types.SimpleNamespace()
+        def indexes(contexts,identities):
+            calls.append(('build',list(contexts),list(identities)))
+            return [types.SimpleNamespace(identity=i) for i in identities],[dict(context_sha256=ns['text_sha'](c)) for c in contexts],{}
+        def generate(prompts,indexes):
+            calls.append(('generate',list(prompts),[i.identity for i in indexes]))
+            return [dict(answer='dummy',retrieved=[]) for i in indexes]
+        s.prepare_indexes=indexes;s.batched=types.SimpleNamespace(generate=generate)
+        s.run=types.MethodType(ns['run'],s)
+        return s,calls,ns
+    def test_context_builds_index_but_is_not_in_prompt(self):
+        s,calls,ns=self.fixture();contexts=['PRIVATE_EVIDENCE_A','PRIVATE_EVIDENCE_B'];qs=['The author is','The city is']
+        answers,audit,times=s.run(contexts,qs,['a','b'])
+        self.assertEqual(calls,[('build',contexts,['a','b']),('generate',qs,['a','b'])])
+        self.assertTrue(all(x['context_usage']=='index_only' for x in audit))
+        self.assertEqual(audit[0]['generation_prompt_sha256'],ns['text_sha'](qs[0]))
+    def test_counterfactual_context_changes_index_only(self):
+        s,calls,ns=self.fixture();q=['The author is']
+        _,a,_=s.run(['Original author A.'],q,['one'])
+        _,b,_=s.run(['Counterfactual author B.'],q,['one'])
+        self.assertNotEqual(a[0]['context_sha256'],b[0]['context_sha256'])
+        self.assertEqual(a[0]['generation_prompt_sha256'],b[0]['generation_prompt_sha256'])
+    def test_cross_question_hit_is_rejected(self):
+        s,_,_=self.fixture()
+        s.batched.generate=lambda *args,**kwargs:[dict(retrieved=[dict(metadata=dict(question_index_id='wrong'))])]
+        with self.assertRaises(AssertionError):s.run(['evidence'],['The city is'],['one'])
+    def test_mismatched_lengths_rejected(self):
+        s,_,_=self.fixture()
+        with self.assertRaises(AssertionError):s.run(['a','b'],['The city is'],['one','two'])
+    def test_preflight_uses_same_completion_only_prompts(self):
+        tree=ast.parse((ROOT/'_current/online_eval.py').read_text())
+        assignments=[n for n in ast.walk(tree) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='prompts' for t in n.targets)]
+        self.assertEqual(len(assignments),1)
+        self.assertEqual(assignments[0].value.func.id,'completion_prompts')
+        self.assertNotIn("model_input('vanilla'",(ROOT/'_current/online_eval.py').read_text())
+        self.assertIn('from audited_batch import BatchSystem',(R/'online_system.py').read_text())
+if __name__=='__main__':unittest.main()

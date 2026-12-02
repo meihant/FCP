@@ -13,8 +13,8 @@ from lmlm.generate import RetrievalConfig
 from lmlm.index.embed import extract_retriever_embeddings
 from lmlm.index.core import DenseIndex,IndexConfig,IndexEntry
 from inference import System,BoundedGenerator
-from batch import BatchSystem
-from protocol import text_sha
+from audited_batch import BatchSystem
+from protocol import text_sha,completion_prompts,GOLDEN_PROMPT_POLICY
 import os
 
 class OnlineAnnotator(MLMAnnotator):
@@ -80,12 +80,15 @@ class OnlineSystem:
 
     def run(self,contexts,completions,identities):
         # Only raw context and completion cross this API. No answers or aliases.
+        assert len(contexts)==len(completions)==len(identities)
         torch.cuda.synchronize();start=time.perf_counter()
         indexes,audit,times=self.prepare_indexes(contexts,identities)
-        prompts=[(c+'\n\n' if c else '')+q for c,q in zip(contexts,completions)]
+        prompts=completion_prompts(completions)
         t=time.perf_counter();answers=self.batched.generate(prompts,indexes=indexes)
         torch.cuda.synchronize();times['retrieval_injection_generation_seconds']=time.perf_counter()-t
         times['seconds']=time.perf_counter()-start
         for index,a in zip(indexes,answers):
             assert all(h['metadata']['question_index_id']==index.identity for h in a['retrieved'])
+        for item,prompt in zip(audit,prompts):
+            item.update(prompt_policy=GOLDEN_PROMPT_POLICY,generation_prompt_sha256=text_sha(prompt),context_usage='index_only')
         return answers,audit,times

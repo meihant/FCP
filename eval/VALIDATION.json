@@ -1,11 +1,13 @@
 {
-  "cpu_tests_passed": 7,
+  "cpu_tests_passed": 12,
   "entrypoint_help_checks": 30,
   "source_rows": 85808,
   "data_and_maps_checked": true,
   "completion_version": "pre-DeepSeek frozen inputs",
-  "gpu_rerun_status": "pending; no new quality scores claimed",
+  "gpu_rerun_status": "pending; updated golden Co-LMLM results require a new run",
   "production": "BF16 greedy KV-cache batch32 32 answer tokens 4096 total window",
   "source_runtime": "evidence20b_32_20261130",
-  "checkpoint_recovery": "SHA-256-verified HF FCP/KLLM 360M 20B weights; NQ replay submitted separately"
+  "checkpoint_recovery": "SHA-256-verified HF FCP/KLLM 360M 20B weights; NQ replay submitted separately",
+  "golden_colmlm_prompt_policy": "completion_only_context_index_v1",
+  "context_only_regression_tests": 5
 }

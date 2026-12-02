@@ -72,11 +72,27 @@ then restores generated identifiers. Its type/identifier tokens consume the
 32-token budget. A changed input requires new anonymization maps.
 
 Golden Co-LMLM annotates and encodes each supplied context independently,
-including counterfactual contexts. Retrieval Co-LMLM receives the completion
-and uses the independent full-Wikipedia index built with that checkpoint.
+including counterfactual contexts. Its generation prompt is **only the completion**:
+the raw context is used for index construction, never prepended to the prompt.
+Retrieved facts are injected through the normal Co-LMLM mechanism. Retrieval
+Co-LMLM uses the same completion-only generation and retrieval decoder, with the
+independent full-Wikipedia index built with that checkpoint instead.
 Both use Top-1, inclusive cosine threshold 0.7, no retrieval-count cap, and native
 rollback followed by ordinary greedy generation on a miss. Only visible content
 tokens count toward 32; injected facts still consume the total window.
+
+Golden evidence names the shared supplied evidence, not a guarantee that every
+method preserves or successfully uses it. This is a complete-system comparison:
+extraction, annotation, anonymization and retrieval can affect answer quality.
+Keep every frozen question, including preprocessing or lookup failures; do not
+select successful cases using scoring labels. KLLM missing an entity mention
+can leave it unchanged in the text rather than remove that information.
+
+This Co-LMLM prompt policy is `completion_only_context_index_v1`. Older golden
+Co-LMLM runs received `context + completion` as well as the local index. Their
+scores are a separate configuration and must not be resumed or merged as this
+policy. Model weights, annotator/embedding/index construction, Top-1/0.7,
+retrieval fallback, answer budget, batch size and decoder settings are unchanged.
 
 The independent FP32 cache audits, native/singleton checks, fault detection and
 Gemma sliding-window rollback compaction remain enabled. BF16 batch-1/batch-32
