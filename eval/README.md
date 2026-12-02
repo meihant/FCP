@@ -182,17 +182,24 @@ The directory name also contains the four Faithfulness datasets. All text,
 metadata and documentation in the release are English.
 
 `evaluation.json` contains supplied-context evidence. The six Groundedness
-folders additionally contain `retrieval_evaluation.json` and `retrieval_fcp.json`.
-`answers` contains the unchanged accepted aliases, `target` the primary answer;
-SealQA retains its original AND-of-OR `required_alias_groups`. Other sets use a
-single OR group. Original extra metadata is preserved in `metadata_json`.
-Only the final `completion` is published; no previous-prefix or per-row rewrite
-history is included. `completion_version` binds results to the repaired version. This export does not change evidence or labels.
+folders additionally contain `retrieval_evaluation.json`. All files contain
+exactly seven fields: `id`, `evidence`, `question`, `completion`, `answer`,
+`alias`, and `required_alias_groups`. `alias` contains existing accepted variants
+other than the primary answer and is empty when none exist. SealQA preserves
+its AND-of-OR answer groups; the other datasets use one OR group.
 
-Run corrected files through the same `--data` interface. Regenerate KLLM maps only for rows whose context or completion changed, using `pre-processing.py --stage anonymize` and supply matching `--anonymous-data`.
-All current datasets have a nonempty original question; reuse all FCP triples
-because that question and context stay unchanged. No model-facing transformation sees targets, answers or aliases.
-No pending or unresolved DeepSeek output is published as an accepted release.
-Historical packaged pre-DeepSeek inputs remain reproducible and explicitly named.
+Only the final completion is published. No previous completion, rewrite log,
+triples or anonymization map is included in the public benchmark records.
+Dataset names, evidence types, source/code versions and checksums are stored
+in the dataset-level manifest and README. The loader adapts the seven fields
+to the existing scorer and verifies the file against the release manifest.
 
-The optional `alias` field lists existing accepted variants other than the primary `target`; it is empty when none exist. Original `answers` remains unchanged for exact scorer compatibility. No new aliases are invented.
+Use corrected files through `--data`. For FCP, prepare a derived local input by
+joining the unchanged original question-guided triples on stable IDs. All current
+datasets have a nonempty original question, and neither that question nor the
+context is rewritten, so the existing triples are reused. Do not run FCP directly
+on a plain benchmark file without adding its method representation.
+For KLLM, regenerate only rows whose context or completion changed using
+`pre-processing.py --stage anonymize`, merge unchanged mappings in source order,
+and bind the merged map to the complete new input hash. Supply that map through
+`--anonymous-data`. No model-facing transformation sees answers or aliases.

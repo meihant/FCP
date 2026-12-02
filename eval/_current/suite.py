@@ -18,7 +18,16 @@ def spec(task):return read(ROOT/'protocol.json')['datasets'][task]
 def data(task,path=None):
     path=Path(path) if path else ROOT/task/'data/evaluation.json.gz'
     if path==ROOT/task/'data/evaluation.json.gz':assert sha(path)==spec(task)['data_sha256']
-    rows=read(path);assert rows and len(rows)==len({r['source_id'] for r in rows})
+    rows=read(path)
+    if rows and 'id' in rows[0] and 'evidence' in rows[0]:
+        from benchmark_data import runtime_row
+        manifest_path=path.parent.parent/'MANIFEST.json'
+        manifest=read(manifest_path)
+        relative=str(path.relative_to(manifest_path.parent))
+        assert manifest['files'][relative]==sha(path), 'Corrected benchmark checksum mismatch'
+        assert relative.startswith(task+'/'), 'Wrong dataset supplied'
+        rows=[runtime_row(r,manifest['completion_version']) for r in rows]
+    assert rows and len(rows)==len({r['source_id'] for r in rows})
     assert all(r['completion'].strip() and 'The answer to the question' not in r['completion'] for r in rows)
     return rows
 def score(task,text,row):return (seal_scoring if task=='sealqa' else scoring).score(text,row)

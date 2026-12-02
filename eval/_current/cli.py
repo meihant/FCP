@@ -58,6 +58,8 @@ def generation(task):
         p.error('The four Faithfulness datasets run only on 360M with golden evidence')
     os.environ['EVAL_ANSWER_TOKENS']='32'
     src=a.data or source(task,a.suite,a.method)
+    if a.method=='fcp' and any('triples' not in row for row in data(task,src)):
+        p.error('FCP requires a derived input with triples; join unchanged triples by ID before generation')
     argv=[sys.argv[0],'--checkpoint',str(a.checkpoint),'--out',str(a.out),'--data',str(src)]
     if a.method=='colmlm':
         if not a.vendor_src:p.error('--vendor-src is required for Co-LMLM')
