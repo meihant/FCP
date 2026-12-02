@@ -1,0 +1,32 @@
+{
+  "seed": 42,
+  "n": 4637,
+  "parent_n": 4637,
+  "model": "/cluster/work/projects/nn9851k/mht/models/Qwen3.8-27B-oracle-completion",
+  "actual_model_type": "qwen3_5",
+  "batch": 4,
+  "dtype": "bfloat16",
+  "max_model_len": 32768,
+  "max_output_tokens": 1536,
+  "target_evidence_tokens": 512,
+  "tokenizer": "/cluster/work/projects/nn9851k/mht/colmlm_20b/models/SmolLM2-360M/tokenizer.json",
+  "input_hashes": {
+    "/cluster/work/projects/nn9851k/mht/eval_results/triviaqa_golden_20261119/evaluation.json": "d53c2ee9726d8d1dde59159e15336c8c4680b356b54ae3ab7c32d4d47dcbb61c",
+    "/cluster/work/projects/nn9851k/mht/eval_results/triviaqa_golden_20261119/source/gold_documents.jsonl": "489d52db2c550b7e2ddb6520ae57cdfcf82d77c7174338dc92cb26fd7591c811",
+    "/cluster/work/projects/nn9851k/mht/models/Qwen3.8-27B-oracle-completion/config.json": "191e0af232104ed8b65258cf3fb2b842e288008baca7633c11b82a1ac7203aab",
+    "/cluster/work/projects/nn9851k/mht/models/Qwen3.8-27B-oracle-completion/tokenizer.json": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+    "/cluster/work/projects/nn9851k/mht/colmlm_20b/models/SmolLM2-360M/tokenizer.json": "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c",
+    "/cluster/work/projects/nn9851k/mht/eval_results/triviaqa_wiki_summary_full_20261124/inputs.json": "f3e2b5c267aa162a5c5d3e32650333c6dd0e3c77c93426b61f53a148decbdbbe",
+    "/cluster/work/projects/nn9851k/mht/eval_results/triviaqa_wiki_summary_full_20261124/scoring_references.json": "d53c2ee9726d8d1dde59159e15336c8c4680b356b54ae3ab7c32d4d47dcbb61c",
+    "/cluster/work/projects/nn9851k/mht/eval_results/triviaqa_wiki_summary_20261124/PLAN.json": "5e31c269862b21c2a706364f8e4fe8948771cff71c123f72ddd3c995b5f659c4",
+    "/cluster/work/projects/nn9851k/mht/eval_results/triviaqa_wiki_summary_20261124/COMPLETE.json": "c55d6f097541cf16e8a42eaa87ce143565c68c79e76f5899dff40baab3489dc2",
+    "/cluster/work/projects/nn9851k/mht/experiments/triviaqa_wiki_summary_20261124/run.py": "7f683cb1ecbfca726aad88536fdc8ffe0a408f146c63320fbcf9ad13c5f18fd6",
+    "/cluster/work/projects/nn9851k/mht/experiments/triviaqa_wiki_summary_full_20261124/finalize.py": "083ead4a615bcfe9cde0871e6d935df381cf77231c9a4b455a2eb1b1b630bbec",
+    "/cluster/work/projects/nn9851k/mht/experiments/triviaqa_golden_20261119/scoring.py": "6e193b9119a8495cd2d50df6029af0113262bc4270fbf4dfe1970c4bb98d8fab"
+  },
+  "code_sha256": "3f78fdc55cc619a216d5b2deba9f9291148fe1dc54ef77350bdfb87a531d8dc9",
+  "policy": "Original questions and all original Wikipedia gold documents only; no reference answers or aliases enter summarization, reduction, length repair or independent answering. Full frozen source pool; retain all failures. Historical oracle evidence unchanged. Summary support is model self-report; answer hit is not entailment.",
+  "reuse_pilot_plan_sha256": "5e31c269862b21c2a706364f8e4fe8948771cff71c123f72ddd3c995b5f659c4",
+  "original_source_characters": 179991758,
+  "max_source_characters": 380250
+}

@@ -1,0 +1,9 @@
+{
+  "actual_model_type": "qwen3_5",
+  "model_files": {
+    "config.json": "191e0af232104ed8b65258cf3fb2b842e288008baca7633c11b82a1ac7203aab",
+    "tokenizer.json": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3"
+  },
+  "evidence_tokenizer_sha256": "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c",
+  "prompt_source_sha256": "3f78fdc55cc619a216d5b2deba9f9291148fe1dc54ef77350bdfb87a531d8dc9"
+}

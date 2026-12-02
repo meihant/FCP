@@ -1,0 +1,1 @@
+These exact cluster-run sources preserve the selection provenance. They retain historical cluster paths. Use ../summarize.py for portable regeneration and the frozen released inputs for matched evaluation.

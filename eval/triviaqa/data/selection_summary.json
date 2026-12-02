@@ -1,0 +1,23 @@
+{
+  "n": 4637,
+  "successful_summaries": 4635,
+  "within_512": 4635,
+  "original_wiki_answer_hits": 4637,
+  "old_oracle_answer_hits": 4637,
+  "summary_answer_hits": 4223,
+  "blind_answer_hits": 3389,
+  "summary_self_report_sufficient": 3626,
+  "direct_questions": 4515,
+  "fragmented_questions": 122,
+  "fragment_requests": 632,
+  "seconds_by_stage": {
+    "direct": 8628.357675243402,
+    "map": 1141.3851286228746,
+    "reduce": 156.7946195018012,
+    "length_repair": 4.961153296055272,
+    "blind_answer": 1612.7157191587612
+  },
+  "generation_gpu_hours": 3.2067261932841373,
+  "reused_generation_gpu_hours": 0.08031561330426484,
+  "notes": "All source-pool questions retained in diagnostics. Answer hit is normalized alias containment, not evidence entailment. Blind answering uses the same resident 27B model in separate requests; this is a diagnostic, not 360M baseline QA accuracy. Source-claim faithfulness has not been independently verified. Timing covers generate calls including prefill, excluding model loading and CPU work; reused pilot generation costs recorded separately."
+}

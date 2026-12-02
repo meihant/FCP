@@ -303,3 +303,9 @@ Original release code is under the MIT license. Upstream code, datasets, source
 passages, and model weights retain their original terms and attribution; see
 [THIRD_PARTY.md](THIRD_PARTY.md). Public upstream names are not author identity
 metadata for this submission.
+# Current 20B evaluation
+
+The ten-dataset, pre-DeepSeek completion release is available under
+[`eval/`](eval/README.md), with per-dataset `pre-processing.py`, `generation.py`
+and `evaluation.py` entry points. It covers the frozen golden/retrieval evidence
+protocol at 32 answer tokens; historical evaluation code remains below.
