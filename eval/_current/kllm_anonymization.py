@@ -117,4 +117,3 @@ def anonymize_text(
         cursor = span.end
     pieces.append(text[cursor:])
     return "".join(pieces), audit
-

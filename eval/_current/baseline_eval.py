@@ -59,7 +59,7 @@ def main(task):
             result+=existing['predictions'];seconds+=existing['timing']['seconds'];continue
         torch.cuda.synchronize();start=time.perf_counter();pp=decode(group);torch.cuda.synchronize();elapsed=time.perf_counter()-start
         batch_rows=[dict(source_id=r['source_id'],match=score(task,out['generated_text'],r),fallback_to_raw=r.get('fallback_to_raw',False) if a.method=='fcp' else False,**out) for r,out in zip(group,pp)]
-        
+
         for r,item in zip(group,batch_rows):
             item['first_10_text']=tok.decode(item['generated_token_ids'][:10],skip_special_tokens=True,clean_up_tokenization_spaces=False)
             if a.method=='kllm':
