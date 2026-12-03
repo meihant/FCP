@@ -62,7 +62,7 @@ bound to the full HF data checksum, method and dataset, and checked before use.
 GPU extraction/anonymization has its own smoke gate.
 
 A full generation first launches the same entrypoint on 32 length-stratified
-rows, with the same real GPU runtime, batch size, models and method. It proceeds
+rows, with the same real GPU runtime, batch size, models and method. It reruns the smoke to verify identical resume, then proceeds
 only after a matching `SMOKE_PASSED.json`. `--smoke` runs just this diagnostic;
 its results are explicitly marked and require `--allow-smoke` when scored.
 Backend preflights check cache behavior and record BF16 batch/singleton differences

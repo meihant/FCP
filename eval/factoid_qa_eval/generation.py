@@ -100,6 +100,9 @@ def main(argv=None):
             cmd+=['--revision',receipt['revision'],'--out',str(smoke),'--smoke']
             if args.local_files_only:cmd+=['--local-files-only']
             subprocess.run(cmd,check=True)
+            before=sha(smoke/'predictions.jsonl')
+            subprocess.run(cmd,check=True)
+            if sha(smoke/'predictions.jsonl')!=before:raise ValueError('Smoke resume changed predictions')
             gate=read(smoke/'SMOKE_PASSED.json')
             if not gate['passed'] or gate['identity']!=identity:raise ValueError('Stale or failed GPU smoke')
         if args.smoke:
