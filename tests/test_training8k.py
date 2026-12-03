@@ -1,8 +1,8 @@
 import sys
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'_training'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'train'))
 import unittest
-from protocol import *
+from preprocessing import *
 
 class ProtocolTests(unittest.TestCase):
     def test_ten_k_document_triples_stay_local_duplicates_survive(self):
@@ -80,16 +80,18 @@ class ProtocolTests(unittest.TestCase):
 class PublicEntrypointTests(unittest.TestCase):
     def test_method_folders_only_have_their_two_python_entrypoints(self):
         root=Path(__file__).resolve().parents[1]
+        self.assertFalse((root/'_training').exists())
         for method,folder in [('fcp',root/'train')]+[(m,root/'baseline'/m) for m in ['vanilla','colmlm','kllm']]:
             self.assertEqual({p.name for p in folder.glob('*.py')},{'preprocessing.py','train.py'})
             for stage in ['preprocessing','train']:
                 text=(folder/(stage+'.py')).read_text()
-                self.assertIn(stage+"_main('"+method+"')",text)
+                if method!='fcp':self.assertIn('from '+stage+' import '+stage+'_main',text)
+                else:self.assertIn('def '+stage+'_main(',text)
 
     def test_published_runtime_rejects_changed_source(self):
         import json,tempfile
         from unittest.mock import patch
-        import entrypoints
+        import preprocessing as entrypoints
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();code=root/'train.py';code.write_text('original')
             manifest=root/'runtime.json'

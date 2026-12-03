@@ -9,7 +9,9 @@ Canonical entrypoints (each folder contains only these two Python files):
 | Co-LMLM | `baseline/colmlm/preprocessing.py` | `baseline/colmlm/train.py` |
 | KLLM | `baseline/kllm/preprocessing.py` | `baseline/kllm/train.py` |
 
-All use this directory's shared implementation. `vendor/colmlm` contains the
+The actual preprocessing implementation is in `train/preprocessing.py`, and the
+actual training loop and recovery implementation are in `train/train.py`. Baselines
+import these modules and select their own representation/objective. `third_party/colmlm` contains the
 research dependency snapshot used for the common optimizer, model, data collator
 and Co-LMLM objective; its upstream README is retained. Previous implementations
 remain available in Git history; the current tree maintains one shared runtime.
@@ -25,7 +27,7 @@ export TMPDIR="$FCP_WORK_DIR/tmp"
 mkdir -p "$TMPDIR"
 conda create -p "$FCP_WORK_DIR/envs/fcp8k" python=3.12 -y
 conda activate "$FCP_WORK_DIR/envs/fcp8k"
-python -m pip install -r _training/requirements.txt
+python -m pip install -r requirements-training.txt
 ```
 
 From the repository root, choose the entrypoint for your method:

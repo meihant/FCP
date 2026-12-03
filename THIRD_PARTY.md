@@ -27,6 +27,6 @@ provides a read-only review mirror. Repository preparation alone cannot establis
 compliance with an unspecified conference year, submission round, or manuscript.
 
 The matched 8k training runtime vendors the supplied Co-LMLM research source
-snapshot under `_training/vendor/colmlm/`; its original README and package metadata
+snapshot under `third_party/colmlm/`; its original README and package metadata
 are retained. This dependency supplies the shared trainer/collator and native
 Co-LMLM contrastive objective. It contains no model weights or training datasets.

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""VANILLA train: canonical GitHub entry point for document-restored 8k runs."""
+"""vanilla: reuse FCP's train implementation with this method's representation/objective."""
 import sys
 from pathlib import Path
-REPOSITORY=next(p for p in Path(__file__).resolve().parents if (p/'_training').is_dir())
-sys.path.insert(0,str(REPOSITORY/'_training'))
-from entrypoints import train_main
+REPOSITORY=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(REPOSITORY/'train'))
+from train import train_main
 if __name__=='__main__':train_main('vanilla')

@@ -8,10 +8,10 @@ run. Preserve existing immutable job snapshots when changing this interface.
 
 # Shared 8k training
 
-FCP uses `train/preprocessing.py` and `train/train.py`. Vanilla, Co-LMLM and KLLM
-use the same two filenames under `baseline/{vanilla,colmlm,kllm}/`. Keep those
-folders limited to thin method entrypoints. Maintain shared download, restoration,
-tokenization, fragment alignment, packing, training and recovery code once in
-`_training/`; do not copy it into baseline folders. Preserve method-specific
-representations and losses. Runtime changes must be published, pinned and pass
-applicable real-worker/eight-GPU save/resume smoke before a full experiment.
+`train/preprocessing.py` and `train/train.py` contain the actual FCP preprocessing
+and training implementations. Keep common logic there, not in a separate runtime
+directory. Baselines import these modules from `baseline/{vanilla,colmlm,kllm}/`
+and may add their method-specific behavior. Keep `train/` limited to these two
+Python files. Do not copy shared logic into baseline folders. Runtime changes must
+be published, pinned and pass applicable real-worker/eight-GPU save/resume smoke
+before a full experiment.

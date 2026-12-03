@@ -37,7 +37,6 @@ and a reviewed 60-document triple-quality benchmark.
 ```text
 train/                              FCP preprocessing and training entrypoints
 baseline/{vanilla,colmlm,kllm}/       Baseline-specific preprocessing and training
-_training/                          Shared 8k runtime, dependencies and documentation
 evaluation/                         Paper experiments
   parametric_knowledge_probing/     dataset preparation, >50 co-occurrence, rank-1
     factscore/                      separate biography generation and OpenFActScore
@@ -54,7 +53,7 @@ fcp_inference.py                    reusable FCPPipeline interface
 ## Environment for generation testing
 
 Use Python 3.11 for `generate.py` and `FCPPipeline`. For eight-GPU training, use
-the separate [shared training environment and commands](_training/README.md).
+the separate [shared training environment and commands](TRAINING.md).
 Each evaluation directory documents its own additional environment.
 
 ```bash
@@ -222,12 +221,12 @@ see [the extraction instructions](triples_extraction_pipeline/README.md).
 
 ## Train FCP and baselines
 
-The [shared 8k training guide](_training/README.md) covers download, original-document
+The [shared 8k training guide](TRAINING.md) covers download, original-document
 restoration, tokenization, packing, eight-GPU save/resume smoke and full training.
 Use `train/preprocessing.py` and `train/train.py` for FCP. Vanilla, Co-LMLM and KLLM
 use the same filenames in `baseline/vanilla/`, `baseline/colmlm/` and `baseline/kllm/`.
-All entrypoints call `_training/`; shared processing and training logic is maintained
-once. The four methods use the same hyperparameters and source selection, with
+FCP's two files contain the shared implementation; baseline entrypoints import
+them, so preprocessing and training logic is maintained once. The four methods use the same hyperparameters and source selection, with
 method-specific representations and Co-LMLM's additional contrastive objective.
 
 ## Evaluation
