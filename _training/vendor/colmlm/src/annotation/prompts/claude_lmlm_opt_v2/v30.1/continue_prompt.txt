@@ -1,0 +1,2 @@
+The following text is a direct continuation of the previous text, please annotate it following the same rules:
+{content}

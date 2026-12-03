@@ -1,0 +1,51 @@
+# Question Hybrid Annotator Configuration
+# An MLM detects fact spans; a question generator then prefills the context KV
+# cache and generates one question per detected span.
+# Usage:
+#   uv run -m annotation.annotate.annotate_with_question_hybrid --config_path configs/question_hybrid/example.yaml
+
+model_config:
+  mlm_config:
+    model_name_or_path: /path/to/trained/mlm/model
+    max_seq_length: 4096
+    batch_size: 32
+    use_peft: false
+    base_model_name_or_path: null
+  question_generator_config:
+    model_name_or_path: /path/to/trained/question_generator/model
+    base_model_name_or_path: Qwen/Qwen2.5-1.5B-Instruct
+    use_peft: true
+    max_question_tokens: 128
+    dtype: bfloat16
+    generate_kwargs: {}
+    # Prompt configuration - should match training
+    use_chat_template: true
+    system_prompt_path: null  # e.g., question_generator/system.txt
+    user_prompt_template_path: question_generator/v2/prompt.txt
+    max_fact_to_end_tokens: 512
+    next_chunk_buffer_size: 64
+  device: cuda
+  trust_remote_code: false
+  minibatch_document_interleave_size: 1
+  max_retries_for_broken_annotations: 2
+  apply_span_repair: true
+
+vllm_config:
+  use_vllm: true
+  tensor_parallel_size: 2
+  gpu_memory_utilization: 0.8
+
+dataset_config:
+  name: <hf-org>/wiki_en_simple_pairs
+  split: train
+  subset: "20231101"
+  text_column: "text_en"
+  id_column: "id_en"
+  num_samples: 1000
+  seed: 18
+
+parent_output_dir: question_hybrid_output/example
+output_prefix: "en-1000"
+cache_dir: null
+save_every_n: 1000
+save_full_responses: false

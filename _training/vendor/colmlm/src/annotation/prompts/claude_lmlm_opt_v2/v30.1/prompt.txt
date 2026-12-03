@@ -1,0 +1,2 @@
+Please annotate the following text:
+{content}

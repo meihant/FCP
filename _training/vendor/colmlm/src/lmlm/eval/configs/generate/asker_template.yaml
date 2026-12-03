@@ -1,0 +1,35 @@
+model_path: /path/to/lmlm-asker-checkpoint
+index_path: /path/to/asker-index
+prompts_path: /path/to/prompts.jsonl
+output_path: /path/to/output.jsonl
+
+# vLLM engine
+tensor_parallel_size: 1
+gpu_memory_utilization: 0.9
+max_model_len: null
+seed: 42
+trust_remote_code: false
+
+# Generation
+max_new_tokens: 512
+temperature: 1.0
+top_p: 0.95
+
+# Retrieval
+retrieval_top_k: 1
+similarity_threshold: null
+max_retrievals: null
+
+# Index loading
+index:
+  use_gpu: false
+  gpu_ids: null
+  use_float16: false
+  nprobe: null
+  num_search_workers: 1
+  encoder_device: "cuda:0"
+  db_path: /path/to/entry-database.db
+
+# Loop safety
+max_turns: 32
+batch_size: 64

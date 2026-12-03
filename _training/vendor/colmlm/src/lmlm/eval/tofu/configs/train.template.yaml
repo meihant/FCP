@@ -1,0 +1,82 @@
+# TEMPLATE — finetune a base LMLM-retriever on a TOFU set. Copy + replace <...>.
+# Build TWO: the full set and the retain set.
+#   full set:   train_data_dir=<tofu-full-4k>,    max_steps=1200, warmup_steps=120
+#   retain set: train_data_dir=<tofu-retain-3.8k>, max_steps=1100, warmup_steps=110
+# The checkpoint lands at
+#   <output_dir>/<logging.wandb_project_name>/<logging.wandb_run_name>/checkpoint-<max_steps>
+#
+#   CUDA_VISIBLE_DEVICES=0 PYTHONPATH=src uv run python src/lmlm/colmlm/train.py --config_path <this-file>
+
+output_dir: <training output base dir>
+
+modeling:
+  model:
+    tokenizer_name_or_path: <tokenizer, e.g. HuggingFaceTB/SmolLM2-360M>
+    finetune_checkpoint: <base retriever checkpoint to finetune from>
+    torch_dtype: float32
+    gradient_checkpointing: true
+    attn_implementation: flash_attention_2
+    use_same_fact_q_token: false   # eq variant -> true (<FACT-q>==<FACT>); neq variant -> false
+  contrastive:
+    enabled: true
+    loss_type: INFO_NCE
+    temperature: 0.07
+    weight: 0.25
+    max_embeddings: null
+
+data:
+  train_data_dir: <TOFU full-4k OR retain-3.8k annotation dir>
+  val_data_dir: <validation annotation dir>
+  max_seq_length: 2048
+  max_question_length: 128
+  shuffle_buffer_size: 1000
+  num_workers: 2
+  pad_to_multiple_of: 128
+  max_parallel_shards: 2
+  shard_exhaustion_threshold: 0.2
+  mask_question_prefix: true
+  question_prompt_template: "Question:\n{question}\nAnswer:\n"
+
+training:
+  per_device_train_batch_size: 32
+  per_device_eval_batch_size: 32
+  gradient_accumulation_steps: 1
+  max_steps: 1200            # full: 1200, retain: 1100
+  seed: 18
+  bf16: true
+  ntp_loss_weight: 1.0
+  cuda_alloc_conf_expandable_segments: true
+  ddp_find_unused_parameters: true
+  disable_accelerate_output_upcast: true
+  use_liger_fused_ce: true
+  use_liger_kernel: true
+  use_q_grad_on_embeddings_only: true
+  padding_free_packing: false
+  logging_steps: 10
+  logging_first_step: true
+  eval_on_start: false
+  eval_strategy: steps
+  eval_steps: 2000
+  save_strategy: steps
+  save_steps: 1200          # = max_steps so the final checkpoint is saved (retain: 1100)
+  save_total_limit: 3
+
+permanent_checkpoints:
+  save_steps: 10000
+
+optimizer:
+  learning_rate: 3.0e-5
+  warmup_steps: 120         # full: 120, retain: 110
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  adam_beta1: 0.9
+  adam_beta2: 0.95
+  adam_epsilon: 1e-8
+  lr_scheduler_type: LINEAR
+
+logging:
+  wandb_project_name: lmlm-retriever-tofu
+  wandb_run_name: <unique run name; determines the checkpoint dir>
+  wandb_tags: [<tag>]
+  wandb_entity: <wandb entity, or remove this line>
+  disable: false

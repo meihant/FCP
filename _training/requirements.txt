@@ -1,0 +1,18 @@
+# Install PyTorch and FlashAttention builds appropriate for your GPU/container.
+torch>=2.9
+transformers==5.6.2
+numpy>=1.26
+pyarrow>=17
+liger-kernel==0.8.5
+flash-attn>=2.8
+accelerate
+pyrallis
+pyyaml
+wandb
+loguru
+datasets>=4.7.0
+trl>=1.2.0
+faiss-cpu
+sentence-transformers
+nltk
+tqdm

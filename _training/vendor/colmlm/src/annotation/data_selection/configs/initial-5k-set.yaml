@@ -1,0 +1,21 @@
+tokenizer: meta-llama/Llama-3.2-1B
+
+# Source dataset (HuggingFace) to subset from
+dataset_name: allenai/dolmino-mix-1124
+dataset_subset: wiki    # dataset config/subset name; null if the dataset has none
+dataset_split: train
+text_column: text       # column holding the document text
+id_column: id           # column holding a unique document id
+
+train_size: 5000
+val_size: 1000
+test_size: 1000
+
+min_length: 128
+max_length: 4096
+bin_width: 512
+
+seed: 18
+use_only_first_n_samples: 1000000
+
+output_dir: initial-5k-set

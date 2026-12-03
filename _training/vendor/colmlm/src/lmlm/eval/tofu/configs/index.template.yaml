@@ -1,0 +1,19 @@
+# TEMPLATE — build one TOFU retrieval index. Copy + replace <...>.
+# Build THREE:
+#   full ckpt   x full-DB      (dataset=tofu-full-4k,    model=full-finetuned ckpt)
+#   full ckpt   x retain-DB    (dataset=tofu-retain-3.8k, model=full-finetuned ckpt)
+#   retain ckpt x retain-DB    (dataset=tofu-retain-3.8k, model=retain-finetuned ckpt)
+#
+#   CUDA_VISIBLE_DEVICES=0 PYTHONPATH=src uv run python -m lmlm.index.build_index --config_path <this-file>
+
+dataset_path: <TOFU full-4k OR retain-3.8k annotation dir (the DB to index)>
+output_path: <index output dir; encode the checkpoint name + tofu set for clarity>
+annotated_text_column: annotated_text
+num_workers: 4
+index:
+  index_type: FLAT
+  use_gpu: false
+retriever:
+  model_path: <the TOFU-finetuned checkpoint to key the index with>
+  max_seq_length: 4096
+  batch_size: 64

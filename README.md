@@ -35,7 +35,9 @@ The release includes training, Qwen3-8B triple extraction, downstream evaluation
 and a reviewed 60-document triple-quality benchmark.
 
 ```text
-train/                              FCP reconstruction training
+train/                              FCP preprocessing and training entrypoints
+baseline/{vanilla,colmlm,kllm}/       Baseline-specific preprocessing and training
+_training/                          Shared 8k runtime, dependencies and documentation
 evaluation/                         Paper experiments
   parametric_knowledge_probing/     dataset preparation, >50 co-occurrence, rank-1
     factscore/                      separate biography generation and OpenFActScore
@@ -49,14 +51,21 @@ generate.py                        free generation from a Hugging Face FCP model
 fcp_inference.py                    reusable FCPPipeline interface
 ```
 
-## Environment for generation testing and training
+## Environment for generation testing
 
-Use Python 3.11. The root environment covers `generate.py`, `FCPPipeline`, and
-`train.fcp`; each evaluation directory documents its own additional environment.
+Use Python 3.11 for `generate.py` and `FCPPipeline`. For eight-GPU training, use
+the separate [shared training environment and commands](_training/README.md).
+Each evaluation directory documents its own additional environment.
 
 ```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
+export FCP_WORK_DIR=/path/to/work
+export CONDA_PKGS_DIRS="$FCP_WORK_DIR/cache/conda"
+export PIP_CACHE_DIR="$FCP_WORK_DIR/cache/pip"
+export HF_HOME="$FCP_WORK_DIR/cache/huggingface"
+export TMPDIR="$FCP_WORK_DIR/tmp"
+mkdir -p "$TMPDIR"
+conda create -p "$FCP_WORK_DIR/envs/fcp-inference" python=3.11 -y
+conda activate "$FCP_WORK_DIR/envs/fcp-inference"
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python -m pip install -e .
@@ -72,8 +81,7 @@ python -m pip install -r requirements.txt
 
 Core versions are PyTorch 2.9.1 and Transformers 5.6.0. Install a PyTorch build
 compatible with your accelerator driver; the validation environment uses CUDA
-12.8. A GPU is recommended for generation and required for the provided BF16
-training command. CPU generation is available with `--device-map cpu`, subject
+12.8. A GPU is recommended for generation. CPU generation is available with `--device-map cpu`, subject
 to available RAM. CUDA drivers are installed outside the Python environment.
 
 Check the installation before downloading a large checkpoint:
@@ -81,13 +89,13 @@ Check the installation before downloading a large checkpoint:
 ```bash
 python -c "import torch, transformers; print('torch', torch.__version__); print('transformers', transformers.__version__); print('CUDA available:', torch.cuda.is_available()); print('CUDA build:', torch.version.cuda)"
 python generate.py --help
-python -m train.fcp --help
+python train/train.py --help
 ```
 
 Configure a local download cache if desired:
 
 ```bash
-export HF_HOME="$PWD/cache/huggingface"
+export HF_HOME="$FCP_WORK_DIR/cache/huggingface"
 export TOKENIZERS_PARALLELISM=false
 ```
 
@@ -212,29 +220,15 @@ last clean triple block. `prepare_triple.py` also retains the corpus-shard,
 sentence-splitting, and asynchronous vLLM implementation for large-scale runs;
 see [the extraction instructions](triples_extraction_pipeline/README.md).
 
-## Train FCP
+## Train FCP and baselines
 
-Training initializes model weights **from the base architecture configuration**;
-`--base_model` supplies the architecture/tokenizer, not pretrained weights. The
-trainer adds the four triple markers and formats reconstruction requests using
-ChatML. Only the original passage (the assistant response) contributes to the
-training loss. Training streams JSONL or gzip JSONL files. Configure the
-architecture and token budget to match the experiment being reproduced.
-
-```bash
-torchrun --nproc_per_node=1 -m train.fcp \
-  --workdir . --data_file data/pretraining/data \
-  --base_model HuggingFaceTB/SmolLM2-135M \
-  --output_dir runs/fcp-135m --cutoff_len 2048 \
-  --per_device_train_batch_size 8 --gradient_accumulation_steps 8 \
-  --learning_rate 3e-4 --max_steps 8000 --seed 42
-```
-
-For a newly extracted corpus, replace `data/pretraining/data` with `data/train.jsonl`.
-The command is a configurable example, not a claim that 8,000 steps reproduce the
-paper's token budget. Streaming resume supports `--resume_from_checkpoint auto`
-and `--skip_seen_samples auto`. Keep world size, batching, and dataset order fixed
-when relying on automatic sample-offset inference.
+The [shared 8k training guide](_training/README.md) covers download, original-document
+restoration, tokenization, packing, eight-GPU save/resume smoke and full training.
+Use `train/preprocessing.py` and `train/train.py` for FCP. Vanilla, Co-LMLM and KLLM
+use the same filenames in `baseline/vanilla/`, `baseline/colmlm/` and `baseline/kllm/`.
+All entrypoints call `_training/`; shared processing and training logic is maintained
+once. The four methods use the same hyperparameters and source selection, with
+method-specific representations and Co-LMLM's additional contrastive objective.
 
 ## Evaluation
 

@@ -1,0 +1,187 @@
+"""Shared eight-rank trainer; only representation and Co-LMLM objective differ."""
+import argparse
+import bisect
+import math
+import pickle
+import shutil
+import time
+from config import *
+from protocol import step_ranges
+
+class Packs:
+    def __init__(self,chunks):
+        self.chunks=chunks;self.ends=[];self.cached=None;total=0
+        for c in chunks:total+=c['packs'];self.ends.append(total)
+    def get(self,index):
+        j=bisect.bisect_right(self.ends,index)
+        if j!=self.cached:
+            c=self.chunks[j]
+            with open(c['path'],'rb') as f:f.seek(c['offset']);self.rows=pickle.load(f)
+            assert len(self.rows)==c['packs'];self.cached=j
+        return self.rows[index-(self.ends[j-1] if j else 0)]
+
+def state_hash(model,optimizer,scheduler):
+    import torch
+    h=hashlib.sha256()
+    def visit(x):
+        if isinstance(x,torch.Tensor):
+            h.update(str((x.dtype,tuple(x.shape))).encode());h.update(x.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes())
+        elif isinstance(x,dict):
+            for k in sorted(x,key=str):h.update(str(k).encode());visit(x[k])
+        elif isinstance(x,(list,tuple)):
+            for v in x:visit(v)
+        else:h.update(repr(x).encode())
+    visit(model.state_dict());visit(optimizer.state_dict());visit(scheduler.state_dict())
+    return h.hexdigest()
+
+def make_config(method,total_steps,out,architecture=None):
+    import pyrallis,yaml
+    from lmlm.colmlm.config import LMLMConfig
+    cfg=yaml.safe_load((VENDOR/'lmlm/colmlm/configs/example_config.yaml').read_text())
+    cfg['modeling']['model'].update(tokenizer_name_or_path=str(ROOT/'tokenizer'),architecture_name_or_path=str(architecture or ROOT/'architecture'),torch_dtype='bfloat16')
+    cfg['modeling']['contrastive'].update(enabled=method=='colmlm',weight=.25 if method=='colmlm' else 0.)
+    cfg['data'].update(train_data_dir=str(ROOT/'prepared'),val_data_dir=None,max_seq_length=WINDOW,num_workers=0)
+    cfg['training'].update(per_device_train_batch_size=C['per_device_batch'],gradient_accumulation_steps=C['gradient_accumulation'],max_steps=total_steps,seed=C['seed'],save_total_limit=1,eval_strategy='no',logging_steps=50)
+    cfg['optimizer'].update(learning_rate=C['learning_rate'],warmup_steps=C['warmup_steps'],weight_decay=C['weight_decay'],
+        max_grad_norm=C['max_grad_norm'],adam_beta1=C['adam_betas'][0],adam_beta2=C['adam_betas'][1],adam_epsilon=C['adam_epsilon'],lr_scheduler_type='CONSTANT_WITH_WARMUP')
+    cfg['logging'].update(disable=True);cfg['output_dir']=str(out)
+    cfg['retrieval_metrics_eval']=dict(enabled=False);cfg['full_eval_during_training']=dict(enabled=False)
+    return pyrallis.decode(LMLMConfig,cfg),cfg
+
+def main(a):
+    import numpy as np
+    import torch
+    import torch.distributed as dist
+    import wandb
+    from accelerate import Accelerator,DistributedDataParallelKwargs,DataLoaderConfiguration
+    from accelerate.utils import set_seed,send_to_device
+    from torch.utils.data import DataLoader
+    from transformers import AutoTokenizer,AutoModelForCausalLM,AutoConfig
+    from lmlm.colmlm.train import _build_model,_apply_liger_kernel_for_model
+    from lmlm.colmlm.trainer import LMLMTrainer
+    from lmlm.colmlm.dataset import LMLMDataCollator
+    acc=Accelerator(mixed_precision='bf16',dataloader_config=DataLoaderConfiguration(dispatch_batches=False),
+                    kwargs_handlers=[DistributedDataParallelKwargs(find_unused_parameters=True)])
+    assert acc.num_processes==WORLD
+    architecture=Path(a.architecture_config).resolve() if a.architecture_config else None
+    variant=('architecture-'+sha(architecture)[:16]) if architecture else None
+    if architecture:C['model']=str(architecture)
+    smoke_root=ROOT/'smoke'/variant if variant else ROOT/'smoke'
+    rank=acc.process_index;wandb.init(mode='disabled');set_seed(C['seed'])
+    if a.smoke:
+        meta=read(ROOT/'pilot'/a.method/'000/READY.json');assert meta['passed'] and meta['code']==data_signature()
+        data=dict(total_steps=3,segments=[dict(segment=0,start_step=0,end_step=3,packs=265,chunks=meta['chunks'][a.method])])
+        out=smoke_root/a.method
+    else:
+        gate=read(smoke_root/a.method/'recovery/READY.json')
+        assert gate['passed'] and gate['final'] and gate.get('resume_verified') and gate['code']==signature() and gate['hyperparameters']==C
+        data=read(ROOT/a.method/'READY.json');assert data['passed'] and data['code']==data_signature() and data['tokenizer']==tokenizer_identity()
+        out=(CHECKPOINTS/variant/a.method) if variant else CHECKPOINTS/a.method
+    cfg,rawcfg=make_config(a.method,data['total_steps'],out,architecture)
+    tok=AutoTokenizer.from_pretrained(ROOT/'tokenizer',local_files_only=True)
+    ck=out/'recovery';resume=(ck/'READY.json').exists()
+    model_type=AutoConfig.from_pretrained(str(architecture or ROOT/'architecture')).model_type
+    _apply_liger_kernel_for_model(model_type)
+    if resume:
+        state=read(ck/'READY.json');assert state['code']==signature() and state['hyperparameters']==C
+        model=AutoModelForCausalLM.from_pretrained(ck,dtype=torch.bfloat16,attn_implementation='flash_attention_2')
+    else:
+        model=_build_model(cfg);model.resize_token_embeddings(len(tok))
+        state=dict(step=0,records=0,source_tokens=0,training_tokens=0,completed_segments=0,seconds=0.,jobs=[])
+    model.config.eos_token_id=tok.eos_token_id;model.config.max_position_embeddings=WINDOW;model.config.use_cache=False
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant':False})
+    trainer=LMLMTrainer(cfg,model,tok,DataLoader([torch.tensor([1])]*WORLD,batch_size=1),None,acc,
+        tok.convert_tokens_to_ids('<FACT>'),tok.convert_tokens_to_ids('</FACT>'),tok.convert_tokens_to_ids('<FACT-q>'))
+    base=acc.unwrap_model(trainer.model)
+    if resume:
+        saved=torch.load(ck/'state.pt',map_location='cpu',weights_only=False)
+        trainer.optimizer.load_state_dict(saved['optimizer']);trainer.lr_scheduler.load_state_dict(saved['scheduler'])
+        trainer.global_step=state['step']
+        rng=saved['rng'][rank];torch.set_rng_state(rng['torch']);torch.cuda.set_rng_state(rng['cuda'])
+        import random
+        random.setstate(rng['python']);np.random.set_state(rng['numpy'])
+        if a.smoke:
+            assert state_hash(base,trainer.optimizer,trainer.lr_scheduler)==state['state_hash']
+            state['resume_verified']=True
+    if not a.smoke:state['smoke_resume_verified']=True
+    if acc.is_main_process:
+        out.mkdir(parents=True,exist_ok=True);save(out/'config.json',rawcfg);save(out/'hyperparameters.json',C)
+    collate=LMLMDataCollator(tok.pad_token_id,WINDOW,128,pad_to_multiple_of=128,padding_free=True)
+    start_step=state['step']
+    start=time.time();prior_seconds=state['seconds'];job=os.environ.get('SLURM_JOB_ID','local')
+    if job not in state['jobs']:state['jobs'].append(job)
+    stop=a.stop_step or data['total_steps']
+    allocation_deadline=float(os.environ.get('DOC8K_STOP_AT_UNIX','inf'))
+    last_health=0.
+    def checkpoint(permanent=False):
+        import random
+        state.update(seconds=prior_seconds+time.time()-start,code=signature(),hyperparameters=C,
+                     final=state['step']==data['total_steps'],passed=True,training_gpu_hours=WORLD*(prior_seconds+time.time()-start)/3600)
+        rng=[None]*WORLD;dist.all_gather_object(rng,dict(torch=torch.get_rng_state(),cuda=torch.cuda.get_rng_state(),python=random.getstate(),numpy=np.random.get_state()))
+        if a.smoke:state['state_hash']=state_hash(base,trainer.optimizer,trainer.lr_scheduler)
+        if acc.is_main_process:
+            fresh=out/'recovery.partial';fresh.mkdir(exist_ok=True)
+            base.save_pretrained(fresh);tok.save_pretrained(fresh)
+            torch.save(dict(optimizer=trainer.optimizer.state_dict(),scheduler=trainer.lr_scheduler.state_dict(),rng=rng),fresh/'state.pt')
+            save(fresh/'READY.json',state)
+            previous=out/'recovery.previous'
+            if previous.exists():shutil.rmtree(previous)
+            if ck.exists():ck.rename(previous)
+            fresh.rename(ck)
+            if previous.exists():shutil.rmtree(previous)
+            if permanent:
+                dest=out/f'checkpoint-{state["completed_segments"]*2}B'
+                dest.mkdir(exist_ok=True);base.save_pretrained(dest);tok.save_pretrained(dest);save(dest/'READY.json',state)
+            save(out/'progress.json',state)
+        acc.wait_for_everyone()
+    trainer.model.train()
+    for seg in data['segments']:
+        if seg['end_step']<=state['step']:continue
+        packs=Packs(seg['chunks'])
+        for j,(lo,hi) in enumerate(step_ranges(seg['packs'])):
+            step=seg['start_step']+j
+            if step<state['step']:continue
+            assert step==state['step']
+            step_started=time.monotonic()
+            selected=[packs.get(i%packs.ends[-1] if a.smoke else i) for i in range(lo+rank,hi,WORLD)]
+            n_micro=math.ceil(math.ceil((hi-lo)/WORLD)/C['per_device_batch'])
+            batches=[]
+            for i in range(n_micro):
+                group=selected[i*len(selected)//n_micro:(i+1)*len(selected)//n_micro];assert group
+                batches.append(send_to_device(collate([{k:v for k,v in r.items() if not k.startswith('_')} for r in group]),acc.device))
+            metrics=trainer._train_accumulation_window(batches)
+            trainer.global_step+=1;state['step']+=1
+            for k in ['ntp_loss','contrastive_loss','combined_loss','grad_norm']:assert math.isfinite(float(metrics[k])),(k,metrics[k])
+            params={str(p.dtype) for p in base.parameters() if p.requires_grad}
+            moments={str(v.dtype) for s in trainer.optimizer.state.values() for k,v in s.items() if k in ('exp_avg','exp_avg_sq')}
+            assert params==moments=={'torch.bfloat16'},(params,moments)
+            state['healthy_training_seconds']=state.get('healthy_training_seconds',0.)+time.monotonic()-step_started
+            gate_due=(not a.smoke and acc.is_main_process and state['healthy_training_seconds']>=7200 and not state.get('two_hour_checkpoint_verified'))
+            counts=torch.tensor([sum(r['_source_rows'] for r in selected),sum(r['_source_tokens'] for r in selected),sum(r['_training_tokens'] for r in selected),int(not a.smoke and time.time()>=allocation_deadline),int(gate_due)],device=acc.device,dtype=torch.long)
+            dist.all_reduce(counts)
+            allocation_stop=bool(counts[3].item());gate_checkpoint=bool(counts[4].item())
+            if gate_checkpoint:state['two_hour_checkpoint_verified']=True
+            for k,v in zip(['records','source_tokens','training_tokens'],counts.tolist()):state[k]+=v
+            boundary=state['step']==seg['end_step']
+            if boundary:
+                state['completed_segments']=seg['segment']+1
+                if not a.smoke:
+                    for name in ['records','source_tokens','training_tokens']:
+                        assert state[name]==sum(s[name] for s in data['segments'][:state['completed_segments']]),name
+            if acc.is_main_process and (state['step']<=3 or state['step']%50==0 or boundary):
+                elapsed=time.time()-start
+                telemetry=dict(step=state['step'],elapsed_seconds=elapsed,estimated_remaining_seconds=elapsed*(data['total_steps']-state['step'])/max(1,state['step']-start_step),**{k:float(v) for k,v in metrics.items()},learning_rate=trainer.optimizer.param_groups[0]['lr'],**{k:state[k] for k in ['records','source_tokens','training_tokens']})
+                with (out/'metrics.jsonl').open('a') as f:f.write(json.dumps(telemetry)+'\n')
+                print('TRAIN',a.method,telemetry,flush=True)
+            if boundary or state['step']%C['save_steps']==0 or state['step']>=stop or gate_checkpoint or allocation_stop:
+                state['allocation_stop']=allocation_stop
+                checkpoint(permanent=boundary)
+            if not a.smoke and acc.is_main_process and (time.time()-last_health>=60 or gate_checkpoint or allocation_stop or state['step']>=stop):
+                save(out/'health.json',dict(method=a.method,model=C['model'],job_id=job,step=state['step'],
+                    healthy_training_seconds=state['healthy_training_seconds'],updated_unix=time.time(),
+                    finite=True,smoke_resume_verified=state['smoke_resume_verified'],
+                    two_hour_checkpoint_verified=state.get('two_hour_checkpoint_verified',False),
+                    final=state.get('final',False),code=signature()))
+                last_health=time.time()
+            if state['step']>=stop or allocation_stop:return
+

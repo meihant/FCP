@@ -1,0 +1,44 @@
+model_path: /path/to/lmlm-retriever-checkpoint
+index_path: /path/to/retriever-index
+prompts_path: /path/to/prompts.jsonl
+output_path: /path/to/output.jsonl
+
+# vLLM engine (leave room for HF model when sharing GPU)
+tensor_parallel_size: 1
+gpu_memory_utilization: 0.5
+max_model_len: null
+seed: 42
+trust_remote_code: false
+
+# HF model for hidden state extraction
+# Use same GPU (split memory) or separate GPU
+hf_device: "cuda:0"  # or "cuda:1" for two-GPU setup
+torch_dtype: bfloat16
+attn_implementation: flash_attention_2
+
+# Generation
+max_new_tokens: 512
+temperature: 1.0
+top_p: 0.95
+
+# Retrieval
+retrieval_top_k: 1
+similarity_threshold: null
+max_retrievals: null
+
+# Index loading
+index:
+  use_gpu: false
+  gpu_ids: null
+  use_float16: false
+  nprobe: null
+  num_search_workers: 1
+  db_path: /path/to/entry-database.db
+
+# Loop safety
+max_turns: 32
+batch_size: 64
+
+# Concurrent retrieval
+retrieval_workers: 4
+
