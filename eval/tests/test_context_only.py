@@ -47,10 +47,10 @@ class ContextRAG(unittest.TestCase):
         s,_,_=self.fixture()
         with self.assertRaises(AssertionError):s.run(['a','b'],['The city is'],['one','two'])
     def test_preflight_uses_same_context_completion_prompts(self):
-        tree=ast.parse((ROOT/'factoid_qa_eval/generation.py').read_text())
+        tree=ast.parse((ROOT/'generation.py').read_text())
         assignments=[n for n in ast.walk(tree) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='prompts' for t in n.targets)]
         self.assertEqual(len(assignments),1)
         self.assertEqual(assignments[0].value.func.id,'build_golden_prompts')
-        self.assertNotIn("model_input('vanilla'",(ROOT/'factoid_qa_eval/generation.py').read_text())
+        self.assertNotIn("model_input('vanilla'",(ROOT/'generation.py').read_text())
         self.assertIn('BatchedRetrievalGenerator(self.native)',(R/'generation.py').read_text())
 if __name__=='__main__':unittest.main()

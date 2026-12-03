@@ -1,27 +1,25 @@
 from __future__ import annotations
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from eval.factoid_qa_eval.share import EVALUATION_ROOT
-from eval.factoid_qa_eval.share import MAX_ANSWER_TOKENS
-from eval.factoid_qa_eval.share import activate_colmlm_dependency
-from eval.factoid_qa_eval.share import build_generation_prompt
-from eval.factoid_qa_eval.share import generate_cached_answers
-from eval.factoid_qa_eval.share import get_runtime_versions
-from eval.factoid_qa_eval.share import hash_file
-from eval.factoid_qa_eval.share import load_dataset_protocol
-from eval.factoid_qa_eval.share import load_generation_model
-from eval.factoid_qa_eval.share import load_prediction_batch
-from eval.factoid_qa_eval.share import load_runtime_records
-from eval.factoid_qa_eval.share import read_json
-from eval.factoid_qa_eval.share import read_json_lines
-from eval.factoid_qa_eval.share import rescore_predictions
-from eval.factoid_qa_eval.share import restore_prediction
-from eval.factoid_qa_eval.share import save_prediction_batch
-from eval.factoid_qa_eval.share import score_dataset_prediction
-from eval.factoid_qa_eval.share import validate_prediction_resume
-from eval.factoid_qa_eval.share import verify_cached_generation
-from eval.factoid_qa_eval.share import write_json
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from eval.share import EVALUATION_ROOT
+from eval.share import MAX_ANSWER_TOKENS
+from eval.share import activate_colmlm_dependency
+from eval.share import generate_cached_answers
+from eval.share import get_runtime_versions
+from eval.share import hash_file
+from eval.share import load_generation_model
+from eval.share import load_prediction_batch
+from eval.share import load_runtime_records
+from eval.share import read_json
+from eval.evaluation import rescore_predictions
+from eval.share import restore_prediction
+from eval.share import save_prediction_batch
+from eval.evaluation import score_dataset_prediction
+from eval.share import validate_prediction_resume
+from eval.share import verify_cached_generation
+from eval.share import write_json
+from eval.share import prepare_generation_inputs
 import argparse
 import json
 import time
@@ -56,14 +54,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
             assert proof['passed'] and proof['data_sha256'] == hash_file(a.data) and (proof['sha256'] == hash_file(ap))
     model, tok, eos, _ = load_generation_model(a.checkpoint)
     model.config.use_cache = True
-    for r in rows:
-        r['input_overflow_fallback'] = False
-        text = build_generation_prompt(a.method, r, anon.get(r['source_id']))
-        if a.method == 'fcp' and len(tok.encode(text, add_special_tokens=True)) > 4096 - MAX_ANSWER_TOKENS:
-            r.update(fallback_to_raw=True, input_overflow_fallback=True)
-            text = build_generation_prompt('fcp', r, force_raw=True)
-        r['ids'] = tok.encode(text, add_special_tokens=True)
-        assert 0 < len(r['ids']) <= 4096 - MAX_ANSWER_TOKENS, (r['source_id'], 'input overflow: no truncation or item dropping')
+    rows = prepare_generation_inputs(a.method, rows, tok, anon, budget=MAX_ANSWER_TOKENS)
 
     def decode(group):
         """Decode.
@@ -193,13 +184,12 @@ Outputs: No return value; apply the documented operation to the supplied state o
     path.write_text(''.join((json.dumps(r, ensure_ascii=False) + '\n' for r in result)))
     write_json(a.out / 'timings.json', timings)
     write_json(a.out / 'completed.json', dict(passed=True, **rescore_predictions(task, result, rows), protocol='evidence20b_32_v1', method='colmlm_online', cache_rollback_policy='compact_sliding_attention_v1', checkpoint=str(a.checkpoint), checkpoint_config_sha256=hash_file(a.checkpoint / 'config.json'), tokenizer_sha256=hash_file(a.checkpoint / 'tokenizer.json'), input_sha256=hash_file(a.data), predictions_sha256=hash_file(path), batch=32, dtype='bfloat16', greedy=True, use_cache=True, max_content_tokens=MAX_ANSWER_TOKENS, index_scope='per_question_supplied_context', context_cache=False, prompt_policy=GOLDEN_PROMPT_POLICY, context_usage='generation_and_index', retrieval_policy=dict(retrieval_top_k=1, similarity_threshold=0.7, max_retrievals=None, version='top1_cosine07_unlimited_v1', fallback='native rollback and ordinary greedy generation', raw_budget='remaining 4096-token window'), seconds_per_query=sum((t['seconds'] for t in timings)) / len(rows), timing_scope='Online context annotation, encoding, index build, retrieval, fact injection and generation; resident loading and preflight excluded.'))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from eval.factoid_qa_eval.share import TASKS
-from eval.factoid_qa_eval.share import add_hub_arguments
-from eval.factoid_qa_eval.share import build_runtime_records
-from eval.factoid_qa_eval.share import get_evaluation_code_identity
-from eval.factoid_qa_eval.share import hash_json
-from eval.factoid_qa_eval.share import load_benchmark_arguments
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from eval.factoid_qa_eval.preprocessing import TASKS
+from eval.factoid_qa_eval.preprocessing import add_hub_arguments
+from eval.factoid_qa_eval.preprocessing import build_runtime_records
+from eval.share import get_evaluation_code_identity
+from eval.factoid_qa_eval.preprocessing import load_benchmark_arguments
 import fcntl
 import hashlib
 import subprocess
@@ -224,7 +214,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     folder = args.representations
     if folder is None:
         folder = out.parent / (out.name + '.representations')
-        cmd = [sys.executable, str(EVALUATION_ROOT / 'preprocessing.py'), 'representations', '--dataset', args.dataset, '--method', args.method, '--out', str(folder)]
+        cmd = [sys.executable, str(EVALUATION_ROOT / 'factoid_qa_eval/preprocessing.py'), 'representations', '--dataset', args.dataset, '--method', args.method, '--out', str(folder)]
         for name in ('repo_id', 'repo_type', 'prefix'):
             cmd += ['--' + name.replace('_', '-'), getattr(args, name)]
         cmd += ['--revision', receipt['revision']]

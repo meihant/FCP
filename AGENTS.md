@@ -1,3 +1,11 @@
+# Shared evaluation pipelines (latest user instruction, 2026-12-03)
+
+Keep reusable extraction, generation, metrics and runtime helpers directly under
+eval/. factoid_qa_eval/ owns only dataset-specific preprocessing and protocol/release
+configuration. The demo and benchmark must call the same implementations, including
+query-guided extraction, input fallback and the 32-token greedy cached decoder.
+Do not duplicate pipelines in notebooks or modify immutable job snapshots.
+
 # Name modules by responsibility (latest user instruction, 2026-12-03)
 
 Use distinct, descriptive filenames for different responsibilities. In FCP,
@@ -27,7 +35,7 @@ pinned third-party sources, and keep README setup and calls concise.
 
 # Evaluation experiments
 
-Use `eval/factoid_qa_eval/preprocessing.py`, `generation.py`, and `evaluation.py`
+Use `eval/factoid_qa_eval/preprocessing.py`, `eval/generation.py`, and `eval/evaluation.py`
 for all new experiments on the ten factoid QA datasets. Do not add separate
 per-dataset entrypoints. Generation and evaluation load one pinned Hugging Face
 release, record its checksums, and enforce the real GPU smoke gate before a full

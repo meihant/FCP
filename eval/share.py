@@ -1,18 +1,15 @@
 from __future__ import annotations
 from pathlib import Path
-EVALUATION_ROOT = Path(__file__).resolve().parents[2] / 'eval/factoid_qa_eval'
-SHARED_ROOT = Path(__file__).resolve().parents[2]
+EVALUATION_ROOT = Path(__file__).resolve().parent
+SHARED_ROOT = EVALUATION_ROOT.parent
 from train.preprocessing import build_reconstruction_prompt
+from eval.evaluation import rescore_predictions
 import gzip
 import hashlib
 import json
 import os
 import re
 import uuid
-TASKS = ('nq', 'triviaqa', 'squad', 'sealqa', 'hotpotqa', '2wikimultihopqa', 'counterfact', 'zsre', 'nq_swap', 'faithfulnessqa')
-FIELDS = ('id', 'evidence', 'question', 'completion', 'answer', 'alias', 'required_alias_groups')
-SCHEMA = 'factoid_qa_eval_v1'
-
 def read_json(path):
     """Read json.
 
@@ -55,164 +52,8 @@ def get_evaluation_code_identity():
 
 Inputs: No explicit arguments; use the configured runtime state.
 Outputs: Return the computed result; invalid inputs raise an exception."""
-    return {str(p.relative_to(EVALUATION_ROOT.parents[1])): hash_file(p) for p in sorted(list(EVALUATION_ROOT.rglob('*.py')) + list((SHARED_ROOT / 'baseline').rglob('*.py')) + list((SHARED_ROOT / 'train').rglob('*.py')) + [EVALUATION_ROOT / 'protocol.json', EVALUATION_ROOT / 'defaults.json'])}
+    return {str(p.relative_to(SHARED_ROOT)): hash_file(p) for p in sorted(list(EVALUATION_ROOT.rglob('*.py')) + list((SHARED_ROOT / 'baseline').rglob('*.py')) + list((SHARED_ROOT / 'train').rglob('*.py')) + [EVALUATION_ROOT / 'factoid_qa_eval/protocol.json', EVALUATION_ROOT / 'factoid_qa_eval/defaults.json'])}
 
-def validate_benchmark_records(rows):
-    """Validate benchmark records.
-
-Inputs: rows
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    if not rows or len(rows) != len({r['id'] for r in rows}):
-        raise ValueError('Empty dataset or duplicate IDs')
-    for row in rows:
-        if set(row) != set(FIELDS):
-            raise ValueError('Expected the seven public fields')
-        for key in ('id', 'evidence', 'question', 'completion', 'answer'):
-            if not isinstance(row[key], str) or not row[key].strip():
-                raise ValueError(f"Invalid {key} for {row.get('id')}")
-        if not isinstance(row['alias'], list) or any((not isinstance(a, str) or not a.strip() for a in row['alias'])):
-            raise ValueError('Invalid aliases')
-        groups = row['required_alias_groups']
-        if not isinstance(groups, list) or not groups or any((not isinstance(g, list) or not g or any((not isinstance(a, str) or not a.strip() for a in g)) for g in groups)):
-            raise ValueError('Invalid AND-of-OR answer groups')
-    return rows
-
-def convert_public_record(row):
-    """Convert public record.
-
-Inputs: row
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    if set(row) == set(FIELDS):
-        return dict(row)
-    answer = row['target']
-    aliases = list(dict.fromkeys((a for a in row['answers'] if a != answer)))
-    return dict(id=str(row['source_id']), evidence=row['context'], question=row['question'], completion=row['completion'], answer=answer, alias=aliases, required_alias_groups=row.get('required_alias_groups') or [[answer] + aliases])
-
-def build_runtime_records(rows, version):
-    """Build runtime records.
-
-Inputs: rows, version
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    return [dict(source_id=r['id'], context=r['evidence'], question=r['question'], completion=r['completion'], target=r['answer'], answers=[r['answer']] + r['alias'], required_alias_groups=r['required_alias_groups'], completion_version=version) for r in validate_benchmark_records(rows)]
-
-def add_hub_arguments(parser, optional=False):
-    """Add hub arguments.
-
-Inputs: parser, optional
-Outputs: No return value; apply the documented operation to the supplied state or output files."""
-    defaults = read_json(EVALUATION_ROOT / 'defaults.json')
-    parser.add_argument('--repo-id', default=None if optional else defaults['repo_id'])
-    parser.add_argument('--repo-type', choices=['model', 'dataset'], default=None if optional else defaults['repo_type'])
-    parser.add_argument('--revision', default=None if optional else defaults['revision'])
-    parser.add_argument('--prefix', default=None if optional else defaults['prefix'])
-    parser.add_argument('--cache-dir', type=Path, default=os.environ.get('FCP_EVAL_CACHE'))
-    parser.add_argument('--local-files-only', action='store_true')
-
-def download_benchmark_bundle(task, repo_id, repo_type, revision, prefix, cache_dir=None, local_files_only=False):
-    """Download benchmark bundle.
-
-Inputs: task, repo_id, repo_type, revision, prefix, cache_dir, local_files_only
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    from huggingface_hub import HfApi, hf_hub_download
-    if task not in TASKS:
-        raise ValueError(task)
-    if local_files_only:
-        if not re.fullmatch('[0-9a-f]{40}', revision):
-            raise ValueError('Offline use requires an immutable Hub commit')
-        commit = revision
-    else:
-        commit = HfApi().repo_info(repo_id, repo_type=repo_type, revision=revision).sha
-
-    def download(name):
-        """Download.
-
-Inputs: name
-Outputs: Return the computed result; invalid inputs raise an exception."""
-        return Path(hf_hub_download(repo_id, prefix.rstrip('/') + '/' + name, repo_type=repo_type, revision=commit, cache_dir=cache_dir, local_files_only=local_files_only))
-    manifest_file = download('MANIFEST.json')
-    manifest = read_json(manifest_file)
-    if manifest.get('schema') != SCHEMA or not manifest.get('passed'):
-        raise ValueError('Unvalidated or incompatible benchmark manifest')
-    spec = manifest['datasets'][task]
-    filename = spec['file']
-    if filename != task + '/evaluation.json':
-        raise ValueError('Invalid dataset path in manifest')
-    data = download(filename)
-    if hash_file(data) != spec['sha256']:
-        raise ValueError('Dataset checksum mismatch')
-    rows = validate_benchmark_records(read_json(data))
-    if len(rows) != spec['n']:
-        raise ValueError('Dataset population mismatch')
-    receipt = dict(dataset=task, repo_id=repo_id, repo_type=repo_type, revision=commit, prefix=prefix, manifest_sha256=hash_file(manifest_file), data_sha256=hash_file(data), n=len(rows), completion_version=spec['completion_version'], schema=SCHEMA)
-    return (rows, receipt)
-
-def load_benchmark_arguments(args, task):
-    """Load benchmark arguments.
-
-Inputs: args, task
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    return download_benchmark_bundle(task, **{k: getattr(args, k) for k in ('repo_id', 'repo_type', 'revision', 'prefix', 'cache_dir', 'local_files_only')})
-
-def write_benchmark_bundle(out, datasets, versions, provenance):
-    """Write benchmark bundle.
-
-Inputs: out, datasets, versions, provenance
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    out = Path(out)
-    specs = {}
-    for task, rows in datasets.items():
-        validate_benchmark_records(rows)
-        path = out / task / 'evaluation.json'
-        write_json(path, rows)
-        specs[task] = dict(file=task + '/evaluation.json', sha256=hash_file(path), n=len(rows), completion_version=versions[task])
-    manifest = dict(schema=SCHEMA, passed=True, datasets=specs, fields=list(FIELDS), provenance=provenance)
-    write_json(out / 'MANIFEST.json', manifest)
-    return manifest
-import unicodedata
-PATTERN = re.compile('(?<!\\w)[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:\\s*[%‰])?(?!\\w)|[^\\W_]+')
-
-def tokenize_answer(text):
-    """Tokenize answer.
-
-Inputs: text
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    text = unicodedata.normalize('NFKC', text).casefold().replace('−', '-')
-    text = re.sub('(?<=\\d),(?=\\d{3}(?:\\D|$))', '', text)
-    return [re.sub('\\s+', '', m[0]) for m in PATTERN.finditer(text)]
-
-def contains_answer_alias(text, answer):
-    """Contains answer alias.
-
-Inputs: text, answer
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    hay, needle = (tokenize_answer(text), tokenize_answer(answer))
-    return bool(needle) and any((hay[i:i + len(needle)] == needle for i in range(len(hay) - len(needle) + 1)))
-
-def score_answer_aliases(text, record):
-    """Score answer aliases.
-
-Inputs: text, record
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    aliases = list(dict.fromkeys([record['target']] + record['answers']))
-    matched = [a for a in aliases if contains_answer_alias(text, a)]
-    return dict(correct=bool(matched), matched_answers=matched)
-
-def score_answer_groups(prediction, record):
-    """Score answer groups.
-
-Inputs: prediction, record
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    hay = tokenize_answer(prediction)
-    groups = record['required_alias_groups']
-    matched = []
-    for group in groups:
-        hits = []
-        for alias in group:
-            needle = tokenize_answer(alias)
-            if needle and any((hay[i:i + len(needle)] == needle for i in range(len(hay) - len(needle) + 1))):
-                hits.append(alias)
-        matched.append(hits)
-    return dict(correct=all((bool(g) for g in matched)), matched_groups=matched, matched_group_count=sum((bool(g) for g in matched)), required_group_count=len(groups))
 
 def read_json_lines(path):
     """Read json lines.
@@ -222,12 +63,6 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     with (gzip.open if str(path).endswith('.gz') else open)(path, 'rt', encoding='utf-8') as f:
         return [json.loads(s) for s in f if s.strip()]
 
-def load_dataset_protocol(task):
-    """Load dataset protocol.
-
-Inputs: task
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    return read_json(EVALUATION_ROOT / 'protocol.json')['datasets'][task]
 
 def load_runtime_records(task, path=None):
     """Load runtime records.
@@ -235,18 +70,12 @@ def load_runtime_records(task, path=None):
 Inputs: task, path
 Outputs: Return the computed result; invalid inputs raise an exception."""
     if path is None:
-        raise ValueError('Use factoid_qa_eval/generation.py to load a pinned HF dataset')
+        raise ValueError('Use eval/generation.py to load a pinned HF dataset')
     rows = read_json(path)
     assert rows and len(rows) == len({r['source_id'] for r in rows})
     assert all((r['completion'].strip() and 'The answer to the question' not in r['completion'] for r in rows))
     return rows
 
-def score_dataset_prediction(task, text, row):
-    """Score dataset prediction.
-
-Inputs: task, text, row
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    return score_answer_groups(text, row) if task == 'sealqa' else score_answer_aliases(text, row)
 
 def build_generation_prompt(method, row, anonymous=None, force_raw=False):
     """Build generation prompt.
@@ -264,20 +93,24 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         return build_reconstruction_prompt('') + row['context'] + '\n\n' + row['completion']
     return build_reconstruction_prompt(row['triples']) + row['completion']
 
-def rescore_predictions(task, predictions, rows):
-    """Rescore predictions.
 
-Inputs: task, predictions, rows
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    assert [p['source_id'] for p in predictions] == [r['source_id'] for r in rows], 'Missing, reordered or duplicate predictions'
-    correct = 0
-    for p, r in zip(predictions, rows):
-        text = p['contextual']['answer'] if 'contextual' in p else p['generated_text']
-        match = score_dataset_prediction(task, text, r)
-        if 'match' in p:
-            assert p['match'] == match, (task, r['source_id'], 'score mismatch')
-        correct += match['correct']
-    return dict(n=len(rows), correct=correct, alias_hit_percent=100 * correct / len(rows))
+def prepare_generation_inputs(method, rows, tokenizer, anonymous=None, budget=32):
+    """Encode generation inputs and apply the evaluated FCP raw-evidence fallback.
+
+    Inputs: method, runtime rows, tokenizer, optional ID-keyed maps and answer budget.
+    Outputs: copied rows with token IDs and fallback flags; overflow raises an error.
+    """
+    anonymous = anonymous or {}
+    prepared = [dict(row) for row in rows]
+    for row in prepared:
+        row['input_overflow_fallback'] = False
+        text = build_generation_prompt(method, row, anonymous.get(row['source_id']))
+        if method == 'fcp' and len(tokenizer.encode(text, add_special_tokens=True)) > 4096 - budget:
+            row.update(fallback_to_raw=True, input_overflow_fallback=True)
+            text = build_generation_prompt('fcp', row, force_raw=True)
+        row['ids'] = tokenizer.encode(text, add_special_tokens=True)
+        assert 0 < len(row['ids']) <= 4096 - budget, (row['source_id'], 'input overflow: no truncation or item dropping')
+    return prepared
 
 def validate_prediction_resume(args, task, method):
     """Validate prediction resume.
@@ -285,12 +118,12 @@ def validate_prediction_resume(args, task, method):
 Inputs: args, task, method
 Outputs: Return the computed result; invalid inputs raise an exception."""
     cp = args.checkpoint
-    signature = dict(protocol='evidence20b_32_v1', task=task, method=method, checkpoint=str(cp), configuration={p.name: hash_file(p) for p in cp.glob('*.json')}, weights={p.name: [p.stat().st_size, p.stat().st_mtime_ns] for p in cp.glob('*.safetensors')}, data=hash_file(args.data), runtime={str(p.relative_to(SHARED_ROOT)): hash_file(p) for p in list((SHARED_ROOT / 'baseline').rglob('*.py')) + list((SHARED_ROOT / 'train').rglob('*.py'))}, batch=32, dtype='bfloat16', greedy=True, use_cache=True, answer_tokens=MAX_ANSWER_TOKENS, frozen_plan=hash_file(EVALUATION_ROOT / 'protocol.json'))
+    signature = dict(protocol='evidence20b_32_v1', task=task, method=method, checkpoint=str(cp), configuration={p.name: hash_file(p) for p in cp.glob('*.json')}, weights={p.name: [p.stat().st_size, p.stat().st_mtime_ns] for p in cp.glob('*.safetensors')}, data=hash_file(args.data), runtime=get_evaluation_code_identity(), batch=32, dtype='bfloat16', greedy=True, use_cache=True, answer_tokens=MAX_ANSWER_TOKENS, frozen_plan=hash_file(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json'))
     if method == 'kllm':
         signature['anonymous_data'] = hash_file(args.anonymous_data)
     if method == 'colmlm':
         signature['vendor_src'] = str(args.vendor_src)
-        signature['retrieval_policy'] = read_json(EVALUATION_ROOT / 'protocol.json')['colmlm_retrieval']
+        signature['retrieval_policy'] = read_json(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json')['colmlm_retrieval']
         signature['generation_input'] = 'completion_only' if getattr(args, 'index_manifest', None) else 'context_plus_completion'
         signature['prompt_policy'] = getattr(args, 'prompt_policy', 'completion_only_global_index_v1')
     if getattr(args, 'index_manifest', None):

@@ -1,8 +1,8 @@
 from __future__ import annotations
 from pathlib import Path
 COLMLM_ROOT = Path(__file__).resolve().parent
-from eval.factoid_qa_eval.share import bounded_math_attention
-from eval.factoid_qa_eval.share import precise_linear_accumulation
+from eval.share import bounded_math_attention
+from eval.share import precise_linear_accumulation
 import copy
 import functools
 from contextlib import contextmanager
@@ -125,7 +125,7 @@ def get_retrieval_code_identity():
 
 Inputs: No explicit arguments; use the configured runtime state.
 Outputs: Return the computed result; invalid inputs raise an exception."""
-    return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in [Path(__file__), COLMLM_ROOT / 'generation.py', COLMLM_ROOT.parents[1] / 'eval/factoid_qa_eval/share.py']}
+    return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in [Path(__file__), COLMLM_ROOT / 'generation.py', COLMLM_ROOT.parents[1] / 'eval/share.py']}
 
 def install_retrieval_decoder(system):
     """Install retrieval decoder.

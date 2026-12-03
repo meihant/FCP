@@ -1,5 +1,5 @@
 from __future__ import annotations
-from eval.factoid_qa_eval.share import MAX_ANSWER_TOKENS
+from eval.share import MAX_ANSWER_TOKENS
 import hashlib
 
 def hash_prompt_text(text):
