@@ -204,6 +204,8 @@ class SharedEvaluation(unittest.TestCase):
         self.assertNotIn('extractor_revision',setup)
         self.assertNotIn('fcp_revision',setup)
         self.assertNotIn('revision=',extraction)
+        self.assertNotIn('def resolve_model_directory',extraction)
+        self.assertIn('from eval.share import resolve_model_directory',extraction)
 
     def test_fcp_pipeline_delegates_to_evaluation_and_preserves_fallback(self):
         """Check the public wrapper. Inputs: failed extraction; output: canonical fallback and answer."""

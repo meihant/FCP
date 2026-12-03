@@ -10,6 +10,19 @@ import json
 import os
 import re
 import uuid
+def resolve_model_directory(model, *, cache_dir):
+    """Use local model files or download a Hub snapshot into the selected cache.
+
+    Inputs: local directory or Hub model ID, and an explicit download-cache path.
+    Outputs: resolved local directory containing model and tokenizer files.
+    """
+    local = Path(model).expanduser()
+    if local.is_dir():
+        return local.resolve()
+    from huggingface_hub import snapshot_download
+    return Path(snapshot_download(str(model), cache_dir=cache_dir)).resolve()
+
+
 def read_json(path):
     """Read json.
 
