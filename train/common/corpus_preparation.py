@@ -687,7 +687,12 @@ def document_content_tokenizer(tokenizer):
 
 def document_bos_prefix(tokenizer):
     """Return the native fragment prefix. Inputs: tokenizer. Outputs: BOS IDs or an empty list."""
-    return [tokenizer.bos_token_id] if getattr(tokenizer, 'add_bos_token', False) and tokenizer.bos_token_id is not None else []
+    bos = getattr(tokenizer, 'bos_token_id', None)
+    if bos is None:
+        return []
+    # Fast tokenizers may store the BOS policy only in their postprocessor.
+    prefix = tokenizer.encode('', add_special_tokens=True)
+    return [bos] if prefix and prefix[0] == bos else []
 
 
 def encode_causal_sample(ids, prefix=0):

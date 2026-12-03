@@ -10,8 +10,8 @@ class ProtocolTests(unittest.TestCase):
     def test_native_bos_prefix_and_first_content_label(self):
         """Check native BOS handling. Inputs: two tokenizer policies. Outputs: preserved causal labels."""
         from types import SimpleNamespace
-        native = SimpleNamespace(add_bos_token=True, bos_token_id=2)
-        smol = SimpleNamespace(add_bos_token=False, bos_token_id=0)
+        native = SimpleNamespace(bos_token_id=2, encode=lambda text, **kwargs: [2])
+        smol = SimpleNamespace(bos_token_id=0, encode=lambda text, **kwargs: [])
         self.assertEqual(document_bos_prefix(native), [2])
         self.assertEqual(document_bos_prefix(smol), [])
         prefix = document_bos_prefix(native)
