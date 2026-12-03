@@ -27,7 +27,8 @@ scoring; `share.py` contains common runtime, prompt and checkpoint helpers.
 `factoid_qa_eval/prepare_dataset.py` owns dataset preparation and release settings.
 Extraction and 512-token chunking both use the Qwen3-8B tokenizer. Old FCP
 representations must be rebuilt when their chunk-tokenizer hash or merge policy differs.
-Chunk triples are concatenated in evidence order without deduplication. A retried
+Chunk triples are merged in evidence order; only exactly identical blocks are
+removed, keeping their first occurrence. No semantic normalization is used. A retried
 chunk contributes only its last nonempty attempt; raw attempts remain available.
 
 ```bash

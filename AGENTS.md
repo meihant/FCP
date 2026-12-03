@@ -1,3 +1,15 @@
+# Evaluation exact-duplicate merging and simple demo setup (2026-12-03)
+
+For evaluation only, merge triples in evidence order and keep the first occurrence
+of each exactly identical block. Use exact string equality, with no case,
+whitespace or semantic normalization. A retried chunk contributes only its last
+nonempty attempt; retain raw attempts. Do not change training's no-dedup policy.
+The notebook uses the same shared extractor. Its editable configuration needs
+only Hub IDs or local model directories, without manual revision SHA fields.
+Formal experiments still pin their source, model and data versions.
+The portable matrix scheduler belongs in eval/factoid_qa_eval/run_benchmark.py
+and delegates to the existing shared preparation, generation and scoring code.
+
 # Entry point names and shared extractor tokenizer (2026-12-03)
 
 Reserve generation.py and evaluation.py for eval/, and train.py and preprocessing.py

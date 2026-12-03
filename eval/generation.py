@@ -283,7 +283,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
             raise ValueError('FCP representations use an older chunk tokenizer; regenerate them with the current extraction policy')
         policy = read_json(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json')['extraction']['merge_policy']
         if proof.get('merge_policy') != policy:
-            raise ValueError('FCP representations use an older merge policy; regenerate without deduplication')
+            raise ValueError('FCP representations use an older merge policy; regenerate using the current exact-duplicate merge policy')
     path = folder / 'rows.json'
     if hash_file(path) != proof['sha256']:
         raise ValueError('Representations changed')

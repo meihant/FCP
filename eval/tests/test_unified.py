@@ -126,7 +126,7 @@ class QueryGuidedExtraction(unittest.TestCase):
             self.assertIn('QUESTION:\nAlice was born in',rendered)
             self.assertNotIn('SECRET_LABEL',rendered)
         self.assertFalse(rows[0]['extraction_failed'])
-        self.assertEqual(rows[0]['triples'].count('[Start]'), 3)  # Repeated facts/chunks survive, retry copies do not.
+        self.assertEqual(rows[0]['triples'].count('[Start]'), 1)  # Identical facts collapse within this record only.
         self.assertNotIn('triples',source)
         self.assertGreaterEqual(seconds,0)
 
@@ -201,6 +201,9 @@ class SharedEvaluation(unittest.TestCase):
         self.assertNotIn('worker =',extraction)
         self.assertNotIn('Qwen3.5',json.dumps(notebook))
         self.assertNotIn('meihant/',json.dumps(notebook))
+        self.assertNotIn('extractor_revision',setup)
+        self.assertNotIn('fcp_revision',setup)
+        self.assertNotIn('revision=',extraction)
 
     def test_fcp_pipeline_delegates_to_evaluation_and_preserves_fallback(self):
         """Check the public wrapper. Inputs: failed extraction; output: canonical fallback and answer."""

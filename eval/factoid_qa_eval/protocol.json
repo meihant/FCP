@@ -135,7 +135,7 @@
     "chunk_tokenizer_model": "Qwen/Qwen3-8B",
     "chunk_tokenizer_revision": "b968826d9c46dd6066d109eabc6255188de91218",
     "chunk_policy": "qwen3_8b_512_v1",
-    "merge_policy": "ordered_chunks_no_dedup_last_nonempty_attempt_v1"
+    "merge_policy": "ordered_chunks_exact_dedup_last_nonempty_attempt_v1"
   },
   "metric": "Number-aware punctuation-normalized accepted-alias containment; SealQA requires all alias groups.",
   "reporting": "Unweighted macro means; require all six Groundedness or all four Faithfulness results. No partial-group substitution.",

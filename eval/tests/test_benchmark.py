@@ -64,11 +64,22 @@ class BenchmarkScheduling(unittest.TestCase):
             with patch.object(benchmark,'run_recorded_stage',side_effect=stage):
                 self.assertEqual(benchmark.prepare_shared_representations(args,{'extractor':directory},'nq','fcp'),folder)
 
-    def test_merge_preserves_duplicate_blocks_and_repeated_chunks(self):
-        """Check no-dedup semantics. Inputs: repeated facts and retries. Outputs: ordered final-attempt facts."""
+    def test_merge_keeps_first_exact_block_and_preserves_distinct_facts(self):
+        """Check exact-only deduplication. Inputs: repeated facts and retries. Outputs: stable distinct blocks."""
         from eval.query_guided_triple_extraction_pipeline import merge_chunk_triples
         attempts={'a':[{'blocks':['old']},{'blocks':['x','x']}], 'b':[{'blocks':['x','y']}]}
-        self.assertEqual(merge_chunk_triples(['a','b','a'],attempts),['x','x','x','y','x','x'])
+        self.assertEqual(merge_chunk_triples(['a','b','a'],attempts),['x','y'])
         attempts['b'].append({'blocks':[]})
         self.assertEqual(merge_chunk_triples(['b'],attempts),['x','y'])
         self.assertEqual(merge_chunk_triples(['c'],{'c':[{'blocks':[]}]}),[])
+
+    def test_merge_does_not_normalize_or_merge_similar_facts(self):
+        """Preserve distinct text. Inputs: case, whitespace and qualifier variants. Outputs: unchanged fact order."""
+        from eval.query_guided_triple_extraction_pipeline import merge_chunk_triples
+        facts=['[Start]Alice[Mid-SR]born_in[Mid-RO]Paris[End]',
+               '[Start]alice[Mid-SR]born_in[Mid-RO]Paris[End]',
+               '[Start]Alice [Mid-SR]born_in[Mid-RO]Paris[End]',
+               '[Start]Alice[Mid-SR]lives_in[Mid-RO]Paris[End]']
+        attempts={'one':[{'blocks':facts+facts[:1]}]}
+        self.assertEqual(merge_chunk_triples(['one','one'],attempts),facts)
+        self.assertEqual(merge_chunk_triples(['one'],attempts),facts)
