@@ -303,9 +303,12 @@ Original release code is under the MIT license. Upstream code, datasets, source
 passages, and model weights retain their original terms and attribution; see
 [THIRD_PARTY.md](THIRD_PARTY.md). Public upstream names are not author identity
 metadata for this submission.
-# Current 20B evaluation
+## Current 20B evaluation
 
-The ten-dataset, pre-DeepSeek completion release is available under
-[`eval/`](eval/README.md), with per-dataset `pre-processing.py`, `generation.py`
-and `evaluation.py` entry points. It covers the frozen golden/retrieval evidence
-protocol at 32 answer tokens; historical evaluation code remains below.
+All new ten-dataset factoid QA experiments use
+[`eval/factoid_qa_eval/`](eval/factoid_qa_eval/README.md): `preprocessing.py`,
+`generation.py`, and `evaluation.py`. Generation and scoring read the same pinned
+Hugging Face release directly. The default protocol is zero-shot, 32 answer tokens,
+and Co-LMLM with context + completion and a separate evidence index per question.
+See the unified interface documentation for data rebuilding, model requirements,
+and the mandatory smoke gate. Historical paper experiments remain in `evaluation/`.

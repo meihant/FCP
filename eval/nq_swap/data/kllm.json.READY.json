@@ -1,8 +1,0 @@
-{
-  "passed": true,
-  "data_sha256": "b42dcaca36e284e3b1fb4de6da09f8fe2055c88b273a9afc83842044c02ddc9c",
-  "sha256": "d6c866e716b1d36b7db864ae925253cde14e01bef98eef6b1338b1a281ec86ed",
-  "source_receipt_sha256": "28cbd208d55b8a5c96e82dd2e3f95944773d69572b9ee82e38817e7a515ab1ef",
-  "labels_used": false,
-  "packaging_only": true
-}

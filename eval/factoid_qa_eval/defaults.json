@@ -1,0 +1,8 @@
+{
+  "repo_id": "meihant/AnonymousModel-mht",
+  "repo_type": "model",
+  "revision": "2da51724821dd5151f304547a7df79923f019c73",
+  "prefix": "factoid_qa_benchmarks_for_base_model/releases/predeepseek-20261203",
+  "completion_version": "pre-DeepSeek",
+  "interface_version": "factoid_qa_eval_v1"
+}

@@ -1,0 +1,327 @@
+{
+  "cpu_tests": 12,
+  "hub": {
+    "passed": true,
+    "total": 85808,
+    "datasets": {
+      "nq": {
+        "n": 2735,
+        "data": {
+          "dataset": "nq",
+          "repo_id": "meihant/AnonymousModel-mht",
+          "repo_type": "model",
+          "revision": "2da51724821dd5151f304547a7df79923f019c73",
+          "prefix": "factoid_qa_benchmarks_for_base_model/releases/predeepseek-20261203",
+          "manifest_sha256": "5de71793ac78c883da2c33bee4c851d406c210ed04f111c2097fa4cfbbcfa52b",
+          "data_sha256": "da53f8e0adb27b25051366320b6ae8689c2d14b446e033071726705e7cf8c1f7",
+          "n": 2735,
+          "completion_version": "pre-DeepSeek",
+          "schema": "factoid_qa_eval_v1"
+        },
+        "inputs_identical": true,
+        "reference_scoring_identical": true,
+        "old_prediction_rescoring": [
+          {
+            "architecture": "gemma1b",
+            "method": "colmlm",
+            "n": 2735,
+            "correct": 543,
+            "alias_hit_percent": 19.853747714808044
+          },
+          {
+            "architecture": "gemma1b",
+            "method": "fcp",
+            "n": 2735,
+            "correct": 1999,
+            "alias_hit_percent": 73.08957952468008
+          },
+          {
+            "architecture": "gemma1b",
+            "method": "kllm",
+            "n": 2735,
+            "correct": 498,
+            "alias_hit_percent": 18.20840950639854
+          },
+          {
+            "architecture": "gemma1b",
+            "method": "vanilla",
+            "n": 2735,
+            "correct": 1047,
+            "alias_hit_percent": 38.28153564899451
+          },
+          {
+            "architecture": "smollm135m",
+            "method": "colmlm",
+            "n": 2735,
+            "correct": 454,
+            "alias_hit_percent": 16.59963436928702
+          },
+          {
+            "architecture": "smollm135m",
+            "method": "fcp",
+            "n": 2735,
+            "correct": 1963,
+            "alias_hit_percent": 71.77330895795247
+          },
+          {
+            "architecture": "smollm135m",
+            "method": "kllm",
+            "n": 2735,
+            "correct": 379,
+            "alias_hit_percent": 13.857404021937842
+          },
+          {
+            "architecture": "smollm135m",
+            "method": "vanilla",
+            "n": 2735,
+            "correct": 752,
+            "alias_hit_percent": 27.49542961608775
+          },
+          {
+            "architecture": "smollm17b",
+            "method": "colmlm",
+            "n": 2735,
+            "correct": 562,
+            "alias_hit_percent": 20.548446069469836
+          },
+          {
+            "architecture": "smollm17b",
+            "method": "fcp",
+            "n": 2735,
+            "correct": 1970,
+            "alias_hit_percent": 72.02925045703839
+          },
+          {
+            "architecture": "smollm17b",
+            "method": "kllm",
+            "n": 2735,
+            "correct": 497,
+            "alias_hit_percent": 18.171846435100548
+          },
+          {
+            "architecture": "smollm17b",
+            "method": "vanilla",
+            "n": 2735,
+            "correct": 1031,
+            "alias_hit_percent": 37.69652650822669
+          },
+          {
+            "architecture": "smollm360m",
+            "method": "colmlm",
+            "n": 2735,
+            "correct": 513,
+            "alias_hit_percent": 18.75685557586837
+          },
+          {
+            "architecture": "smollm360m",
+            "method": "fcp",
+            "n": 2735,
+            "correct": 1985,
+            "alias_hit_percent": 72.57769652650822
+          },
+          {
+            "architecture": "smollm360m",
+            "method": "kllm",
+            "n": 2735,
+            "correct": 405,
+            "alias_hit_percent": 14.808043875685557
+          },
+          {
+            "architecture": "smollm360m",
+            "method": "vanilla",
+            "n": 2735,
+            "correct": 872,
+            "alias_hit_percent": 31.882998171846435
+          }
+        ]
+      },
+      "triviaqa": {
+        "n": 3389,
+        "data": {
+          "dataset": "triviaqa",
+          "repo_id": "meihant/AnonymousModel-mht",
+          "repo_type": "model",
+          "revision": "2da51724821dd5151f304547a7df79923f019c73",
+          "prefix": "factoid_qa_benchmarks_for_base_model/releases/predeepseek-20261203",
+          "manifest_sha256": "5de71793ac78c883da2c33bee4c851d406c210ed04f111c2097fa4cfbbcfa52b",
+          "data_sha256": "1cbd05ddf9583f57b7386bb05fc9cf69aa8acea0af43565783cae7e05df480ec",
+          "n": 3389,
+          "completion_version": "pre-DeepSeek",
+          "schema": "factoid_qa_eval_v1"
+        },
+        "inputs_identical": true,
+        "reference_scoring_identical": true
+      },
+      "squad": {
+        "n": 9966,
+        "data": {
+          "dataset": "squad",
+          "repo_id": "meihant/AnonymousModel-mht",
+          "repo_type": "model",
+          "revision": "2da51724821dd5151f304547a7df79923f019c73",
+          "prefix": "factoid_qa_benchmarks_for_base_model/releases/predeepseek-20261203",
+          "manifest_sha256": "5de71793ac78c883da2c33bee4c851d406c210ed04f111c2097fa4cfbbcfa52b",
+          "data_sha256": "b96f689531a2477b1d8e68382d6ae42791a90b1ce6144a8861b6d2608978404a",
+          "n": 9966,
+          "completion_version": "pre-DeepSeek",
+          "schema": "factoid_qa_eval_v1"
+        },
+        "inputs_identical": true,
+        "reference_scoring_identical": true
+      },
+      "sealqa": {
+        "n": 127,
+        "data": {
+          "dataset": "sealqa",
+          "repo_id": "meihant/AnonymousModel-mht",
+          "repo_type": "model",
+          "revision": "2da51724821dd5151f304547a7df79923f019c73",
+          "prefix": "factoid_qa_benchmarks_for_base_model/releases/predeepseek-20261203",
+          "manifest_sha256": "5de71793ac78c883da2c33bee4c851d406c210ed04f111c2097fa4cfbbcfa52b",
+          "data_sha256": "221f037d403e683e88dd351daae4ebd0beb5700beccd92cbe926f18a2a8d86fb",
+          "n": 127,
+          "completion_version": "pre-DeepSeek",
+          "schema": "factoid_qa_eval_v1"
+        },
+        "inputs_identical": true,
+        "reference_scoring_identical": true
+      },
+      "hotpotqa": {
+        "n": 5568,
+        "data": {
+          "dataset": "hotpotqa",
+          "repo_id": "meihant/AnonymousModel-mht",
+          "repo_type": "model",
+          "revision": "2da51724821dd5151f304547a7df79923f019c73",
+          "prefix": "factoid_qa_benchmarks_for_base_model/releases/predeepseek-20261203",
+          "manifest_sha256": "5de71793ac78c883da2c33bee4c851d406c210ed04f111c2097fa4cfbbcfa52b",
+          "data_sha256": "203d0a5547532237ae5b07f9a6808cfdcc5f8e23dd9ae0caa1e0b86bcb18634d",
+          "n": 5568,
+          "completion_version": "pre-DeepSeek",
+          "schema": "factoid_qa_eval_v1"
+        },
+        "inputs_identical": true,
+        "reference_scoring_identical": true
+      },
+      "2wikimultihopqa": {
+        "n": 12506,
+        "data": {
+          "dataset": "2wikimultihopqa",
+          "repo_id": "meihant/AnonymousModel-mht",
+          "repo_type": "model",
+          "revision": "2da51724821dd5151f304547a7df79923f019c73",
+          "prefix": "factoid_qa_benchmarks_for_base_model/releases/predeepseek-20261203",
+          "manifest_sha256": "5de71793ac78c883da2c33bee4c851d406c210ed04f111c2097fa4cfbbcfa52b",
+          "data_sha256": "6695b463d13c585bacc84216ef8a609f6649328b6914f13bb6753d5e643b8e63",
+          "n": 12506,
+          "completion_version": "pre-DeepSeek",
+          "schema": "factoid_qa_eval_v1"
+        },
+        "inputs_identical": true,
+        "reference_scoring_identical": true
+      },
+      "counterfact": {
+        "n": 21919,
+        "data": {
+          "dataset": "counterfact",
+          "repo_id": "meihant/AnonymousModel-mht",
+          "repo_type": "model",
+          "revision": "2da51724821dd5151f304547a7df79923f019c73",
+          "prefix": "factoid_qa_benchmarks_for_base_model/releases/predeepseek-20261203",
+          "manifest_sha256": "5de71793ac78c883da2c33bee4c851d406c210ed04f111c2097fa4cfbbcfa52b",
+          "data_sha256": "8a122eb91cf706580e8b280b2755920562098c7b240373d459d2668ffd668aa9",
+          "n": 21919,
+          "completion_version": "pre-DeepSeek",
+          "schema": "factoid_qa_eval_v1"
+        },
+        "inputs_identical": true,
+        "reference_scoring_identical": true
+      },
+      "zsre": {
+        "n": 18369,
+        "data": {
+          "dataset": "zsre",
+          "repo_id": "meihant/AnonymousModel-mht",
+          "repo_type": "model",
+          "revision": "2da51724821dd5151f304547a7df79923f019c73",
+          "prefix": "factoid_qa_benchmarks_for_base_model/releases/predeepseek-20261203",
+          "manifest_sha256": "5de71793ac78c883da2c33bee4c851d406c210ed04f111c2097fa4cfbbcfa52b",
+          "data_sha256": "de2411b2effe9dfc4bacc10a72a703c4717bc542a5f5e13a63a0659c0499bf7c",
+          "n": 18369,
+          "completion_version": "pre-DeepSeek",
+          "schema": "factoid_qa_eval_v1"
+        },
+        "inputs_identical": true,
+        "reference_scoring_identical": true
+      },
+      "nq_swap": {
+        "n": 4577,
+        "data": {
+          "dataset": "nq_swap",
+          "repo_id": "meihant/AnonymousModel-mht",
+          "repo_type": "model",
+          "revision": "2da51724821dd5151f304547a7df79923f019c73",
+          "prefix": "factoid_qa_benchmarks_for_base_model/releases/predeepseek-20261203",
+          "manifest_sha256": "5de71793ac78c883da2c33bee4c851d406c210ed04f111c2097fa4cfbbcfa52b",
+          "data_sha256": "649de7305c6cf79cefb2795bf60077cbab16cb8b570c857d98dbe8e6f9d0d8e6",
+          "n": 4577,
+          "completion_version": "pre-DeepSeek",
+          "schema": "factoid_qa_eval_v1"
+        },
+        "inputs_identical": true,
+        "reference_scoring_identical": true
+      },
+      "faithfulnessqa": {
+        "n": 6652,
+        "data": {
+          "dataset": "faithfulnessqa",
+          "repo_id": "meihant/AnonymousModel-mht",
+          "repo_type": "model",
+          "revision": "2da51724821dd5151f304547a7df79923f019c73",
+          "prefix": "factoid_qa_benchmarks_for_base_model/releases/predeepseek-20261203",
+          "manifest_sha256": "5de71793ac78c883da2c33bee4c851d406c210ed04f111c2097fa4cfbbcfa52b",
+          "data_sha256": "cdf96abc24b5e8fc9e7c059bcc1f0a01f0c1c83ed41e0058f63af69cc863468f",
+          "n": 6652,
+          "completion_version": "pre-DeepSeek",
+          "schema": "factoid_qa_eval_v1"
+        },
+        "inputs_identical": true,
+        "reference_scoring_identical": true
+      }
+    }
+  },
+  "gpu_smoke": {
+    "job": "3252471",
+    "status": "submitted",
+    "datasets": [
+      "nq"
+    ],
+    "architecture": "smollm360m",
+    "methods": [
+      "vanilla",
+      "fcp",
+      "kllm",
+      "colmlm"
+    ],
+    "rows_per_method": 32,
+    "checks": [
+      "real GPU generation",
+      "HF scoring",
+      "identical resume",
+      "per-question retrieval"
+    ],
+    "fresh_fcp_kllm_preprocessing": false
+  },
+  "raw_build": "Not rerun; new model-backed build must pass its automatic smoke gate",
+  "raw_download_smoke": {
+    "repo_id": "rajpurkar/squad",
+    "revision": "7b6d24c440a36b6815f21b70d25016731768db1f",
+    "config": null,
+    "split": "validation",
+    "dataset": "squad",
+    "n": 3,
+    "smoke": true,
+    "adapter": "factoid_qa_eval_v1",
+    "sha256": "856d152cdc16c77abec07bb78612da79662833a466ac6404e96e9e2535888cd8"
+  }
+}

@@ -2,7 +2,7 @@
 import ast,hashlib,time,types,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-R=ROOT/'_current/colmlm'
+R=ROOT/'factoid_qa_eval/_runtime/colmlm'
 
 def load_run():
     ns={};exec(compile((R/'protocol.py').read_text(),str(R/'protocol.py'),'exec'),ns)
@@ -45,10 +45,10 @@ class ContextRAG(unittest.TestCase):
         s,_,_=self.fixture()
         with self.assertRaises(AssertionError):s.run(['a','b'],['The city is'],['one','two'])
     def test_preflight_uses_same_context_completion_prompts(self):
-        tree=ast.parse((ROOT/'_current/online_eval.py').read_text())
+        tree=ast.parse((ROOT/'factoid_qa_eval/_runtime/online_eval.py').read_text())
         assignments=[n for n in ast.walk(tree) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='prompts' for t in n.targets)]
         self.assertEqual(len(assignments),1)
         self.assertEqual(assignments[0].value.func.id,'golden_prompts')
-        self.assertNotIn("model_input('vanilla'",(ROOT/'_current/online_eval.py').read_text())
+        self.assertNotIn("model_input('vanilla'",(ROOT/'factoid_qa_eval/_runtime/online_eval.py').read_text())
         self.assertIn('from audited_batch import BatchSystem',(R/'online_system.py').read_text())
 if __name__=='__main__':unittest.main()
