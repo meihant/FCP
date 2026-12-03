@@ -1,8 +1,8 @@
 # Evaluation
 
 Open [fcp_demo.ipynb](fcp_demo.ipynb), edit `evidence`, `query` and `completion`,
-then run all cells on one CUDA GPU. It uses the 20B-protocol FCP checkpoint and
-the actual evaluation extraction, fallback and 32-token cached decoder.
+then run all cells on one CUDA GPU. It uses the anonymous FCP-360M checkpoint and the shared extraction, fallback
+and 32-token cached decoder. Formal 20B runs record their own checkpoint identity.
 Model downloads and outputs default to `fcp-work` beside the clone.
 
 From the repository root, with conda installed:
@@ -21,13 +21,15 @@ jupyter lab eval/fcp_demo.ipynb
 ```
 
 Shared code lives directly in `eval/`: `query_guided_triple_extraction_pipeline.py`
-extracts triples; `preprocessing.py` builds method representations;
+extracts triples; `prepare_evidence.py` builds method representations;
 `generation.py` runs generation; `evaluation.py` owns alias/group metrics and
 scoring; `share.py` contains common runtime, prompt and checkpoint helpers.
-`factoid_qa_eval/` contains only dataset preprocessing and release/protocol settings.
+`factoid_qa_eval/prepare_dataset.py` owns dataset preparation and release settings.
+Extraction and 512-token chunking both use the Qwen3-8B tokenizer. Old FCP
+representations must be rebuilt when their chunk-tokenizer hash differs.
 
 ```bash
-python eval/factoid_qa_eval/preprocessing.py --help
+python eval/factoid_qa_eval/prepare_dataset.py --help
 python eval/generation.py --dataset nq --method fcp --architecture smollm360m --checkpoint "$FCP_WORK_DIR/model" --extractor "$FCP_WORK_DIR/Qwen3-8B" --chunk-tokenizer "$FCP_WORK_DIR/tokenizer.json" --out "$FCP_WORK_DIR/nq-fcp"
 python eval/evaluation.py "$FCP_WORK_DIR/nq-fcp/predictions.jsonl"
 ```

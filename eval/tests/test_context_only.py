@@ -5,14 +5,14 @@ ROOT=Path(__file__).resolve().parents[1]
 R=ROOT.parent/'baseline/colmlm'
 
 def load_run():
-    tree=ast.parse((R/'generation.py').read_text())
+    tree=ast.parse((R/'retrieval.py').read_text())
     helpers=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ['hash_prompt_text','build_golden_prompts']]
     ns={'hashlib':hashlib,'GOLDEN_PROMPT_POLICY':'context_completion_context_index_v1'}
-    exec(compile(ast.Module(body=helpers,type_ignores=[]),str(R/'generation.py'),'exec'),ns)
+    exec(compile(ast.Module(body=helpers,type_ignores=[]),str(R/'retrieval.py'),'exec'),ns)
     cls=next(x for x in tree.body if isinstance(x,ast.ClassDef) and x.name=='OnlineSystem')
     fn=next(x for x in cls.body if isinstance(x,ast.FunctionDef) and x.name=='run')
     ns.update(torch=types.SimpleNamespace(cuda=types.SimpleNamespace(synchronize=lambda:None)),time=time)
-    exec(compile(ast.Module(body=[fn],type_ignores=[]),str(R/'generation.py'),'exec'),ns)
+    exec(compile(ast.Module(body=[fn],type_ignores=[]),str(R/'retrieval.py'),'exec'),ns)
     return ns
 
 class ContextRAG(unittest.TestCase):
@@ -52,5 +52,5 @@ class ContextRAG(unittest.TestCase):
         self.assertEqual(len(assignments),1)
         self.assertEqual(assignments[0].value.func.id,'build_golden_prompts')
         self.assertNotIn("model_input('vanilla'",(ROOT/'generation.py').read_text())
-        self.assertIn('BatchedRetrievalGenerator(self.native)',(R/'generation.py').read_text())
+        self.assertIn('BatchedRetrievalGenerator(self.native)',(R/'retrieval.py').read_text())
 if __name__=='__main__':unittest.main()

@@ -112,3 +112,73 @@ def extract_query_guided_records(rows, model, chunk_tokenizer):
         failed = any((not facts[k] for k in ids))
         r.update(triples='' if failed else '\n'.join(retain_distinct_triples('\n'.join((b for k in ids for b in facts[k])))), extraction_failed=failed, fallback_to_raw=failed, output_exhausted=any((records[k][-1]['finish_reason'] == 'length' for k in ids)))
     return (rows, records, mapping, seconds)
+
+class QueryGuidedTripleExtractor:
+    """Extract question-relevant facts in an isolated GPU process."""
+
+    def __init__(self, model):
+        """Configure the local Qwen3-8B extractor and its own chunk tokenizer.
+
+        Inputs: local extractor directory containing tokenizer.json.
+        Outputs: an extractor that releases its GPU allocation after each call.
+        """
+        from pathlib import Path
+        self.model = Path(model).resolve()
+        self.chunk_tokenizer = self.model / 'tokenizer.json'
+        protocol = Path(__file__).parent / 'factoid_qa_eval/protocol.json'
+        import json
+        expected = json.loads(protocol.read_text())['extraction']['chunk_tokenizer_sha256']
+        if hashlib.sha256(self.chunk_tokenizer.read_bytes()).hexdigest() != expected:
+            raise ValueError('Extractor tokenizer does not match the registered Qwen3-8B chunk policy')
+
+    def __call__(self, *, evidence, query, completion, output_dir):
+        """Extract facts while preserving evidence and the independent answer prefix.
+
+        Inputs: evidence text, original question, completion prefix and fresh output directory.
+        Outputs: an evaluation-ready record; request and raw attempts are saved in output_dir.
+        """
+        import json
+        import os
+        from pathlib import Path
+        import subprocess
+        import sys
+        output_dir = Path(output_dir).resolve()
+        output_dir.mkdir(parents=True, exist_ok=True)
+        request = output_dir / 'request.json'
+        result = output_dir / 'extraction.json'
+        if request.exists() or result.exists():
+            raise FileExistsError('Use a fresh extraction output directory')
+        row = dict(source_id='demo', context=evidence, question=query, completion=completion)
+        request.write_text(json.dumps([row], ensure_ascii=False))
+        repository = Path(__file__).resolve().parents[1]
+        env = dict(os.environ)
+        env['PYTHONPATH'] = str(repository) + os.pathsep + env.get('PYTHONPATH', '')
+        command = [sys.executable, '-m', 'eval.query_guided_triple_extraction_pipeline',
+                   '--request', str(request), '--model', str(self.model), '--output', str(result)]
+        subprocess.run(command, cwd=repository, env=env, check=True)
+        return json.loads(result.read_text())['rows'][0]
+
+
+def run_extraction_worker():
+    """Run the canonical extractor in the child process used by the public wrapper.
+
+    Inputs: CLI paths for JSON request rows, local Qwen3-8B model and output file.
+    Outputs: JSON rows, raw attempts, ordered chunk mapping and extraction seconds.
+    """
+    import argparse
+    import json
+    from pathlib import Path
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--request', type=Path, required=True)
+    parser.add_argument('--model', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    extractor = QueryGuidedTripleExtractor(args.model)
+    rows, attempts, chunks, seconds = extract_query_guided_records(
+        json.loads(args.request.read_text()), extractor.model, extractor.chunk_tokenizer)
+    args.output.write_text(json.dumps(dict(rows=rows, attempts=attempts,
+                                          chunks=chunks, seconds=seconds), ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    run_extraction_worker()

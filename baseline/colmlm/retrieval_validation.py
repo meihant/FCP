@@ -115,7 +115,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
             assert singleton.audit['checks'] > 0 and singleton.audit['passed'], singleton.audit
     assert native_state['checks'] > 0 and native_state['passed'], native_state
     return dict(passed=True, rows=rows, native_state=native_state)
-from baseline.colmlm.generation import BatchedRetrievalGenerator
+from baseline.colmlm.retrieval import BatchedRetrievalGenerator
 import hashlib
 import importlib.util
 import time
@@ -125,7 +125,7 @@ def get_retrieval_code_identity():
 
 Inputs: No explicit arguments; use the configured runtime state.
 Outputs: Return the computed result; invalid inputs raise an exception."""
-    return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in [Path(__file__), COLMLM_ROOT / 'generation.py', COLMLM_ROOT.parents[1] / 'eval/share.py']}
+    return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in [Path(__file__), COLMLM_ROOT / 'retrieval.py', COLMLM_ROOT.parents[1] / 'eval/share.py']}
 
 def install_retrieval_decoder(system):
     """Install retrieval decoder.

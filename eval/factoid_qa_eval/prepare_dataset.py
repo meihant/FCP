@@ -711,7 +711,7 @@ Outputs: No return value; apply the documented operation to the supplied state o
         raise ValueError('Changed build configuration; use a new output')
     write_json(identity_file, identity)
     if not a.smoke:
-        cmd = [sys.executable, str(EVALUATION_ROOT / 'factoid_qa_eval/preprocessing.py'), 'build', '--datasets', *a.datasets]
+        cmd = [sys.executable, str(EVALUATION_ROOT / 'factoid_qa_eval/prepare_dataset.py'), 'build', '--datasets', *a.datasets]
         for key in ('source_dir', 'evidence_tokenizer', 'rewrite_tokenizer', 'rewrite_url', 'rewrite_model', 'rewrite_revision', 'review_url', 'review_model', 'review_revision', 'workers'):
             value = getattr(a, key)
             if value is not None:
@@ -739,7 +739,7 @@ Outputs: No return value; apply the documented operation to the supplied state o
             raise ValueError('Stale representations')
         return
     if not a.smoke:
-        cmd = [sys.executable, str(EVALUATION_ROOT / 'factoid_qa_eval/preprocessing.py'), 'representations', '--dataset', a.dataset, '--method', a.method]
+        cmd = [sys.executable, str(EVALUATION_ROOT / 'factoid_qa_eval/prepare_dataset.py'), 'representations', '--dataset', a.dataset, '--method', a.method]
         for key in ('repo_id', 'repo_type', 'prefix', 'cache_dir', 'extractor', 'chunk_tokenizer', 'ner_model'):
             value = getattr(a, key)
             if value is not None:
@@ -760,19 +760,19 @@ Outputs: No return value; apply the documented operation to the supplied state o
     if a.method == 'fcp':
         if not a.extractor or not a.chunk_tokenizer:
             raise ValueError('FCP requires --extractor and --chunk-tokenizer')
-        cmd = [sys.executable, '-c', 'from eval.preprocessing import extract_evidence_representations; extract_evidence_representations(' + repr(a.dataset) + ')', '--data', str(source), '--out', str(a.out / 'extraction'), '--model', str(a.extractor), '--chunk-tokenizer', str(a.chunk_tokenizer)]
+        cmd = [sys.executable, '-c', 'from eval.prepare_evidence import extract_evidence_representations; extract_evidence_representations(' + repr(a.dataset) + ')', '--data', str(source), '--out', str(a.out / 'extraction'), '--model', str(a.extractor), '--chunk-tokenizer', str(a.chunk_tokenizer)]
         subprocess.run(cmd, env=env, check=True)
         values = read_json(a.out / 'extraction/evaluation.json')
     else:
         if not a.ner_model:
             raise ValueError('KLLM requires --ner-model')
-        cmd = [sys.executable, '-c', 'from eval.preprocessing import anonymize_evidence_representations; anonymize_evidence_representations(' + repr(a.dataset) + ')', '--data', str(source), '--out', str(a.out / 'anonymized.json'), '--model', a.ner_model]
+        cmd = [sys.executable, '-c', 'from eval.prepare_evidence import anonymize_evidence_representations; anonymize_evidence_representations(' + repr(a.dataset) + ')', '--data', str(source), '--out', str(a.out / 'anonymized.json'), '--model', a.ner_model]
         subprocess.run(cmd, env=env, check=True)
         values = read_json(a.out / 'anonymized.json')
     if [r['source_id'] for r in values] != [r['source_id'] for r in rows]:
         raise ValueError('Representation population mismatch')
     write_json(a.out / 'rows.json', values)
-    write_json(ready, dict(passed=True, identity=identity, dataset=a.dataset, method=a.method, n=len(values), smoke=a.smoke, data_sha256=receipt['data_sha256'], sha256=hash_file(a.out / 'rows.json'), labels_in_requests=False))
+    write_json(ready, dict(passed=True, identity=identity, chunk_tokenizer_sha256=hash_file(a.chunk_tokenizer) if a.method == 'fcp' else None, dataset=a.dataset, method=a.method, n=len(values), smoke=a.smoke, data_sha256=receipt['data_sha256'], sha256=hash_file(a.out / 'rows.json'), labels_in_requests=False))
 
 def build_preprocessing_parser():
     """Build preprocessing parser.

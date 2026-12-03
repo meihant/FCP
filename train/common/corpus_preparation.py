@@ -91,7 +91,7 @@ Inputs: No explicit arguments; use the configured runtime state.
 Outputs: Return the computed result; invalid inputs raise an exception."""
     if RUNTIME:
         return RUNTIME['training_code']
-    paths = list(HERE.rglob('*.py')) + list((PROJECT / 'train').glob('*.py')) + [p for name in ['preprocessing.py','train.py'] for p in (PROJECT / 'baseline').glob('*/'+name)]
+    paths = list(HERE.rglob('*.py')) + list((PROJECT / 'train').glob('*.py')) + [p for name in ['prepare_corpus.py','train_model.py'] for p in (PROJECT / 'baseline').glob('*/'+name)]
     paths += [PROJECT / 'requirements-training.txt']
     return {str(p.relative_to(PROJECT)): hash_file(p) for p in sorted(paths)}
 
@@ -102,7 +102,7 @@ Inputs: No explicit arguments; use the configured runtime state.
 Outputs: Return the computed result; invalid inputs raise an exception."""
     if RUNTIME:
         return RUNTIME['data_code']
-    paths = list(HERE.glob('*.py')) + list((PROJECT / 'train').glob('*.py')) + list((PROJECT / 'baseline').rglob('preprocessing.py'))
+    paths = list(HERE.glob('*.py')) + list((PROJECT / 'train').glob('*.py')) + list((PROJECT / 'baseline').rglob('prepare_corpus.py'))
     return {str(p.relative_to(PROJECT)): hash_file(p) for p in sorted(paths)}
 
 def get_tokenizer_identity():
@@ -380,7 +380,7 @@ def initialize_training_assets():
 
 Inputs: No explicit arguments; use the configured runtime state.
 Outputs: No return value; apply the documented operation to the supplied state or output files."""
-    from baseline.kllm.preprocessing import KLLM_SPECIAL_TOKENS
+    from baseline.kllm.prepare_corpus import KLLM_SPECIAL_TOKENS
     for name in ['FCP-20B/readable/manifest.json', 'FCP-20B/source2b/source_READY.json', 'Co-LMLM-20B/manifest.json', 'KLLM-20B/manifest.json']:
         download_archive_file('datasets/' + name)
     native = ROOT / 'native'
@@ -793,7 +793,7 @@ def load_preprocessing_adapter(method):
 Inputs: method
 Outputs: Return the computed result; invalid inputs raise an exception."""
     import importlib
-    module = 'train.preprocessing' if method == 'fcp' else f'baseline.{method}.preprocessing'
+    module = 'train.preprocessing' if method == 'fcp' else f'baseline.{method}.prepare_corpus'
     return importlib.import_module(module)
 
 def configure_import_paths():

@@ -1,3 +1,15 @@
+# Entry point names and shared extractor tokenizer (2026-12-03)
+
+Reserve generation.py and evaluation.py for eval/, and train.py and preprocessing.py
+for train/. Elsewhere use descriptive names such as prepare_dataset.py,
+prepare_evidence.py, prepare_corpus.py, train_model.py, retrieval.py and
+retrieval_validation.py. This supersedes older repeated baseline entry point names.
+Apply this to current canonical code and future work; preserve immutable runtimes.
+Use Qwen3-8B's own tokenizer for new query-guided extraction chunks. Do not load a
+separate Qwen3.5 tokenizer or silently reuse representations from its old policy.
+The demo uses anonymous-review-0/FCP-360M; formal 20B experiments keep the registered
+meihant/AnonymousModel-mht checkpoint identities. Their weights are not identical.
+
 # Shared evaluation pipelines (latest user instruction, 2026-12-03)
 
 Keep reusable extraction, generation, metrics and runtime helpers directly under
@@ -35,7 +47,7 @@ pinned third-party sources, and keep README setup and calls concise.
 
 # Evaluation experiments
 
-Use `eval/factoid_qa_eval/preprocessing.py`, `eval/generation.py`, and `eval/evaluation.py`
+Use `eval/factoid_qa_eval/prepare_dataset.py`, `eval/generation.py`, and `eval/evaluation.py`
 for all new experiments on the ten factoid QA datasets. Do not add separate
 per-dataset entrypoints. Generation and evaluation load one pinned Hugging Face
 release, record its checksums, and enforce the real GPU smoke gate before a full

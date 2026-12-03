@@ -123,7 +123,7 @@
     "model": "Qwen3-8B",
     "prompt": "high-recall v4",
     "chunk_tokens": 512,
-    "chunk_tokenizer_sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+    "chunk_tokenizer_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
     "batch": 32,
     "dtype": "bfloat16",
     "budgets": [
@@ -131,7 +131,10 @@
       4096
     ],
     "retry": "Only length-exhausted output or no complete fact blocks",
-    "gold_labels_in_requests": false
+    "gold_labels_in_requests": false,
+    "chunk_tokenizer_model": "Qwen/Qwen3-8B",
+    "chunk_tokenizer_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+    "chunk_policy": "qwen3_8b_512_v1"
   },
   "metric": "Number-aware punctuation-normalized accepted-alias containment; SealQA requires all alias groups.",
   "reporting": "Unweighted macro means; require all six Groundedness or all four Faithfulness results. No partial-group substitution.",

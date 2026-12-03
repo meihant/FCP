@@ -3,8 +3,8 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import unittest
 from train.common.corpus_preparation import *
-from baseline.colmlm.preprocessing import restore_colmlm, FACT
-from baseline.kllm.preprocessing import restore_kllm, recover_kllm_spans
+from baseline.colmlm.prepare_corpus import restore_colmlm, FACT
+from baseline.kllm.prepare_corpus import restore_kllm, recover_kllm_spans
 
 class ProtocolTests(unittest.TestCase):
     def test_ten_k_document_triples_stay_local_duplicates_survive(self):
@@ -90,7 +90,7 @@ class PublicEntrypointTests(unittest.TestCase):
             self.assertNotIn('baseline.',text)
             self.assertIn('train.common',text)
         for method in ['vanilla','colmlm','kllm']:
-            for stage in ['preprocessing','train']:
+            for stage in ['prepare_corpus','train_model']:
                 self.assertTrue((root/'baseline'/method/(stage+'.py')).is_file())
 
     def test_published_runtime_rejects_changed_source(self):

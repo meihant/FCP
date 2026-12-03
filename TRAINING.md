@@ -5,9 +5,9 @@ Training entrypoints:
 | Method | Preprocessing | Training |
 |---|---|---|
 | FCP | `train/preprocessing.py` | `train/train.py` |
-| Vanilla | `baseline/vanilla/preprocessing.py` | `baseline/vanilla/train.py` |
-| Co-LMLM | `baseline/colmlm/preprocessing.py` | `baseline/colmlm/train.py` |
-| KLLM | `baseline/kllm/preprocessing.py` | `baseline/kllm/train.py` |
+| Vanilla | `baseline/vanilla/prepare_corpus.py` | `baseline/vanilla/train_model.py` |
+| Co-LMLM | `baseline/colmlm/prepare_corpus.py` | `baseline/colmlm/train_model.py` |
+| KLLM | `baseline/kllm/prepare_corpus.py` | `baseline/kllm/train_model.py` |
 
 FCP workflows live in `train/preprocessing.py` and `train/train.py`. Training-only
 common functions live in `train/common/corpus_preparation.py` and

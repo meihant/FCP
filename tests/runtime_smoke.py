@@ -47,7 +47,7 @@ def main():
     # This generic CPU API check does not validate the distributed 8k runtime.
     # That runtime must pass its actual eight-rank save/resume smoke before training.
     for folder in [root/'train']+[root/'baseline'/m for m in ['vanilla','colmlm','kllm']]:
-        for stage in ['preprocessing.py','train.py']:
+        for stage in (['preprocessing.py','train.py'] if folder == root/'train' else ['prepare_corpus.py','train_model.py']):
             subprocess.run([sys.executable,str(folder/stage),'--help'],check=True,cwd=root)
     print('GENERIC_CPU_TRAINER_API_CHECK_OK',torch.__version__,transformers.__version__)
 

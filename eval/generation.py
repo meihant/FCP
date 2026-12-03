@@ -24,6 +24,50 @@ import argparse
 import json
 import time
 
+class FCPPipeline:
+    """Generate FCP answers with the same input and decoding policy as evaluation."""
+
+    def __init__(self, model, tokenizer, eos_ids):
+        """Retain an evaluation model and its tokenization state.
+
+        Inputs: loaded model, tokenizer and evaluated end-of-sequence IDs.
+        Outputs: an FCP pipeline ready for question records.
+        """
+        self.model = model
+        self.tokenizer = tokenizer
+        self.eos_ids = eos_ids
+
+    @classmethod
+    def from_pretrained(cls, checkpoint):
+        """Load the BF16 evaluation model with its registered attention backend.
+
+        Inputs: local checkpoint directory, downloaded separately if needed.
+        Outputs: an FCP pipeline using the benchmark loader and seed.
+        """
+        import torch
+        torch.manual_seed(42)
+        model, tokenizer, eos_ids, _ = load_generation_model(checkpoint)
+        return cls(model, tokenizer, eos_ids)
+
+    def __call__(self, record, *, max_new_tokens=32, return_details=False):
+        """Generate an answer from a question-guided extraction result.
+
+        Inputs: one record with source_id/context/completion/triples and fallback
+        flags, a positive answer-token budget, and an optional detail flag.
+        Outputs: answer text, or the decoder result plus evaluated fallback flags.
+        """
+        if not isinstance(max_new_tokens, int) or not 0 < max_new_tokens < 4096:
+            raise ValueError('max_new_tokens must be a positive integer below 4096')
+        rows = prepare_generation_inputs('fcp', [record], self.tokenizer, budget=max_new_tokens)
+        prediction = generate_cached_answers(self.model, self.tokenizer, self.eos_ids,
+                                             rows, budget=max_new_tokens)[0]
+        if return_details:
+            return dict(**prediction, fallback_to_raw=rows[0].get('fallback_to_raw', False),
+                        input_overflow_fallback=rows[0]['input_overflow_fallback'],
+                        max_answer_tokens=max_new_tokens)
+        return prediction['generated_text']
+
+
 def generate_baseline_predictions(task):
     """Generate baseline predictions.
 
@@ -131,11 +175,11 @@ Outputs: No return value; apply the documented operation to the supplied state o
     import torch, faiss
     faiss.omp_set_num_threads(1)
     rows = load_runtime_records(task, a.data)
-    from baseline.colmlm.evaluation import install_retrieval_decoder
-    from baseline.colmlm.evaluation import verify_retrieval_generation
-    from baseline.colmlm.generation import GOLDEN_PROMPT_POLICY
-    from baseline.colmlm.generation import OnlineSystem
-    from baseline.colmlm.generation import build_golden_prompts
+    from baseline.colmlm.retrieval_validation import install_retrieval_decoder
+    from baseline.colmlm.retrieval_validation import verify_retrieval_generation
+    from baseline.colmlm.retrieval import GOLDEN_PROMPT_POLICY
+    from baseline.colmlm.retrieval import OnlineSystem
+    from baseline.colmlm.retrieval import build_golden_prompts
     system = OnlineSystem(a.checkpoint)
     install_retrieval_decoder(system)
     tok = system.loaded.tokenizer
@@ -185,11 +229,11 @@ Outputs: No return value; apply the documented operation to the supplied state o
     write_json(a.out / 'timings.json', timings)
     write_json(a.out / 'completed.json', dict(passed=True, **rescore_predictions(task, result, rows), protocol='evidence20b_32_v1', method='colmlm_online', cache_rollback_policy='compact_sliding_attention_v1', checkpoint=str(a.checkpoint), checkpoint_config_sha256=hash_file(a.checkpoint / 'config.json'), tokenizer_sha256=hash_file(a.checkpoint / 'tokenizer.json'), input_sha256=hash_file(a.data), predictions_sha256=hash_file(path), batch=32, dtype='bfloat16', greedy=True, use_cache=True, max_content_tokens=MAX_ANSWER_TOKENS, index_scope='per_question_supplied_context', context_cache=False, prompt_policy=GOLDEN_PROMPT_POLICY, context_usage='generation_and_index', retrieval_policy=dict(retrieval_top_k=1, similarity_threshold=0.7, max_retrievals=None, version='top1_cosine07_unlimited_v1', fallback='native rollback and ordinary greedy generation', raw_budget='remaining 4096-token window'), seconds_per_query=sum((t['seconds'] for t in timings)) / len(rows), timing_scope='Online context annotation, encoding, index build, retrieval, fact injection and generation; resident loading and preflight excluded.'))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from eval.factoid_qa_eval.preprocessing import TASKS
-from eval.factoid_qa_eval.preprocessing import add_hub_arguments
-from eval.factoid_qa_eval.preprocessing import build_runtime_records
+from eval.factoid_qa_eval.prepare_dataset import TASKS
+from eval.factoid_qa_eval.prepare_dataset import add_hub_arguments
+from eval.factoid_qa_eval.prepare_dataset import build_runtime_records
 from eval.share import get_evaluation_code_identity
-from eval.factoid_qa_eval.preprocessing import load_benchmark_arguments
+from eval.factoid_qa_eval.prepare_dataset import load_benchmark_arguments
 import fcntl
 import hashlib
 import subprocess
@@ -214,7 +258,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     folder = args.representations
     if folder is None:
         folder = out.parent / (out.name + '.representations')
-        cmd = [sys.executable, str(EVALUATION_ROOT / 'factoid_qa_eval/preprocessing.py'), 'representations', '--dataset', args.dataset, '--method', args.method, '--out', str(folder)]
+        cmd = [sys.executable, str(EVALUATION_ROOT / 'factoid_qa_eval/prepare_dataset.py'), 'representations', '--dataset', args.dataset, '--method', args.method, '--out', str(folder)]
         for name in ('repo_id', 'repo_type', 'prefix'):
             cmd += ['--' + name.replace('_', '-'), getattr(args, name)]
         cmd += ['--revision', receipt['revision']]
@@ -233,6 +277,10 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         raise ValueError('Wrong representations')
     if proof['data_sha256'] != receipt['data_sha256']:
         raise ValueError('Representations belong to other inputs')
+    if args.method == 'fcp':
+        expected = read_json(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json')['extraction']['chunk_tokenizer_sha256']
+        if proof.get('chunk_tokenizer_sha256') != expected:
+            raise ValueError('FCP representations use an older chunk tokenizer; regenerate them with the current extraction policy')
     path = folder / 'rows.json'
     if hash_file(path) != proof['sha256']:
         raise ValueError('Representations changed')

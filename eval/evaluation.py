@@ -97,7 +97,7 @@ def evaluate_benchmark_predictions(argv=None):
 
 Inputs: argv
 Outputs: Return the computed result; invalid inputs raise an exception."""
-    from eval.factoid_qa_eval.preprocessing import TASKS, add_hub_arguments, build_runtime_records, download_benchmark_bundle
+    from eval.factoid_qa_eval.prepare_dataset import TASKS, add_hub_arguments, build_runtime_records, download_benchmark_bundle
     from eval.share import hash_file, read_json, write_json
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('predictions', type=Path)

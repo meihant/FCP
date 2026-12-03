@@ -299,7 +299,7 @@ metadata for this submission.
 ## Current 20B evaluation
 
 All new ten-dataset factoid QA experiments use
-[`eval/`](eval/README.md): dataset preparation in `factoid_qa_eval/preprocessing.py`,
+[`eval/`](eval/README.md): dataset preparation in `factoid_qa_eval/prepare_dataset.py`,
 shared generation in `generation.py`, and metrics/scoring in `evaluation.py`. Generation and scoring read the same pinned
 Hugging Face release directly. The default protocol is zero-shot, 32 answer tokens,
 and Co-LMLM with context + completion and a separate evidence index per question.

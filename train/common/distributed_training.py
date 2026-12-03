@@ -82,7 +82,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     cfg['modeling']['contrastive'].update(enabled=False, weight=0.0)
     cfg['modeling']['model'].update(tokenizer_name_or_path=str(preprocessing.ROOT / 'tokenizer'), architecture_name_or_path=str(architecture or preprocessing.ROOT / 'architecture'), torch_dtype='bfloat16')
     import importlib
-    adapter = importlib.import_module('train.train' if method == 'fcp' else f'baseline.{method}.train')
+    adapter = importlib.import_module('train.train' if method == 'fcp' else f'baseline.{method}.train_model')
     adapter.configure_training_objective(cfg)
     cfg['data'].update(train_data_dir=str(preprocessing.ROOT / 'prepared'), val_data_dir=None, max_seq_length=preprocessing.WINDOW, num_workers=0)
     cfg['training'].update(per_device_train_batch_size=preprocessing.C['per_device_batch'], gradient_accumulation_steps=preprocessing.C['gradient_accumulation'], max_steps=total_steps, seed=preprocessing.C['seed'], save_total_limit=1, eval_strategy='no', logging_steps=50)
@@ -110,7 +110,7 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
     from lmlm.colmlm.trainer import LMLMTrainer
     from lmlm.colmlm.dataset import LMLMDataCollator
     import importlib
-    adapter = importlib.import_module('train.train' if a.method == 'fcp' else f'baseline.{a.method}.train')
+    adapter = importlib.import_module('train.train' if a.method == 'fcp' else f'baseline.{a.method}.train_model')
     acc = Accelerator(mixed_precision='bf16', dataloader_config=DataLoaderConfiguration(dispatch_batches=False), kwargs_handlers=[DistributedDataParallelKwargs(find_unused_parameters=True)])
     assert acc.num_processes == preprocessing.WORLD
     architecture = Path(a.architecture_config).resolve() if a.architecture_config else None

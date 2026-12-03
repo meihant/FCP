@@ -12,8 +12,8 @@ ROOT=Path(__file__).resolve().parents[1]/'factoid_qa_eval'
 sys.path.insert(0,str(ROOT.parents[1]))
 from eval.share import write_json, build_generation_prompt
 from eval.evaluation import contains_answer_alias
-from eval.factoid_qa_eval.preprocessing import build_runtime_records, download_benchmark_bundle, write_benchmark_bundle, validate_benchmark_records
-from eval.factoid_qa_eval.preprocessing import CompletionClient, validate_bundle, adapt_source_records
+from eval.factoid_qa_eval.prepare_dataset import build_runtime_records, download_benchmark_bundle, write_benchmark_bundle, validate_benchmark_records
+from eval.factoid_qa_eval.prepare_dataset import CompletionClient, validate_bundle, adapt_source_records
 from eval.evaluation import evaluate_predictions
 
 
@@ -25,7 +25,7 @@ def fixture():
 class Unified(unittest.TestCase):
     def test_entrypoints(self):
         for name in ('preprocessing','generation','evaluation'):
-            result=subprocess.run([sys.executable,str((ROOT if name=='preprocessing' else ROOT.parent)/(name+'.py')),'--help'],capture_output=True,text=True)
+            result=subprocess.run([sys.executable,str(ROOT/'prepare_dataset.py' if name=='preprocessing' else ROOT.parent/(name+'.py')),'--help'],capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
 
     def test_hub_pins_revision_checks_checksum_and_population(self):
@@ -133,8 +133,8 @@ class QueryGuidedExtraction(unittest.TestCase):
         notebook=json.loads((ROOT.parent/'fcp_demo.ipynb').read_text())
         cells=[''.join(c['source']) for c in notebook['cells'] if c['cell_type']=='code']
         for source in cells:compile(source,'fcp_demo.ipynb','exec')
-        self.assertTrue(any('extract_query_guided_records' in source for source in cells))
-        self.assertTrue(any('prepare_generation_inputs' in source and 'generate_cached_answers' in source for source in cells))
+        self.assertTrue(any('QueryGuidedTripleExtractor' in source for source in cells))
+        self.assertTrue(any('FCPPipeline.from_pretrained' in source and 'max_new_tokens=answer_budget' in source for source in cells))
         self.assertTrue(all(not c['outputs'] for c in notebook['cells'] if c['cell_type']=='code'))
 
 
@@ -196,15 +196,76 @@ class SharedEvaluation(unittest.TestCase):
                 self.assertTrue(namespace['query'].endswith('?'))
                 self.assertNotEqual(namespace['query'],namespace['completion'])
         extraction=''.join(notebook['cells'][3]['source'])
-        self.assertIn("question=request['query']",extraction)
-        self.assertIn('chunk_tokenizer_sha256',extraction)
+        self.assertIn('query=query',extraction)
+        self.assertNotIn('worker =',extraction)
+        self.assertNotIn('Qwen3.5',json.dumps(notebook))
+        self.assertNotIn('meihant/',json.dumps(notebook))
+
+    def test_fcp_pipeline_delegates_to_evaluation_and_preserves_fallback(self):
+        """Check the public wrapper. Inputs: failed extraction; output: canonical fallback and answer."""
+        from eval.generation import FCPPipeline
+        class Tokenizer:
+            def encode(self, text, **kwargs):
+                """Encode text. Inputs: characters; output: stable token IDs."""
+                return list(text.encode())
+        model=object();tok=Tokenizer();eos={0}
+        row=dict(source_id='one',context='Evidence',completion='The city is',triples='',fallback_to_raw=True)
+        output=dict(generated_text='Paris',generated_token_ids=[1],stop='eos')
+        with patch('eval.generation.generate_cached_answers',return_value=[output]) as decode:
+            pipeline=FCPPipeline(model,tok,eos)
+            self.assertEqual(pipeline(row,max_new_tokens=32),'Paris')
+            details=pipeline(row,max_new_tokens=32,return_details=True)
+            self.assertTrue(details['fallback_to_raw'])
+            self.assertEqual(details['max_answer_tokens'],32)
+            args=decode.call_args
+            self.assertIs(args.args[0],model)
+            self.assertIs(args.args[1],tok)
+            self.assertEqual(args.kwargs['budget'],32)
+            self.assertEqual(bytes(args.args[3][0]['ids']).decode(),build_generation_prompt('fcp',row))
+            self.assertNotIn('ids',row)
+            with self.assertRaises(ValueError):pipeline(row,max_new_tokens=0)
+
+    def test_extraction_wrapper_passes_three_inputs_to_module_worker(self):
+        """Check subprocess handoff. Inputs: independent query and prefix; output: unchanged record."""
+        from eval.query_guided_triple_extraction_pipeline import QueryGuidedTripleExtractor
+        with tempfile.TemporaryDirectory() as directory:
+            folder=Path(directory)
+            extractor=object.__new__(QueryGuidedTripleExtractor)
+            extractor.model=folder/'model'
+            def child(command,**kwargs):
+                """Simulate the child boundary. Inputs: CLI paths; output: serialized result."""
+                self.assertIn('-m',command)
+                self.assertNotIn('-c',command)
+                request=Path(command[command.index('--request')+1])
+                output=Path(command[command.index('--output')+1])
+                row=json.loads(request.read_text())[0]
+                self.assertEqual(row['question'],'Where?')
+                self.assertEqual(row['completion'],'The place is')
+                self.assertEqual(row['context'],'Source evidence')
+                row.update(triples='facts',fallback_to_raw=False)
+                output.write_text(json.dumps(dict(rows=[row])))
+            with patch('subprocess.run',side_effect=child):
+                row=extractor(evidence='Source evidence',query='Where?',completion='The place is',output_dir=folder/'out')
+            self.assertEqual(row['triples'],'facts')
+            with self.assertRaises(FileExistsError):
+                extractor(evidence='Source evidence',query='Where?',completion='The place is',output_dir=folder/'out')
+
+    def test_old_chunk_tokenizer_representations_are_rejected(self):
+        """Reject stale FCP chunks. Inputs: old tokenizer receipt; output: explicit regeneration error."""
+        from eval.generation import load_evidence_representations
+        with tempfile.TemporaryDirectory() as directory:
+            folder=Path(directory)
+            write_json(folder/'READY.json',dict(passed=True,method='fcp',dataset='nq',data_sha256='data',chunk_tokenizer_sha256='old'))
+            args=types.SimpleNamespace(method='fcp',representations=folder,smoke=False,dataset='nq')
+            with self.assertRaisesRegex(ValueError,'older chunk tokenizer'):
+                load_evidence_representations(args,[],dict(data_sha256='data'),folder)
 
     def test_common_modules_are_in_smoke_identity(self):
         """Check smoke invalidation coverage. Inputs: current tree; output: all runtime modules pinned."""
         from eval.share import get_evaluation_code_identity
         code=get_evaluation_code_identity()
-        for name in ['query_guided_triple_extraction_pipeline','preprocessing','generation','evaluation','share']:
+        for name in ['query_guided_triple_extraction_pipeline','prepare_evidence','generation','evaluation','share']:
             self.assertIn('eval/'+name+'.py',code)
-        self.assertEqual({p.name for p in ROOT.iterdir() if p.is_file()}, {'preprocessing.py','protocol.json','defaults.json'})
+        self.assertEqual({p.name for p in ROOT.iterdir() if p.is_file()}, {'prepare_dataset.py','protocol.json','defaults.json'})
 
 if __name__=='__main__':unittest.main()
