@@ -13,7 +13,7 @@ class Protocol(unittest.TestCase):
         verify_package();p=read(ROOT/'protocol.json');total=0
         for task,spec in p['datasets'].items():
             golden=data(task);self.assertEqual(len(golden),spec['n']);total+=len(golden)
-            for evidence in ['golden_evidence']+(['retrieval_evidence'] if task in p['groundedness'] else []):
+            for evidence in ['golden_evidence']:
                 raw=source(task,evidence);rows=data(task,raw)
                 self.assertEqual([r['source_id'] for r in rows],[r['source_id'] for r in golden])
                 for g,r in zip(golden,rows):
@@ -27,7 +27,7 @@ class Protocol(unittest.TestCase):
                     for key in ['context','completion','question','target','answers']:self.assertEqual(a.get(key),b.get(key))
         self.assertEqual(total,85808)
     def test_no_universal_filter_and_correct_scope(self):
-        p=read(ROOT/'protocol.json');self.assertEqual(p['scope']['total_cells'],208)
+        p=read(ROOT/'protocol.json');self.assertEqual(p['scope']['total_cells'],112)
         self.assertEqual(p['decoding']['max_answer_tokens'],32)
         with self.assertRaises(ValueError):source('zsre','retrieval_evidence')
     def test_fallback_and_salvage(self):

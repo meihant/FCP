@@ -14,7 +14,7 @@ from lmlm.index.embed import extract_retriever_embeddings
 from lmlm.index.core import DenseIndex,IndexConfig,IndexEntry
 from inference import System,BoundedGenerator
 from audited_batch import BatchSystem
-from protocol import text_sha,completion_prompts,GOLDEN_PROMPT_POLICY
+from protocol import text_sha,golden_prompts,GOLDEN_PROMPT_POLICY
 import os
 
 class OnlineAnnotator(MLMAnnotator):
@@ -83,12 +83,12 @@ class OnlineSystem:
         assert len(contexts)==len(completions)==len(identities)
         torch.cuda.synchronize();start=time.perf_counter()
         indexes,audit,times=self.prepare_indexes(contexts,identities)
-        prompts=completion_prompts(completions)
+        prompts=golden_prompts(contexts,completions)
         t=time.perf_counter();answers=self.batched.generate(prompts,indexes=indexes)
         torch.cuda.synchronize();times['retrieval_injection_generation_seconds']=time.perf_counter()-t
         times['seconds']=time.perf_counter()-start
         for index,a in zip(indexes,answers):
             assert all(h['metadata']['question_index_id']==index.identity for h in a['retrieved'])
         for item,prompt in zip(audit,prompts):
-            item.update(prompt_policy=GOLDEN_PROMPT_POLICY,generation_prompt_sha256=text_sha(prompt),context_usage='index_only')
+            item.update(prompt_policy=GOLDEN_PROMPT_POLICY,generation_prompt_sha256=text_sha(prompt),context_usage='generation_and_index')
         return answers,audit,times

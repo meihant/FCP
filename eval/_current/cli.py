@@ -6,6 +6,7 @@ from benchmark_data import completion_version
 
 def source(task,suite,method='vanilla'):
     registry=read(ROOT/'protocol.json')
+    if suite not in registry.get('enabled_suites',['golden_evidence']):raise ValueError('Evidence suite is disabled: '+suite)
     if suite=='retrieval_evidence' and task not in registry['groundedness']:
         raise ValueError('Retrieval evidence is defined only for the six Groundedness datasets')
     name=('retrieval_fcp' if method=='fcp' else 'retrieval_evaluation') if suite=='retrieval_evidence' else 'evaluation'
@@ -17,8 +18,8 @@ def verify_package():
 
 def preprocess(task):
     p=argparse.ArgumentParser(allow_abbrev=False,description='Materialize frozen inputs, regenerate FCP triples/KLLM maps, or retrieve evidence.')
-    p.add_argument('--stage',choices=['materialize','extract','anonymize','summarize','retrieve'],default='materialize')
-    p.add_argument('--suite',choices=['golden_evidence','retrieval_evidence'],default='golden_evidence')
+    p.add_argument('--stage',choices=['materialize','extract','anonymize','summarize'],default='materialize')
+    p.add_argument('--suite',choices=['golden_evidence'],default='golden_evidence')
     p.add_argument('--method',choices=['vanilla','fcp','kllm','colmlm'],default='vanilla')
     p.add_argument('--data',type=Path);p.add_argument('--output',type=Path)
     a,rest=p.parse_known_args();verify_package()
@@ -48,7 +49,7 @@ def generation(task):
     p=argparse.ArgumentParser(description='BF16, greedy, KV cache, batch 32, at most 32 answer tokens; 4096 total window.')
     p.add_argument('--method',required=True,choices=['vanilla','fcp','kllm','colmlm'])
     p.add_argument('--architecture',required=True,choices=['smollm360m','smollm135m','smollm17b','gemma1b'])
-    p.add_argument('--suite',choices=['golden_evidence','retrieval_evidence'],default='golden_evidence')
+    p.add_argument('--suite',choices=['golden_evidence'],default='golden_evidence')
     p.add_argument('--checkpoint',required=True,type=Path);p.add_argument('--out',required=True,type=Path)
     p.add_argument('--data',type=Path);p.add_argument('--anonymous-data',type=Path)
     p.add_argument('--vendor-src',type=Path);p.add_argument('--annotator-model',type=Path)
@@ -82,7 +83,7 @@ def generation(task):
 def evaluation(task):
     p=argparse.ArgumentParser(description='Score all predictions in source order; no model/judge requests.')
     p.add_argument('predictions',type=Path);p.add_argument('--data',type=Path)
-    p.add_argument('--suite',choices=['golden_evidence','retrieval_evidence'],default='golden_evidence')
+    p.add_argument('--suite',choices=['golden_evidence'],default='golden_evidence')
     p.add_argument('--output',type=Path)
     a=p.parse_args();verify_package();src=a.data or source(task,a.suite)
     rows=data(task,src);pp=lines(a.predictions);result=rescore(task,pp,rows)
