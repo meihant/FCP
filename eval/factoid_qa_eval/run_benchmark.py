@@ -1,0 +1,172 @@
+"""Run shared preparation, generation and scoring for the Groundedness matrix."""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from eval.share import EVALUATION_ROOT, get_evaluation_code_identity, hash_file, read_json, write_json
+from eval.factoid_qa_eval.prepare_dataset import add_hub_arguments, load_benchmark_arguments
+
+ARCHITECTURES = ('smollm360m', 'smollm135m', 'smollm17b', 'gemma1b')
+METHODS = ('vanilla', 'kllm', 'colmlm', 'fcp')
+GROUNDEDNESS = tuple(read_json(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json')['groundedness'])
+
+
+def benchmark_cells(datasets=GROUNDEDNESS, architectures=ARCHITECTURES, methods=METHODS):
+    """Enumerate the comparison. Inputs: dataset/architecture/method names. Outputs: cell dictionaries."""
+    return [dict(dataset=d, architecture=a, method=m) for d in datasets for m in methods for a in architectures]
+
+
+def hub_arguments(args):
+    """Forward the pinned data source. Inputs: parsed arguments. Outputs: CLI arguments."""
+    result = []
+    for key in ('repo_id', 'repo_type', 'revision', 'prefix', 'cache_dir'):
+        value = getattr(args, key)
+        if value is not None:
+            result += ['--' + key.replace('_', '-'), str(value)]
+    if args.local_files_only:
+        result += ['--local-files-only']
+    return result
+
+
+def run_recorded_stage(command, output):
+    """Execute an existing entry point. Inputs: argv and stage folder. Outputs: command/status receipts."""
+    write_json(output / 'COMMAND.json', command)
+    write_json(output / 'STATUS.json', dict(stage='running', job=os.environ.get('SLURM_JOB_ID')))
+    try:
+        subprocess.run(command, check=True)
+    except BaseException as error:
+        write_json(output / 'STATUS.json', dict(stage='failed', error=str(error)))
+        raise
+    write_json(output / 'STATUS.json', dict(stage='completed'))
+
+
+def prepare_shared_representations(args, config, dataset, method):
+    """Prepare once for all architectures. Inputs: data source/assets/method. Outputs: checked cache folder."""
+    folder = args.out / 'representations' / dataset / method
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / 'prepare.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        command = [sys.executable, '-B', str(EVALUATION_ROOT / 'factoid_qa_eval/prepare_dataset.py'),
+                   'representations', '--dataset', dataset, '--method', method, '--out', str(folder)] + hub_arguments(args)
+        if method == 'fcp':
+            extractor = Path(config['extractor'])
+            command += ['--extractor', str(extractor), '--chunk-tokenizer', str(extractor / 'tokenizer.json')]
+        else:
+            command += ['--ner-model', config['ner_model']]
+        # This entry point runs actual 32-row extraction/NER smoke before full preparation.
+        run_recorded_stage(command, folder)
+        ready = read_json(folder / 'READY.json')
+        if not ready['passed'] or ready.get('smoke') or hash_file(folder / 'rows.json') != ready['sha256']:
+            raise ValueError('Incomplete shared representations')
+    return folder
+
+
+def run_benchmark_dataset(args, config, dataset):
+    """Evaluate one dataset. Inputs: CLI options/assets/dataset. Outputs: smoke-gated cell scores."""
+    public, receipt = load_benchmark_arguments(args, dataset)
+    args.revision = receipt['revision']
+    identity = dict(code=get_evaluation_code_identity(), config=config, data=receipt,
+                    architectures=args.architectures, methods=args.methods, max_answer_tokens=32)
+    folder = args.out / dataset
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / 'dataset.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        identity_file = folder / 'IDENTITY.json'
+        if identity_file.exists() and read_json(identity_file) != identity:
+            raise ValueError('Dataset run configuration changed; choose a new output directory')
+        write_json(identity_file, identity)
+        for method in args.methods:
+            representations = prepare_shared_representations(args, config, dataset, method) if method in ('fcp', 'kllm') else None
+            for architecture in args.architectures:
+                checkpoint = Path(config['models'][architecture][method]).resolve()
+                for name, expected in config.get('model_hashes', {}).get(architecture, {}).get(method, {}).items():
+                    if hash_file(checkpoint / name) != expected:
+                        raise ValueError('Checkpoint changed: ' + str(checkpoint / name))
+                output = folder / architecture / method
+                command = [sys.executable, '-B', str(EVALUATION_ROOT / 'generation.py'), '--dataset', dataset,
+                           '--method', method, '--architecture', architecture, '--checkpoint', str(checkpoint),
+                           '--out', str(output)] + hub_arguments(args)
+                if representations:
+                    command += ['--representations', str(representations)]
+                if method == 'colmlm':
+                    command += ['--vendor-src', config['vendor_src'], '--annotator-model', config['annotator_model']]
+                # Generation itself enforces actual GPU smoke, identical resume, then full decoding/scoring.
+                run_recorded_stage(command, output)
+                score = read_json(output / 'score.json')
+                smoke = read_json(output / 'smoke/SMOKE_PASSED.json')
+                if not smoke['passed'] or smoke['identity'] != read_json(output / 'run_identity.json'):
+                    raise ValueError('Missing matching GPU smoke')
+                if score['smoke'] or score['n'] != len(public) or score['data'] != receipt:
+                    raise ValueError('Scored a different benchmark population')
+                if score['predictions_sha256'] != hash_file(output / 'predictions.jsonl'):
+                    raise ValueError('Prediction checksum mismatch')
+                write_json(output / 'CELL_COMPLETE.json', dict(passed=True, dataset=dataset, architecture=architecture,
+                           method=method, score=score, identity=identity, smoke_passed=True))
+
+
+def collect_benchmark_scores(args):
+    """Aggregate complete comparisons only. Inputs: output and selected matrix. Outputs: summary with complete-group means."""
+    cells, missing = [], []
+    current_code = get_evaluation_code_identity()
+    for cell in benchmark_cells(args.datasets, args.architectures, args.methods):
+        output = args.out / cell['dataset'] / cell['architecture'] / cell['method']
+        path = output / 'CELL_COMPLETE.json'
+        if not path.exists():
+            missing.append(cell)
+            continue
+        item = read_json(path)
+        if not item['passed'] or any(item[key] != value for key, value in cell.items()):
+            raise ValueError('Cell receipt mismatch')
+        if item['identity']['code'] != current_code or item['identity']['config'] != read_json(args.config):
+            raise ValueError('Mixed code or checkpoint configuration')
+        if item['score']['predictions_sha256'] != hash_file(output / 'predictions.jsonl'):
+            raise ValueError('Predictions changed after scoring')
+        cells.append(item)
+    means = {}
+    if not missing and set(args.datasets) == set(GROUNDEDNESS):
+        sources = {(x['score']['data']['repo_id'], x['score']['data']['revision'], x['score']['data']['prefix']) for x in cells}
+        if len(sources) != 1:
+            raise ValueError('Mixed benchmark releases')
+        for architecture in args.architectures:
+            means[architecture] = {method: sum(x['score']['alias_hit_percent'] for x in cells
+                                      if x['architecture'] == architecture and x['method'] == method) / len(GROUNDEDNESS)
+                                   for method in args.methods}
+    summary = dict(complete=not missing, completed=len(cells), expected=len(cells)+len(missing),
+                   groundedness_macro_percent=means, cells=cells, missing=missing)
+    write_json(args.out / 'summary.json', summary)
+    return summary
+
+
+def main(argv=None):
+    """Run or collect the matrix. Inputs: CLI arguments and portable asset JSON. Outputs: reusable benchmark artifacts."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', type=Path, required=True, help='JSON: models[architecture][method], extractor, ner_model, vendor_src, annotator_model')
+    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--datasets', nargs='+', choices=GROUNDEDNESS, default=list(GROUNDEDNESS))
+    parser.add_argument('--architectures', nargs='+', choices=ARCHITECTURES, default=list(ARCHITECTURES))
+    parser.add_argument('--methods', nargs='+', choices=METHODS, default=list(METHODS))
+    parser.add_argument('--collect', action='store_true')
+    add_hub_arguments(parser)
+    args = parser.parse_args(argv)
+    for names in (args.datasets, args.architectures, args.methods):
+        if len(names) != len(set(names)):
+            parser.error('Duplicate matrix entries')
+    if args.collect:
+        summary = collect_benchmark_scores(args)
+        print(f"Completed {summary['completed']}/{summary['expected']}", flush=True)
+        if not summary['complete']:
+            raise SystemExit(1)
+    else:
+        config = read_json(args.config)
+        for dataset in args.datasets:
+            run_benchmark_dataset(args, config, dataset)
+
+
+if __name__ == '__main__':
+    main()

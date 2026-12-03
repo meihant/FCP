@@ -772,7 +772,7 @@ Outputs: No return value; apply the documented operation to the supplied state o
     if [r['source_id'] for r in values] != [r['source_id'] for r in rows]:
         raise ValueError('Representation population mismatch')
     write_json(a.out / 'rows.json', values)
-    write_json(ready, dict(passed=True, identity=identity, chunk_tokenizer_sha256=hash_file(a.chunk_tokenizer) if a.method == 'fcp' else None, dataset=a.dataset, method=a.method, n=len(values), smoke=a.smoke, data_sha256=receipt['data_sha256'], sha256=hash_file(a.out / 'rows.json'), labels_in_requests=False))
+    write_json(ready, dict(passed=True, identity=identity, chunk_tokenizer_sha256=hash_file(a.chunk_tokenizer) if a.method == 'fcp' else None, merge_policy=read_json(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json')['extraction']['merge_policy'] if a.method == 'fcp' else None, dataset=a.dataset, method=a.method, n=len(values), smoke=a.smoke, data_sha256=receipt['data_sha256'], sha256=hash_file(a.out / 'rows.json'), labels_in_requests=False))
 
 def build_preprocessing_parser():
     """Build preprocessing parser.

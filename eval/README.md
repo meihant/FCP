@@ -26,7 +26,9 @@ extracts triples; `prepare_evidence.py` builds method representations;
 scoring; `share.py` contains common runtime, prompt and checkpoint helpers.
 `factoid_qa_eval/prepare_dataset.py` owns dataset preparation and release settings.
 Extraction and 512-token chunking both use the Qwen3-8B tokenizer. Old FCP
-representations must be rebuilt when their chunk-tokenizer hash differs.
+representations must be rebuilt when their chunk-tokenizer hash or merge policy differs.
+Chunk triples are concatenated in evidence order without deduplication. A retried
+chunk contributes only its last nonempty attempt; raw attempts remain available.
 
 ```bash
 python eval/factoid_qa_eval/prepare_dataset.py --help
@@ -37,3 +39,21 @@ python eval/evaluation.py "$FCP_WORK_DIR/nq-fcp/predictions.jsonl"
 Batch evaluation reads a pinned golden-evidence HF release. Full generation
 requires its own GPU smoke and resume check. CPU regression checks:
 `python -B -m unittest discover -s eval/tests -v`.
+
+Run all six Groundedness datasets, four architectures and four methods with:
+
+```bash
+python eval/factoid_qa_eval/run_benchmark.py --config "$FCP_WORK_DIR/assets.json" --out "$FCP_WORK_DIR/results"
+python eval/factoid_qa_eval/run_benchmark.py --config "$FCP_WORK_DIR/assets.json" --out "$FCP_WORK_DIR/results" --collect
+```
+
+`assets.json` supplies local `models[architecture][method]` checkpoint paths,
+`extractor` (Qwen3-8B directory), `ner_model` (Flair checkpoint), `vendor_src`
+(the upstream Co-LMLM `src` directory) and `annotator_model`. Architecture keys
+are `smollm360m`, `smollm135m`, `smollm17b`, `gemma1b`; method keys are
+`vanilla`, `kllm`, `colmlm`, `fcp`. Optional `model_hashes` pins checkpoint files.
+Use `--datasets nq` to schedule a single dataset independently. FCP extraction
+and KLLM anonymization run once per dataset and are shared across architectures.
+Existing preparation and generation entry points enforce real runtime smoke;
+generation also checks resume before full evaluation. The collector reports
+macro means only for complete six-dataset comparisons from the same release.

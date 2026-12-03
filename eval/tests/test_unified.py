@@ -126,6 +126,7 @@ class QueryGuidedExtraction(unittest.TestCase):
             self.assertIn('QUESTION:\nAlice was born in',rendered)
             self.assertNotIn('SECRET_LABEL',rendered)
         self.assertFalse(rows[0]['extraction_failed'])
+        self.assertEqual(rows[0]['triples'].count('[Start]'), 3)  # Repeated facts/chunks survive, retry copies do not.
         self.assertNotIn('triples',source)
         self.assertGreaterEqual(seconds,0)
 
@@ -266,6 +267,6 @@ class SharedEvaluation(unittest.TestCase):
         code=get_evaluation_code_identity()
         for name in ['query_guided_triple_extraction_pipeline','prepare_evidence','generation','evaluation','share']:
             self.assertIn('eval/'+name+'.py',code)
-        self.assertEqual({p.name for p in ROOT.iterdir() if p.is_file()}, {'prepare_dataset.py','protocol.json','defaults.json'})
+        self.assertEqual({p.name for p in ROOT.iterdir() if p.is_file()}, {'prepare_dataset.py','run_benchmark.py','protocol.json','defaults.json'})
 
 if __name__=='__main__':unittest.main()
