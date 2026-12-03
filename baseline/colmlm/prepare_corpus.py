@@ -95,6 +95,7 @@ def encode_document_fragment(chunks, tokenizer, document_end):
 
 Inputs: chunks: ordered source and annotation chunks; tokenizer: shared tokenizer; document_end: verified final boundary.
 Outputs: Training sample containing token IDs, masked labels and aligned annotation metadata."""
+    tokenizer = shared.document_content_tokenizer(tokenizer)
     from lmlm.colmlm.tokenizer_utils import tokenize_sample
     annotated = ''.join((chunk['col_text'] for chunk in chunks))
     previous_eos = tokenizer.eos_token

@@ -107,4 +107,38 @@ class PublicEntrypointTests(unittest.TestCase):
                 code.write_text('changed')
                 with self.assertRaises(AssertionError):entrypoints.verify_pinned_runtime(manifest)
 
+
+class LiteralEndTests(unittest.TestCase):
+    def test_literal_end_preserves_text_and_only_real_end_is_special(self):
+        """Check reserved-marker safety. Inputs: content with literal end markers. Outputs: exact text and one real ending."""
+        class Tokenizer:
+            def convert_tokens_to_ids(self, text):
+                """Resolve the ending. Inputs: token spelling. Outputs: reserved ID."""
+                return 999
+            def __call__(self, text, **kwargs):
+                """Encode a synthetic alphabet. Inputs: text/batch. Outputs: IDs and masks."""
+                if isinstance(text,list):
+                    values=[self(x) for x in text]
+                    return {k:[v[k] for v in values] for k in values[0]}
+                ids=[]
+                while text:
+                    if text.startswith('<end>'):ids.append(999);text=text[5:]
+                    else:ids.append(ord(text[0]));text=text[1:]
+                return dict(input_ids=ids,attention_mask=[1]*len(ids))
+            def encode(self,text,**kwargs):
+                """Encode text. Inputs: content. Outputs: token IDs."""
+                return self(text,**kwargs)['input_ids']
+        from baseline.vanilla.prepare_corpus import encode_document_fragment
+        tok=Tokenizer();text='before <end> after <end>'
+        for terminal in (False,True):
+            sample=encode_document_fragment([dict(text=text)],tok,terminal)
+            self.assertEqual(sample['input_ids'].count(999),int(terminal))
+            body=sample['input_ids'][:-1] if terminal else sample['input_ids']
+            self.assertEqual(''.join(map(chr,body)),text)
+            self.assertEqual(len(sample['input_ids']),len(sample['labels']))
+        protected=document_content_tokenizer(tok)
+        batch=protected(['<end>','short'],truncation=True,max_length=3)
+        self.assertEqual([len(x) for x in batch['input_ids']],[3,3])
+        self.assertEqual(batch['attention_mask'],[[1,1,1],[1,1,1]])
+
 if __name__=='__main__':unittest.main()

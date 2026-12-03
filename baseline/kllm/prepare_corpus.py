@@ -104,6 +104,7 @@ def encode_document_fragment(chunks, tokenizer, document_end):
 
 Inputs: chunks: ordered source and annotation chunks; tokenizer: shared tokenizer; document_end: verified final boundary.
 Outputs: Training sample containing token IDs, masked labels and aligned annotation metadata."""
+    tokenizer = shared.document_content_tokenizer(tokenizer)
     text = tokenizer.encode(''.join((chunk['kllm_text'] for chunk in chunks)), add_special_tokens=False)
     ending = [tokenizer.convert_tokens_to_ids('<end>')] if document_end else []
     return shared.encode_causal_sample(text + ending)

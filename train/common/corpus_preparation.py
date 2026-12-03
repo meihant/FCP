@@ -596,6 +596,71 @@ Outputs: No return value; apply the documented operation to the supplied state o
         offset = end
     assert ''.join((r['text'] for r in units)) == doc['text']
 
+class DocumentContentTokenizer:
+    """Encode literal <end> text as ordinary tokens while retaining structural token IDs."""
+
+    def __init__(self, tokenizer):
+        """Configure content encoding. Inputs: shared tokenizer. Outputs: a transparent tokenizer wrapper."""
+        object.__setattr__(self, '_original', tokenizer)
+        object.__setattr__(self, '_end_id', tokenizer.convert_tokens_to_ids('<end>'))
+        literal = tokenizer.encode('<', add_special_tokens=False) + tokenizer.encode('end>', add_special_tokens=False)
+        if self._end_id in literal:
+            raise ValueError('Literal document-end spelling must use ordinary tokens')
+        object.__setattr__(self, '_literal_ids', literal)
+
+    def __getattr__(self, name):
+        """Preserve tokenizer metadata. Inputs: attribute name. Outputs: original attribute."""
+        return getattr(self._original, name)
+
+    def __setattr__(self, name, value):
+        """Forward temporary tokenizer settings. Inputs: attribute/value. Outputs: updated original tokenizer."""
+        setattr(self._original, name, value)
+
+    def __call__(self, text, **kwargs):
+        """Escape reserved endings before masks are built. Inputs: text or text batch. Outputs: aligned encodings."""
+        if kwargs.get('return_tensors'):
+            raise ValueError('Training preprocessing expects list encodings, not tensors')
+        texts = text if isinstance(text, (list, tuple)) else [text]
+        if all('<end>' not in value for value in texts):
+            return self._original(text, **kwargs)
+        settings = dict(kwargs)
+        truncate = settings.pop('truncation', False)
+        maximum = settings.pop('max_length', None)
+        encoded = self._original(text, truncation=False, **settings)
+        batched = isinstance(text, (list, tuple))
+        count = len(text) if batched else 1
+        result = {key: [] for key in encoded}
+        for index in range(count):
+            row = {key: value[index] if batched else value for key, value in encoded.items()}
+            expanded = {key: [] for key in row}
+            for position, token in enumerate(row['input_ids']):
+                replacements = self._literal_ids if token == self._end_id else [token]
+                for key, values in row.items():
+                    if key == 'input_ids':
+                        expanded[key].extend(replacements)
+                    elif key == 'special_tokens_mask' and token == self._end_id:
+                        expanded[key].extend([0] * len(replacements))
+                    else:
+                        expanded[key].extend([values[position]] * len(replacements))
+            if truncate and maximum is not None:
+                expanded = {key: values[:maximum] for key, values in expanded.items()}
+            for key in result:
+                result[key].append(expanded[key])
+        return result if batched else {key: value[0] for key, value in result.items()}
+
+    def encode(self, text, **kwargs):
+        """Encode content with no reserved end ID. Inputs: text/options. Outputs: token ID list."""
+        kwargs.setdefault('return_attention_mask', False)
+        return self(text, **kwargs)['input_ids']
+
+
+def document_content_tokenizer(tokenizer):
+    """Protect literal end spellings. Inputs: original or wrapped tokenizer. Outputs: reusable content tokenizer."""
+    if isinstance(tokenizer, DocumentContentTokenizer):
+        return tokenizer
+    return DocumentContentTokenizer(tokenizer)
+
+
 def encode_causal_sample(ids, prefix=0):
     """Encode causal sample.
 
@@ -668,7 +733,7 @@ Outputs: No return value; apply the documented operation to the supplied state o
     started_code = get_preprocessing_code_identity()
     from transformers import AutoTokenizer
     download_source_shard(index, methods)
-    tok = AutoTokenizer.from_pretrained(ROOT / 'tokenizer', local_files_only=True)
+    tok = document_content_tokenizer(AutoTokenizer.from_pretrained(ROOT / 'tokenizer', local_files_only=True))
     native = AutoTokenizer.from_pretrained(ROOT / 'native', local_files_only=True)
     budget = read_json(ROOT / 'archive/datasets/FCP-20B/source2b/source_READY.json')
     sm = budget['shards'][index]
