@@ -7,6 +7,17 @@ from baseline.colmlm.prepare_corpus import restore_colmlm, FACT
 from baseline.kllm.prepare_corpus import restore_kllm, recover_kllm_spans
 
 class ProtocolTests(unittest.TestCase):
+    def test_native_bos_prefix_and_first_content_label(self):
+        """Check native BOS handling. Inputs: two tokenizer policies. Outputs: preserved causal labels."""
+        from types import SimpleNamespace
+        native = SimpleNamespace(add_bos_token=True, bos_token_id=2)
+        smol = SimpleNamespace(add_bos_token=False, bos_token_id=0)
+        self.assertEqual(document_bos_prefix(native), [2])
+        self.assertEqual(document_bos_prefix(smol), [])
+        prefix = document_bos_prefix(native)
+        sample = encode_causal_sample(prefix + [7, 8], len(prefix))
+        self.assertEqual(sample['labels'], [-100, 7, 8])
+
     def test_ten_k_document_triples_stay_local_duplicates_survive(self):
         units=[dict(source_row=i,body=[i]*512,facts=['duplicate',str(i)]) for i in range(20)]
         def render(group,end):

@@ -109,9 +109,11 @@ Outputs: Training sample containing token IDs, masked labels and aligned annotat
     for index, question in enumerate(encoded.question_input_ids):
         sample['fact_to_question_idx'].append(len(sample['question_input_ids']) if question else -1)
         if question:
+            prefix = shared.document_bos_prefix(tokenizer)
+            question = prefix + list(question[:-1])[:127 - len(prefix)] + [question[-1]]
             sample['question_input_ids'].append(question)
-            sample['question_attention_masks'].append(encoded.question_attention_masks[index])
-            sample['question_fact_q_positions'].append(encoded.question_fact_q_positions[index])
+            sample['question_attention_masks'].append([1] * len(question))
+            sample['question_fact_q_positions'].append(len(question) - 1)
     ending = [tokenizer.convert_tokens_to_ids('<end>')] if document_end else []
     sample['input_ids'] += ending
     sample['labels'] += ending

@@ -71,3 +71,5 @@ state; published inference releases exclude optimizer/RNG state. Future 1.7B and
 Gemma runs require their own GPU smoke; no completed GPU validation is implied.
 
 Tests: `python -m unittest discover -s tests -p 'test_training8k.py' -v`.
+
+For a new Gemma corpus, add `--tokenizer-model google/gemma-3-1b-pt` to the preprocessing command and use a separate output directory. Source-budget counting remains SmolLM2 for identical source selection. Gemma adds a native BOS per document fragment and Co-LMLM question; `<end>` marks only a verified original-document end. Existing verified tokenizers can be reused through their corpus protocol.

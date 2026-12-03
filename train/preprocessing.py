@@ -56,7 +56,7 @@ Inputs: chunks: ordered source and annotation chunks; tokenizer: shared tokenize
 Outputs: Training sample containing token IDs, masked labels and aligned annotation metadata."""
     tokenizer = shared.document_content_tokenizer(tokenizer)
     triples = '\n'.join((chunk['facts'] for chunk in chunks))
-    prefix = tokenizer.encode(build_reconstruction_prompt(triples), add_special_tokens=False)
+    prefix = shared.document_bos_prefix(tokenizer) + tokenizer.encode(build_reconstruction_prompt(triples), add_special_tokens=False)
     text = tokenizer.encode(''.join((chunk['text'] for chunk in chunks)), add_special_tokens=False)
     ending = [tokenizer.convert_tokens_to_ids('<end>')] if document_end else []
     return shared.encode_causal_sample(prefix + text + ending, len(prefix))

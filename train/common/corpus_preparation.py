@@ -114,6 +114,13 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         identity = RUNTIME['tokenizer_identity']
         assert all((hash_file(ROOT / 'tokenizer' / n) == h for n, h in identity['files'].items()))
         return identity
+    protocol = read_json(ROOT / 'protocol.json') if (ROOT / 'protocol.json').exists() else {}
+    if 'tokenizer' in protocol:
+        identity = protocol['tokenizer']
+        assert all(hash_file(ROOT / 'tokenizer' / name) == digest for name, digest in identity['files'].items())
+        counter = identity.get('source_counter_sha256', identity.get('native_sha256'))
+        assert counter == hash_file(ROOT / 'native/tokenizer.json')
+        return identity
     return dict(files={name: hash_file(ROOT / 'tokenizer' / name) for name in ['tokenizer.json', 'tokenizer_config.json']}, native_sha256=hash_file(ROOT / 'native/tokenizer.json'), window=WINDOW, reusable_model_sizes=['135M', '360M', '1.7B'])
 DEFAULT_HYPERPARAMETERS = dict(C)
 
@@ -129,6 +136,9 @@ Outputs: No return value; apply the documented operation to the supplied state o
     RUNTIME = read_json(os.environ['FCP_RUNTIME_CONFIG']) if os.environ.get('FCP_RUNTIME_CONFIG') else None
     C.clear()
     C.update(DEFAULT_HYPERPARAMETERS)
+    if (ROOT / 'protocol.json').exists():
+        protocol = read_json(ROOT / 'protocol.json')
+        C.update({key: protocol[key] for key in DEFAULT_HYPERPARAMETERS if key in protocol})
     if RUNTIME:
         C.update(RUNTIME['hyperparameters'])
     resolve_colmlm_source(VENDOR)
@@ -375,11 +385,11 @@ Inputs: name, digest
 Outputs: Return the computed result; invalid inputs raise an exception."""
     return download_verified_file(f'https://huggingface.co/{ARCHIVE}/resolve/{REVISION}/{name}', ROOT / 'archive' / name, digest)
 
-def initialize_training_assets():
+def initialize_training_assets(tokenizer_model=None):
     """Initialize training assets.
 
-Inputs: No explicit arguments; use the configured runtime state.
-Outputs: No return value; apply the documented operation to the supplied state or output files."""
+Inputs: optional target tokenizer Hub ID or local directory; source counting remains SmolLM2.
+Outputs: verified source manifests, target tokenizer, architecture and protocol files."""
     from baseline.kllm.prepare_corpus import KLLM_SPECIAL_TOKENS
     for name in ['FCP-20B/readable/manifest.json', 'FCP-20B/source2b/source_READY.json', 'Co-LMLM-20B/manifest.json', 'KLLM-20B/manifest.json']:
         download_archive_file('datasets/' + name)
@@ -390,16 +400,30 @@ Outputs: No return value; apply the documented operation to the supplied state o
         name = entry['rfilename']
         if name in ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json', 'added_tokens.json', 'vocab.json', 'merges.txt']:
             download_verified_file(f"https://huggingface.co/HuggingFaceTB/SmolLM2-360M/resolve/{info['sha']}/{name}", native / name)
-    from transformers import AutoTokenizer
-    tok = AutoTokenizer.from_pretrained(native, local_files_only=True)
+    from transformers import AutoConfig, AutoTokenizer
+    target = tokenizer_model or str(native)
+    tok = AutoTokenizer.from_pretrained(target)
+    base_tokenizer_sha256 = hashlib.sha256(tok.backend_tokenizer.to_str().encode()).hexdigest()
     tok.add_special_tokens({'additional_special_tokens': ['<end>', '<FACT>', '</FACT>', '<FACT-q>', '<|im_start|>', '<|im_end|>'] + list(KLLM_SPECIAL_TOKENS)})
     tok.eos_token = '<end>'
-    tok.pad_token = '<|endoftext|>'
+    if not tokenizer_model:
+        tok.pad_token = '<|endoftext|>'
+    elif tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    tok.model_max_length = WINDOW
     tok.save_pretrained(ROOT / 'tokenizer')
-    cfg = read_json(native / 'config.json')
+    cfg = AutoConfig.from_pretrained(target).to_dict() if tokenizer_model else read_json(native / 'config.json')
     cfg.update(max_position_embeddings=WINDOW, eos_token_id=tok.eos_token_id, pad_token_id=tok.pad_token_id, use_cache=False)
     write_json(ROOT / 'architecture/config.json', cfg)
-    write_json(ROOT / 'protocol.json', dict(C, archive=ARCHIVE, revision=REVISION, native_revision=info['sha'], tokenizer_sha256=hash_file(ROOT / 'tokenizer/tokenizer.json')))
+    selected = dict(C)
+    if tokenizer_model:
+        selected['model'] = cfg.get('_name_or_path', tokenizer_model)
+    compatible = ['135M', '360M', '1.7B'] if not tokenizer_model else [str(tokenizer_model)]
+    identity = dict(files={name: hash_file(ROOT / 'tokenizer' / name) for name in ['tokenizer.json', 'tokenizer_config.json']},
+                    source_counter_sha256=hash_file(native / 'tokenizer.json'), window=WINDOW,
+                    reusable_models=compatible, base_tokenizer_sha256=base_tokenizer_sha256)
+    write_json(ROOT / 'protocol.json', dict(selected, archive=ARCHIVE, revision=REVISION, native_revision=info['sha'], tokenizer=identity))
+    C.update(selected)
     print('BOOTSTRAP_READY', flush=True)
 
 def download_source_shard(index, methods=METHODS):
@@ -661,6 +685,11 @@ def document_content_tokenizer(tokenizer):
     return DocumentContentTokenizer(tokenizer)
 
 
+def document_bos_prefix(tokenizer):
+    """Return the native fragment prefix. Inputs: tokenizer. Outputs: BOS IDs or an empty list."""
+    return [tokenizer.bos_token_id] if getattr(tokenizer, 'add_bos_token', False) and tokenizer.bos_token_id is not None else []
+
+
 def encode_causal_sample(ids, prefix=0):
     """Encode causal sample.
 
@@ -848,7 +877,9 @@ Outputs: No return value; apply the documented operation to the supplied state o
             nsteps = len(get_distributed_step_ranges(n))
             segments.append(dict(segment=i, packs=n, start_step=step, end_step=step + nsteps, chunks=selected, records=sum((c['records'] for c in selected)), source_tokens=sum((c['source_tokens'] for c in selected)), training_tokens=sum((c['training_tokens'] for c in selected)), ends=sum((c['ends'] for c in selected))))
             step += nsteps
-        write_json(ROOT / m / 'READY.json', dict(passed=True, method=m, code=get_preprocessing_code_identity(), segments=segments, total_steps=step, records=budget['rows'], hyperparameters=C, tokenizer=get_tokenizer_identity(), reusable_model_sizes=['135M', '360M', '1.7B']))
+        identity = get_tokenizer_identity()
+        compatible = {key: identity[key] for key in ['reusable_models', 'reusable_model_sizes'] if key in identity}
+        write_json(ROOT / m / 'READY.json', dict(passed=True, method=m, code=get_preprocessing_code_identity(), segments=segments, total_steps=step, records=budget['rows'], hyperparameters=C, tokenizer=identity, **compatible))
     write_json(ROOT / (f'{method}_DATA_READY.json' if method else 'DATA_READY.json'), dict(passed=True, code=get_preprocessing_code_identity(), rows=budget['rows'], audits=[r['audit'] for r in reports]))
 REPOSITORY = PROJECT
 
@@ -892,7 +923,7 @@ def prepare_shard_worker(item):
 
 Inputs: item
 Outputs: Return the computed result; invalid inputs raise an exception."""
-    configure_import_paths()
+    configure_training_paths()
     index, method, limit = item
     prepare_training_shard(index, limit, method)
     return index
@@ -904,6 +935,7 @@ Inputs: method: input representation selected by its public entrypoint.
 Outputs: No return value; write packed shards and integrity receipts under the configured work directory."""
     parser = argparse.ArgumentParser(description=f'{method}: download, restore, tokenize and best-fit pack to 8192')
     parser.add_argument('--output-dir', type=Path, required=True)
+    parser.add_argument('--tokenizer-model', help='Target tokenizer Hub ID/local directory for a new corpus; source-token counting stays SmolLM2')
     parser.add_argument('--stage', choices=['all', 'download', 'prepare', 'finalize'], default='all')
     parser.add_argument('--shards', help='Comma-separated source shard indices')
     parser.add_argument('--limit', type=int, default=0)
@@ -915,7 +947,7 @@ Outputs: No return value; write packed shards and integrity receipts under the c
     configure_training_paths()
     if args.stage in ['all', 'download']:
         if not (ROOT / 'protocol.json').exists():
-            initialize_training_assets()
+            initialize_training_assets(args.tokenizer_model)
     budget = read_json(ROOT / 'archive/datasets/FCP-20B/source2b/source_READY.json')
     full = [s['shard'] for s in budget['shards'] if s['start_row'] < budget['rows']]
     indices = [int(x) for x in args.shards.split(',')] if args.shards else full

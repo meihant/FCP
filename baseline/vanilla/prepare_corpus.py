@@ -23,7 +23,8 @@ Outputs: Training sample containing token IDs, masked labels and aligned annotat
     tokenizer = shared.document_content_tokenizer(tokenizer)
     text = tokenizer.encode(''.join((chunk['text'] for chunk in chunks)), add_special_tokens=False)
     ending = [tokenizer.convert_tokens_to_ids('<end>')] if document_end else []
-    return shared.encode_causal_sample(text + ending)
+    prefix = shared.document_bos_prefix(tokenizer)
+    return shared.encode_causal_sample(prefix + text + ending, len(prefix))
 
 def preprocess_vanilla_corpus():
     """Preprocess vanilla corpus.

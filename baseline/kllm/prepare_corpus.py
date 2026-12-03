@@ -107,7 +107,8 @@ Outputs: Training sample containing token IDs, masked labels and aligned annotat
     tokenizer = shared.document_content_tokenizer(tokenizer)
     text = tokenizer.encode(''.join((chunk['kllm_text'] for chunk in chunks)), add_special_tokens=False)
     ending = [tokenizer.convert_tokens_to_ids('<end>')] if document_end else []
-    return shared.encode_causal_sample(text + ending)
+    prefix = shared.document_bos_prefix(tokenizer)
+    return shared.encode_causal_sample(prefix + text + ending, len(prefix))
 
 def preprocess_kllm_corpus():
     """Preprocess kllm corpus.
