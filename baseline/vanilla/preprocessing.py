@@ -1,8 +1,34 @@
-#!/usr/bin/env python3
-"""vanilla: reuse FCP's preprocessing implementation with this method's representation/objective."""
+"""vanilla input representation using the shared original-document packing pipeline."""
 import sys
 from pathlib import Path
-REPOSITORY=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(REPOSITORY/'train'))
-from preprocessing import preprocessing_main
-if __name__=='__main__':preprocessing_main('vanilla')
+REPOSITORY = Path(__file__).resolve().parents[2]
+if str(Path(__file__).resolve().parent) in sys.path:
+    sys.path.remove(str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(REPOSITORY))
+from train.common import corpus_preparation as shared
+from train.preprocessing import iter_source_chunks as iter_fcp_source_chunks
+
+def iter_source_chunks(shard_index, native_tokenizer):
+    """Read archived source chunks and attach this method's matching annotations.
+
+Inputs: shard_index: archive shard number; native_tokenizer: original source tokenizer.
+Outputs: Yield source chunks in original order with preserved text, annotations and source-token counts."""
+    yield from iter_fcp_source_chunks(shard_index, native_tokenizer)
+
+def encode_document_fragment(chunks, tokenizer, document_end):
+    """Encode the method-specific representation of an aligned document fragment.
+
+Inputs: chunks: ordered source and annotation chunks; tokenizer: shared tokenizer; document_end: verified final boundary.
+Outputs: Training sample containing token IDs, masked labels and aligned annotation metadata."""
+    text = tokenizer.encode(''.join((chunk['text'] for chunk in chunks)), add_special_tokens=False)
+    ending = [tokenizer.convert_tokens_to_ids('<end>')] if document_end else []
+    return shared.encode_causal_sample(text + ending)
+
+def preprocess_vanilla_corpus():
+    """Preprocess vanilla corpus.
+
+Inputs: No explicit arguments; use the configured runtime state.
+Outputs: No return value; apply the documented operation to the supplied state or output files."""
+    shared.preprocess_training_corpus('vanilla')
+if __name__ == '__main__':
+    preprocess_vanilla_corpus()

@@ -26,7 +26,6 @@ and calls for appropriate software/data licensing. [Anonymous GitHub](https://an
 provides a read-only review mirror. Repository preparation alone cannot establish
 compliance with an unspecified conference year, submission round, or manuscript.
 
-The matched 8k training runtime vendors the supplied Co-LMLM research source
-snapshot under `third_party/colmlm/`; its original README and package metadata
-are retained. This dependency supplies the shared trainer/collator and native
-Co-LMLM contrastive objective. It contains no model weights or training datasets.
+Training references [Co-LMLM](https://github.com/lil-lab/Co-LMLM) at commit
+`5c69b338c8259bd35db6f58397406aa74e0beba1` as an external dependency for its
+trainer, collator and native objective. Its source and assets are not copied here.

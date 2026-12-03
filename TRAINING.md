@@ -1,6 +1,6 @@
 # Document-restored 8k training
 
-Canonical entrypoints (each folder contains only these two Python files):
+Training entrypoints:
 
 | Method | Preprocessing | Training |
 |---|---|---|
@@ -9,12 +9,10 @@ Canonical entrypoints (each folder contains only these two Python files):
 | Co-LMLM | `baseline/colmlm/preprocessing.py` | `baseline/colmlm/train.py` |
 | KLLM | `baseline/kllm/preprocessing.py` | `baseline/kllm/train.py` |
 
-The actual preprocessing implementation is in `train/preprocessing.py`, and the
-actual training loop and recovery implementation are in `train/train.py`. Baselines
-import these modules and select their own representation/objective. `third_party/colmlm` contains the
-research dependency snapshot used for the common optimizer, model, data collator
-and Co-LMLM objective; its upstream README is retained. Previous implementations
-remain available in Git history; the current tree maintains one shared runtime.
+FCP workflows live in `train/preprocessing.py` and `train/train.py`. Training-only
+common functions live in `train/common/corpus_preparation.py` and
+`train/common/distributed_training.py`; each baseline owns its representation
+and objective. Co-LMLM is referenced as a pinned external dependency.
 
 Use Python 3.12, a CUDA-compatible PyTorch/FlashAttention build, and conda:
 
@@ -24,10 +22,15 @@ export CONDA_PKGS_DIRS="$FCP_WORK_DIR/cache/conda"
 export PIP_CACHE_DIR="$FCP_WORK_DIR/cache/pip"
 export HF_HOME="$FCP_WORK_DIR/cache/huggingface"
 export TMPDIR="$FCP_WORK_DIR/tmp"
-mkdir -p "$TMPDIR"
+export LMLM_PROJECT_DIR="$FCP_WORK_DIR/runtime"
+export NLTK_DATA="$FCP_WORK_DIR/cache/nltk"
+mkdir -p "$TMPDIR" "$NLTK_DATA" "$FCP_WORK_DIR/dependencies"
 conda create -p "$FCP_WORK_DIR/envs/fcp8k" python=3.12 -y
 conda activate "$FCP_WORK_DIR/envs/fcp8k"
 python -m pip install -r requirements-training.txt
+git clone https://github.com/lil-lab/Co-LMLM.git "$FCP_WORK_DIR/dependencies/Co-LMLM"
+git -C "$FCP_WORK_DIR/dependencies/Co-LMLM" checkout 5c69b338c8259bd35db6f58397406aa74e0beba1
+export FCP_COLMLM_SRC="$FCP_WORK_DIR/dependencies/Co-LMLM/src"
 ```
 
 From the repository root, choose the entrypoint for your method:

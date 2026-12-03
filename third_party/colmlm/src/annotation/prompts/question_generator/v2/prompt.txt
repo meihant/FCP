@@ -1,3 +1,0 @@
-{context}
-
-What are the question and paraphrased answer for <FACT>{fact_id}<FACT_ID>?

@@ -1,3 +1,30 @@
+# Name modules by responsibility (latest user instruction, 2026-12-03)
+
+Use distinct, descriptive filenames for different responsibilities. In FCP,
+train/common/corpus_preparation.py owns shared training-corpus download, document
+restoration, aligned splitting, tokenization and packing. The shared distributed
+loop and checkpoint/recovery logic live in train/common/distributed_training.py.
+Keep FCP-specific entrypoints train/preprocessing.py and train/train.py. Reuse the
+same filename across method folders only when the files serve the same role.
+Do not force different internal functions into repeated preprocessing.py/train.py
+filenames. This supersedes the earlier fixed-filename requirement for common
+modules. The training-only common/ boundary and English function documentation
+requirements remain in force.
+
+# Training-only common directory (latest user instruction, 2026-12-03)
+
+This supersedes the earlier share/ and shared-file location rules. Put genuinely
+reusable training and training-data preprocessing functions in FCP/train/common/.
+Name its modules by purpose, using corpus_preparation.py and distributed_training.py. Do not put
+inference, evaluation, notebook helpers, or method-specific baseline logic there.
+Keep substantive FCP workflows in train/preprocessing.py and train/train.py;
+baseline-specific behavior belongs in baseline/<method>/. Keep evaluation code
+under eval/ and method-specific inference under its method directory. Do not keep
+a repository-root share/ or _training/ runtime. Reuse common code without copies.
+Use meaningful action/object function names and English purpose/input/output
+documentation for every function. Publish minimal necessary files, reference
+pinned third-party sources, and keep README setup and calls concise.
+
 # Evaluation experiments
 
 Use `eval/factoid_qa_eval/preprocessing.py`, `generation.py`, and `evaluation.py`
@@ -8,10 +35,8 @@ run. Preserve existing immutable job snapshots when changing this interface.
 
 # Shared 8k training
 
-`train/preprocessing.py` and `train/train.py` contain the actual FCP preprocessing
-and training implementations. Keep common logic there, not in a separate runtime
-directory. Baselines import these modules from `baseline/{vanilla,colmlm,kllm}/`
-and may add their method-specific behavior. Keep `train/` limited to these two
-Python files. Do not copy shared logic into baseline folders. Runtime changes must
-be published, pinned and pass applicable real-worker/eight-GPU save/resume smoke
-before a full experiment.
+Canonical FCP entrypoints are train/preprocessing.py and train/train.py. Training-only
+common helpers live in train/common/. Baselines own their preprocessing and training
+entrypoints under baseline/<method>/. Keep frozen experiment snapshots unchanged.
+Publish and pin code changes, then pass the applicable actual-worker and eight-GPU
+save/resume smoke before any full experiment.

@@ -1,8 +1,10 @@
 import sys
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'train'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import unittest
-from preprocessing import *
+from train.common.corpus_preparation import *
+from baseline.colmlm.preprocessing import restore_colmlm, FACT
+from baseline.kllm.preprocessing import restore_kllm, recover_kllm_spans
 
 class ProtocolTests(unittest.TestCase):
     def test_ten_k_document_triples_stay_local_duplicates_survive(self):
@@ -11,7 +13,7 @@ class ProtocolTests(unittest.TestCase):
             facts=[f for u in group for f in u['facts']]
             return dict(input_ids=[1]*(len(group)*512+len(facts)*100+10+int(end)),
                         body=[t for u in group for t in u['body']],facts=facts,end=end)
-        parts=list(split_units(units,render))
+        parts=list(split_aligned_document_chunks(units,render))
         self.assertEqual(len(parts),2)
         self.assertFalse(parts[0][2]);self.assertTrue(parts[1][2])
         for sample,group,end in parts:
@@ -23,16 +25,16 @@ class ProtocolTests(unittest.TestCase):
 
     def test_partial_document_never_has_end(self):
         render=lambda u,e:dict(input_ids=[1]*(len(u)*5+int(e)))
-        parts=list(split_units([dict(source_row=i) for i in range(4)],render,11,False))
+        parts=list(split_aligned_document_chunks([dict(source_row=i) for i in range(4)],render,11,False))
         self.assertTrue(all(not end for _,_,end in parts))
 
     def test_oversized_atomic_annotation_rejected(self):
         with self.assertRaises(AssertionError):
-            list(split_units([dict(source_row=1)],lambda u,e:dict(input_ids=[1]*8193)))
+            list(split_aligned_document_chunks([dict(source_row=1)],lambda u,e:dict(input_ids=[1]*8193)))
 
     def test_exact_capacity_does_not_get_false_terminal(self):
         render=lambda g,e:dict(input_ids=[1]*(4*len(g)+int(e)))
-        parts=list(split_units([dict(source_row=i) for i in range(3)],render,8))
+        parts=list(split_aligned_document_chunks([dict(source_row=i) for i in range(3)],render,8))
         self.assertEqual([len(g) for _,g,_ in parts],[2,1])
         self.assertEqual([end for _,_,end in parts],[False,True])
 
@@ -44,10 +46,10 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(FACT.sub(lambda m:m[3],restored),raw)
 
     def test_corruption_mapping_is_narrow(self):
-        self.assertEqual(prefix_end('a\ufffd\ufffdb','a中b'),3)
-        self.assertEqual(normalized_boundary_map('a\ufffd\ufffdb','a中b')[-1],3)
-        with self.assertRaises(AssertionError):normalized_boundary_map('Alice','Bob')
-        self.assertIsNone(prefix_end('a\ufffdb','aWORDb'))
+        self.assertEqual(match_source_prefix('a\ufffd\ufffdb','a中b'),3)
+        self.assertEqual(map_normalized_boundaries('a\ufffd\ufffdb','a中b')[-1],3)
+        with self.assertRaises(AssertionError):map_normalized_boundaries('Alice','Bob')
+        self.assertIsNone(match_source_prefix('a\ufffdb','aWORDb'))
 
     def test_archived_colmlm_marker_and_split_utf8(self):
         audit = {}
@@ -66,11 +68,11 @@ class ProtocolTests(unittest.TestCase):
 
     def test_bfd_and_distributed_tail_cover_once(self):
         lengths=[8192,4000,4192,1+8190,2500,1000,1500,2]
-        bins=bfd(lengths)
+        bins=pack_best_fit_decreasing(lengths)
         self.assertEqual(sorted(i for b in bins for i in b),list(range(len(lengths))))
         self.assertTrue(all(sum(lengths[i] for i in b)<=8192 for b in bins))
         for n in range(8,1025):
-            ranges=step_ranges(n)
+            ranges=get_distributed_step_ranges(n)
             self.assertEqual([i for lo,hi in ranges for i in range(lo,hi)],list(range(n)))
             for lo,hi in ranges:
                 self.assertLessEqual(hi-lo,128)
@@ -78,28 +80,31 @@ class ProtocolTests(unittest.TestCase):
 
 
 class PublicEntrypointTests(unittest.TestCase):
-    def test_method_folders_only_have_their_two_python_entrypoints(self):
+    def test_training_common_contains_only_training_modules(self):
         root=Path(__file__).resolve().parents[1]
         self.assertFalse((root/'_training').exists())
-        for method,folder in [('fcp',root/'train')]+[(m,root/'baseline'/m) for m in ['vanilla','colmlm','kllm']]:
-            self.assertEqual({p.name for p in folder.glob('*.py')},{'preprocessing.py','train.py'})
+        self.assertFalse((root/'share').exists())
+        self.assertEqual({p.name for p in (root/'train/common').glob('*.py')},{'corpus_preparation.py','distributed_training.py'})
+        for stage in ['preprocessing','train']:
+            text=(root/'train'/(stage+'.py')).read_text()
+            self.assertNotIn('baseline.',text)
+            self.assertIn('train.common',text)
+        for method in ['vanilla','colmlm','kllm']:
             for stage in ['preprocessing','train']:
-                text=(folder/(stage+'.py')).read_text()
-                if method!='fcp':self.assertIn('from '+stage+' import '+stage+'_main',text)
-                else:self.assertIn('def '+stage+'_main(',text)
+                self.assertTrue((root/'baseline'/method/(stage+'.py')).is_file())
 
     def test_published_runtime_rejects_changed_source(self):
         import json,tempfile
         from unittest.mock import patch
-        import preprocessing as entrypoints
+        from train.common import corpus_preparation as entrypoints
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();code=root/'train.py';code.write_text('original')
             manifest=root/'runtime.json'
             manifest.write_text(json.dumps(dict(hyperparameters=dict(window=8192,world_size=8),
-                public_files={'train.py':entrypoints.digest(code)},data_root=str(root),checkpoint_root=str(root))))
+                public_files={'train.py':entrypoints.hash_file(code)},data_root=str(root),checkpoint_root=str(root))))
             with patch.object(entrypoints,'REPOSITORY',root),patch.dict(entrypoints.os.environ):
-                entrypoints.verify_runtime(manifest)
+                entrypoints.verify_pinned_runtime(manifest)
                 code.write_text('changed')
-                with self.assertRaises(AssertionError):entrypoints.verify_runtime(manifest)
+                with self.assertRaises(AssertionError):entrypoints.verify_pinned_runtime(manifest)
 
 if __name__=='__main__':unittest.main()

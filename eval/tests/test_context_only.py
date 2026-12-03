@@ -2,15 +2,17 @@
 import ast,hashlib,time,types,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-R=ROOT/'factoid_qa_eval/_runtime/colmlm'
+R=ROOT.parent/'baseline/colmlm'
 
 def load_run():
-    ns={};exec(compile((R/'protocol.py').read_text(),str(R/'protocol.py'),'exec'),ns)
-    tree=ast.parse((R/'online_system.py').read_text())
+    tree=ast.parse((R/'generation.py').read_text())
+    helpers=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ['hash_prompt_text','build_golden_prompts']]
+    ns={'hashlib':hashlib,'GOLDEN_PROMPT_POLICY':'context_completion_context_index_v1'}
+    exec(compile(ast.Module(body=helpers,type_ignores=[]),str(R/'generation.py'),'exec'),ns)
     cls=next(x for x in tree.body if isinstance(x,ast.ClassDef) and x.name=='OnlineSystem')
     fn=next(x for x in cls.body if isinstance(x,ast.FunctionDef) and x.name=='run')
     ns.update(torch=types.SimpleNamespace(cuda=types.SimpleNamespace(synchronize=lambda:None)),time=time)
-    exec(compile(ast.Module(body=[fn],type_ignores=[]),str(R/'online_system.py'),'exec'),ns)
+    exec(compile(ast.Module(body=[fn],type_ignores=[]),str(R/'generation.py'),'exec'),ns)
     return ns
 
 class ContextRAG(unittest.TestCase):
@@ -18,7 +20,7 @@ class ContextRAG(unittest.TestCase):
         ns=load_run();calls=[];s=types.SimpleNamespace()
         def indexes(contexts,identities):
             calls.append(('build',list(contexts),list(identities)))
-            return [types.SimpleNamespace(identity=i) for i in identities],[dict(context_sha256=ns['text_sha'](c)) for c in contexts],{}
+            return [types.SimpleNamespace(identity=i) for i in identities],[dict(context_sha256=ns['hash_prompt_text'](c)) for c in contexts],{}
         def generate(prompts,indexes):
             calls.append(('generate',list(prompts),[i.identity for i in indexes]))
             return [dict(answer='dummy',retrieved=[]) for i in indexes]
@@ -30,7 +32,7 @@ class ContextRAG(unittest.TestCase):
         answers,audit,times=s.run(contexts,qs,['a','b'])
         self.assertEqual(calls,[('build',contexts,['a','b']),('generate',[c+'\n\n'+q for c,q in zip(contexts,qs)],['a','b'])])
         self.assertTrue(all(x['context_usage']=='generation_and_index' for x in audit))
-        self.assertEqual(audit[0]['generation_prompt_sha256'],ns['text_sha'](contexts[0]+'\n\n'+qs[0]))
+        self.assertEqual(audit[0]['generation_prompt_sha256'],ns['hash_prompt_text'](contexts[0]+'\n\n'+qs[0]))
     def test_counterfactual_context_changes_index_and_prompt(self):
         s,calls,ns=self.fixture();q=['The author is']
         _,a,_=s.run(['Original author A.'],q,['one'])
@@ -45,10 +47,10 @@ class ContextRAG(unittest.TestCase):
         s,_,_=self.fixture()
         with self.assertRaises(AssertionError):s.run(['a','b'],['The city is'],['one','two'])
     def test_preflight_uses_same_context_completion_prompts(self):
-        tree=ast.parse((ROOT/'factoid_qa_eval/_runtime/online_eval.py').read_text())
+        tree=ast.parse((ROOT/'factoid_qa_eval/generation.py').read_text())
         assignments=[n for n in ast.walk(tree) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='prompts' for t in n.targets)]
         self.assertEqual(len(assignments),1)
-        self.assertEqual(assignments[0].value.func.id,'golden_prompts')
-        self.assertNotIn("model_input('vanilla'",(ROOT/'factoid_qa_eval/_runtime/online_eval.py').read_text())
-        self.assertIn('from audited_batch import BatchSystem',(R/'online_system.py').read_text())
+        self.assertEqual(assignments[0].value.func.id,'build_golden_prompts')
+        self.assertNotIn("model_input('vanilla'",(ROOT/'factoid_qa_eval/generation.py').read_text())
+        self.assertIn('BatchedRetrievalGenerator(self.native)',(R/'generation.py').read_text())
 if __name__=='__main__':unittest.main()
