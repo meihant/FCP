@@ -62,6 +62,48 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     out.append(raw[cursor:])
     return ''.join(out)
 
+def iter_ordered_annotation_file(path):
+    """Restore source-row order without removing annotations or triples.
+
+    Inputs: verified archived JSONL gzip path, possibly containing appended late results.
+    Outputs: annotation rows in strict source order; cached order proof or sorted copy under the corpus root.
+    """
+    import gzip
+    import json
+    path = Path(path)
+    download_receipt = path.with_name(path.name + '.download.json')
+    source = shared.read_json(download_receipt) if download_receipt.exists() else {'sha256': shared.hash_file(path), 'bytes': path.stat().st_size}
+    assert source['bytes'] == path.stat().st_size
+    identity = dict(sha256=source['sha256'], bytes=source['bytes'], policy='strict_source_row_order_v1')
+    folder = shared.ROOT / 'annotation_order'
+    receipt_path = folder / (path.name + '.json')
+    sorted_path = folder / path.name
+    receipt = shared.read_json(receipt_path) if receipt_path.exists() else None
+    if receipt is None or receipt['source'] != identity:
+        previous = -1
+        ordered = True
+        count = 0
+        for row in shared.iter_json_lines(path):
+            ordered = ordered and row['source_row'] > previous
+            previous = row['source_row']
+            count += 1
+        receipt = dict(source=identity, ordered=ordered, rows=count)
+        if not ordered:
+            rows = sorted(shared.iter_json_lines(path), key=lambda row: row['source_row'])
+            assert all(a['source_row'] < b['source_row'] for a, b in zip(rows, rows[1:])), 'Duplicate annotation source IDs require explicit resolution'
+            folder.mkdir(parents=True, exist_ok=True)
+            temporary = sorted_path.with_name(sorted_path.name + '.partial')
+            with gzip.open(temporary, 'wt', compresslevel=1) as stream:
+                for row in rows:
+                    stream.write(json.dumps(row, ensure_ascii=False) + '\n')
+            temporary.replace(sorted_path)
+            receipt['sorted_sha256'] = shared.hash_file(sorted_path)
+        shared.write_json(receipt_path, receipt)
+    if not receipt['ordered']:
+        assert shared.hash_file(sorted_path) == receipt['sorted_sha256']
+    yield from shared.iter_json_lines(path if receipt['ordered'] else sorted_path)
+
+
 def iter_source_chunks(shard_index, native_tokenizer):
     """Read archived source chunks and attach this method's matching annotations.
 
@@ -69,7 +111,7 @@ Inputs: shard_index: archive shard number; native_tokenizer: original source tok
 Outputs: Yield source chunks in original order with preserved text, annotations and source-token counts."""
     import heapq
     base = shared.ROOT / 'archive/datasets/Co-LMLM-20B/data'
-    streams = [shared.iter_json_lines(base / f'train-{shard_index * 8 + i:05d}-of-00784.jsonl.gz') for i in range(8)]
+    streams = [iter_ordered_annotation_file(base / f'train-{shard_index * 8 + i:05d}-of-00784.jsonl.gz') for i in range(8)]
     annotations = iter(heapq.merge(*streams, key=lambda row: row['source_row']))
     annotation = next(annotations, None)
     for chunk in iter_fcp_source_chunks(shard_index, native_tokenizer):

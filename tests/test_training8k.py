@@ -7,6 +7,24 @@ from baseline.colmlm.prepare_corpus import restore_colmlm, FACT
 from baseline.kllm.prepare_corpus import restore_kllm, recover_kllm_spans
 
 class ProtocolTests(unittest.TestCase):
+    def test_late_annotation_rows_restore_order_without_dedup(self):
+        """Check appended-result repair. Inputs: shuffled annotated rows. Outputs: exact rows in source order."""
+        import tempfile, gzip, json
+        from unittest.mock import patch
+        from baseline.colmlm.prepare_corpus import iter_ordered_annotation_file, shared
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'source.jsonl.gz'
+            rows = [dict(source_row=i, annotated_text='duplicate triple; duplicate triple') for i in [0, 4, 9, 2]]
+            with gzip.open(source, 'wt') as stream:
+                for row in rows: stream.write(json.dumps(row) + '\n')
+            original = source.read_bytes()
+            with patch.object(shared, 'ROOT', root):
+                result = list(iter_ordered_annotation_file(source))
+                self.assertEqual(result, sorted(rows, key=lambda row: row['source_row']))
+                self.assertEqual(list(iter_ordered_annotation_file(source)), result)
+            self.assertEqual(source.read_bytes(), original)
+
     def test_native_bos_prefix_and_first_content_label(self):
         """Check native BOS handling. Inputs: two tokenizer policies. Outputs: preserved causal labels."""
         from types import SimpleNamespace
