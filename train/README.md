@@ -6,7 +6,7 @@
 
 The pinned public archive is [`meihant/AnonymousModel-mht`](https://huggingface.co/meihant/AnonymousModel-mht/tree/ae5dbe2dcc94cb47573e7ea47f2ba18e778a0faa/datasets/FCP-20B). Its readable records contain the full original 512-token source chunk and the historical FCP prompt. We extract triples from that prompt and use `original_text` for the body: the archived serialized training body may have been truncated.
 
-Document identity and whitespace come from [`HuggingFaceFW/fineweb-edu`](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/tree/87f09149ef4734204d70ed1d046ddc9ca3f2b8f9). Source shard `i` corresponds to raw rows `[200000*i, 200000*(i+1))` in naturally sorted `data/CC-MAIN-*` parquet files. Alignment is monotonic, verifies all non-whitespace characters, and permits only narrowly checked UTF-8 replacement-character repairs. Unmapped source chunks stop preprocessing.
+Document identity and whitespace come from [`HuggingFaceFW/fineweb-edu`](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/tree/87f09149ef4734204d70ed1d046ddc9ca3f2b8f9). Source shard `i` corresponds to raw rows `[200000*i, 200000*(i+1))` in naturally sorted `data/CC-MAIN-*` parquet files. Alignment is monotonic and verifies all retained non-whitespace characters. It permits narrowly checked UTF-8 replacement-character repairs and, with exact document anchors, raw material deleted inside an archived chunk. Deleted raw material is excluded from the restored training body, and these cases are counted as `source_internal_gap_rows`. Word substitutions and unmapped source chunks stop preprocessing.
 
 - Rejoin contiguous chunks from the same original document before splitting or packing.
 - Concatenate triples in source order **without deduplication**.
@@ -47,6 +47,20 @@ For two four-GPU nodes, run torchrun on each node with the same `--master_addr` 
 For parallel CPU preparation, first run `--stage download` once. Then assign disjoint shard IDs to workers using `--stage prepare --shards N`; after all workers succeed, run `--stage finalize` without `--shards`. Do not run multiple download jobs into the same output directory. For a deliberately selected subset, pass the same `--shards` selection to finalization. All shard indices are zero-based.
 
 The default selected corpus has 49,131,472 archived chunks and 20,000,000,040 historical source tokens. Source-token counts use the original tokenizer per source chunk; packed training-token counts differ after restoration, prompt addition, and special tokens. The last selected source shard is cut at the original source budget, without dropping any selected chunk. The pilot finishes its current document before stopping, so `--limit` is approximate.
+
+## Reuse the tokenized corpus across SmolLM2 sizes
+
+The saved `tokenizer/` and packed corpus are independent of model size. The pinned native tokenizers verified for SmolLM2-135M, 360M, and 1.7B have identical SHA-256 (`9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c`). Use this run's **exact expanded tokenizer**, including the special-token IDs, for every size. `READY.json` records tokenizer file hashes, and training checks them. Do not replace it with a newly downloaded native tokenizer.
+
+To train another size, keep `--data-dir` unchanged, use a new checkpoint directory, and pass its local official `config.json`:
+
+```bash
+torchrun --standalone --nproc_per_node=8 train/train.py \
+  --data-dir /data/fcp8k --output-dir /checkpoints/fcp8k-135m \
+  --architecture-config /models/SmolLM2-135M/config.json
+```
+
+The same option accepts the 1.7B configuration. The trainer initializes random weights, resizes embeddings to the saved vocabulary, and retains the chosen architecture's RoPE settings. Token IDs, labels, fragment boundaries, source/triple membership and 8192-token packs are reused directly, with no tokenization or repacking. Memory and throughput for larger models require their own GPU validation. Old 512-chunk/4096-pack caches are incompatible with these document/end-marker rules and must not be substituted.
 
 ## Common hyperparameters
 

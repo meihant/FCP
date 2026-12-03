@@ -83,7 +83,9 @@ def main(args):
     from liger_kernel.transformers import LigerFusedLinearCrossEntropyLoss
     from liger_kernel.transformers.monkey_patch import apply_liger_kernel_to_llama
 
-    cfg = HYPERPARAMETERS
+    cfg = dict(HYPERPARAMETERS)
+    if args.architecture_config:
+        cfg['model'] = str(args.architecture_config.resolve())
     rank, world, local = int(os.environ['RANK']), int(os.environ['WORLD_SIZE']), int(os.environ['LOCAL_RANK'])
     assert world == cfg['world_size'], 'Use exactly eight GPU processes'
     torch.cuda.set_device(local)
@@ -96,13 +98,17 @@ def main(args):
     assert manifest['passed'] and manifest['method'] == 'fcp'
     assert manifest['pilot'] == args.pilot and manifest['protocol']['window'] == cfg['window']
     identity = dict(manifest_sha256=sha(manifest_path), hyperparameters=cfg,
-                    trainer_sha256=sha(Path(__file__)))
+                    trainer_sha256=sha(Path(__file__)),
+                    tokenizer_sha256={name:sha(root / manifest['tokenizer'] / name) for name in
+                                      ['tokenizer.json','tokenizer_config.json']},
+                    architecture_sha256=sha(args.architecture_config if args.architecture_config else root / manifest['architecture'] / 'config.json'))
     # Each rank verifies a disjoint subset; no training starts on changed blocks.
     for i, (name, digest) in enumerate(manifest['payload_sha256'].items()):
         if i % world == rank:
             assert sha(root / name) == digest, f'Packed data checksum mismatch: {name}'
     dist.barrier()
     tokenizer = AutoTokenizer.from_pretrained(root / manifest['tokenizer'], local_files_only=True)
+    assert identity['tokenizer_sha256'] == manifest['tokenizer_sha256'], 'Token IDs require the exact cached tokenizer'
     apply_liger_kernel_to_llama(cross_entropy=False, fused_linear_cross_entropy=False)
     recovery = out / 'recovery'
     if (out / 'recovery.previous').exists() and not recovery.exists():
@@ -114,7 +120,11 @@ def main(args):
         base = AutoModelForCausalLM.from_pretrained(recovery, dtype=torch.bfloat16,
                                                    attn_implementation='flash_attention_2')
     else:
-        arch = AutoConfig.from_pretrained(root / manifest['architecture'], local_files_only=True)
+        arch = AutoConfig.from_pretrained(args.architecture_config if args.architecture_config else root / manifest['architecture'], local_files_only=True)
+        assert arch.model_type == 'llama'
+        arch.max_position_embeddings = cfg['window']
+        arch.eos_token_id = tokenizer.eos_token_id
+        arch.pad_token_id = tokenizer.pad_token_id
         arch._attn_implementation = 'flash_attention_2'
         base = AutoModelForCausalLM.from_config(arch, dtype=torch.bfloat16)
         base.resize_token_embeddings(len(tokenizer))
@@ -256,6 +266,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data-dir', type=Path, required=True)
     parser.add_argument('--output-dir', type=Path, required=True)
+    parser.add_argument('--architecture-config', type=Path, help='Optional local SmolLM2 135M/1.7B config.json; reuse the cached tokenizer and packs unchanged')
     parser.add_argument('--pilot', action='store_true', help='Explicitly allow PILOT_READY.json')
     parser.add_argument('--max-steps', type=int, help='Stop at this absolute step and save; rerunning resumes automatically')
     main(parser.parse_args())

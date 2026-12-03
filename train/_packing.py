@@ -20,7 +20,13 @@ def prefix_end(source, raw):
         return len(source)
     if '\ufffd' not in source:
         return None
-    pattern = r'[^\x00-\x7f]{0,4}'.join(re.escape(s) for s in re.split('\ufffd+', source))
+    pieces = re.split('\ufffd+', source)
+    pattern = re.escape(pieces[0])
+    for i, piece in enumerate(pieces[1:], 1):
+        # A token boundary can bisect ONE Unicode code point. Consuming four
+        # characters at a trailing replacement would skip the next chunk.
+        wildcard = r'[^\x00-\x7f]' if i == len(pieces)-1 and not piece else r'[^\x00-\x7f]{0,4}'
+        pattern += wildcard + re.escape(piece)
     m = re.match(pattern, raw)
     return m.end() if m else None
 
@@ -38,33 +44,96 @@ def normalized_boundary_map(source, target):
     assert all(x is not None for x in result) and result[-1] == len(target)
     return result
 
+def locate_source(source, raw, offset=0):
+    """Verify every retained character; allow only raw deletions and UTF-8 repairs.
+
+    Try repeated anchors in order, validating the ENTIRE candidate interval.
+    A short suffix can occur earlier in the same document: that occurrence is
+    not an endpoint unless all source text aligns without word substitutions.
+    """
+    where = raw.find(source, offset)
+    if where >= 0:
+        return where, where + len(source), [(where, where + len(source))]
+    end = prefix_end(source, raw[offset:])
+    if end is not None:
+        return offset, offset + end, [(offset, offset + end)]
+    core = source.strip('\ufffd')
+    if len(core) < 64:
+        return None
+    anchor = core[:16]
+    candidates = []
+    # The first short formula/table cell can itself contain an omission.
+    # Try the already verified document cursor before the longer anchor.
+    if offset < len(raw) and raw[offset] == core[0]:
+        candidates.append((offset, 1))
+    start = raw.find(anchor, offset)
+    while start >= 0 and len(candidates) < 33:
+        candidates.append((start, len(anchor)))
+        start = raw.find(anchor, start + 1)
+    for start, anchored in candidates:
+        # Find the earliest possible endpoint for an insertion-only alignment.
+        # The archived suffix itself may span deleted raw text (e.g. "Op.|Op."
+        # across omitted table rows), so it need not be a contiguous anchor.
+        end = start + anchored
+        for character in core[anchored:]:
+            position = raw.find(character, end)
+            if position < 0:
+                end = None
+                break
+            end = position + 1
+        if end is None:
+            return None
+        if source.endswith('\ufffd') and end < len(raw) and ord(raw[end]) > 127:
+            end += 1
+        target = raw[start:end]
+        ranges = []
+        valid = True
+        for tag, a, b, c, d in difflib.SequenceMatcher(None, source, target, autojunk=False).get_opcodes():
+            if tag == 'insert':
+                continue
+            if tag != 'equal':
+                if not (tag in ('replace', 'delete') and source[a:b] and set(source[a:b]) == {'\ufffd'}
+                        and d-c <= 4 and all(ord(x) > 127 for x in target[c:d])):
+                    valid = False
+                    break
+            if d > c:
+                if ranges and ranges[-1][1] == start+c:
+                    ranges[-1] = (ranges[-1][0], start+d)
+                else:
+                    ranges.append((start+c, start+d))
+        if valid and ranges:
+            selected = ''.join(raw[a:b] for a, b in ranges)
+            normalized_boundary_map(source, selected)
+            return start, end, ranges
+    return None
+
 def char_boundaries(text):
     """Non-whitespace boundary -> raw character boundary; separators stay left."""
     positions = [i for i, x in enumerate(text) if not x.isspace()]
     return [0] + [positions[i] for i in range(1, len(positions))] + [len(text)] if positions else [0]
 
 def split_units(units, render, capacity=8192, document_end=True):
-    """Split at source annotation units, never copy whole-document triples.
+    """Keep source/triple units together and reuse each accepted encoding.
 
-    A single overflowing annotation unit is rejected instead of truncating its
-    body or attaching all its facts to arbitrary token slices.
+    Never tokenize a completed fragment a second time just to emit it.
+    Oversized indivisible source units still stop instead of truncating facts.
     """
     current = []
+    accepted = None
     for i, unit in enumerate(units):
         last = i == len(units)-1 and document_end
         candidate = current + [unit]
-        if len(render(candidate, last)['input_ids']) <= capacity:
-            current = candidate
+        encoded = render(candidate, last)
+        if len(encoded['input_ids']) <= capacity:
+            current, accepted = candidate, encoded
             continue
         if current:
-            sample = render(current, False)
-            assert len(sample['input_ids']) <= capacity
-            yield sample, current, False
+            yield accepted, current, False
         current = [unit]
-        sample = render(current, last)
-        assert len(sample['input_ids']) <= capacity, ('single annotation unit overflow; no safe triple split', unit['source_row'], len(sample['input_ids']))
+        accepted = render(current, last)
+        assert len(accepted['input_ids']) <= capacity, ('single annotation unit overflow; no safe triple split', unit['source_row'], len(accepted['input_ids']))
     if current:
-        yield render(current, document_end), current, document_end
+        yield accepted, current, document_end
 
 def bfd(lengths, capacity=8192):
     bins, available, spaces = [], [], {}
@@ -104,7 +173,7 @@ def raw_documents(root, index):
         for rg in range(pf.num_row_groups):
             n = pf.metadata.row_group(rg).num_rows
             if offset+n > lo and offset < hi:
-                tab = pf.read_row_group(rg, columns=['text', 'id'])
+                tab = pf.read_row_group(rg, columns=['text', 'id'], use_threads=False)
                 for j, row in enumerate(tab.slice(max(0, lo-offset), min(n, hi-offset)-max(0, lo-offset)).to_pylist(), max(lo, offset)):
                     if norm(row['text']):
                         yield dict(doc_id=row['id'], raw_row=j, text=row['text'].strip(), normalized=norm(row['text']))
@@ -125,16 +194,12 @@ def documents(root, index, source, audit):
             buffer.append(r)
     def interval():
         d=dict(buffer[0]);bounds=char_boundaries(d['text'])
-        d['text']=d['text'][bounds[start]:bounds[cursor]]
+        d['text']=''.join(d['text'][bounds[a]:bounds[b]] for r in pending for a,b in r['_raw_ranges'])
         d['normalized']=norm(d['text']);d['original_start']=start;d['original_end']=cursor
         normalized_boundary_map(combined,d['normalized'])
         return d
     def locate(s,d,offset=0):
-        where=d['normalized'].find(s,offset)
-        if where>=0:return where,where+len(s)
-        # Narrow UTF-8 repair at an already established document boundary.
-        e=prefix_end(s,d['normalized'][offset:])
-        return (offset,offset+e) if e is not None else None
+        return locate_source(s,d['normalized'],offset)
     fill()
     for row in source:
         s=norm(row['original'])
@@ -155,6 +220,8 @@ def documents(root, index, source, audit):
             yield interval(),pending,False
             pending=[];combined=''
         if not pending:start=pos[0]
+        row['_raw_ranges']=pos[2]
+        if len(pos[2])>1:audit['source_internal_gap_rows']=audit.get('source_internal_gap_rows',0)+1
         pending.append(row);combined+=s;cursor=pos[1]
         if cursor==len(buffer[0]['normalized']):
             doc=interval()

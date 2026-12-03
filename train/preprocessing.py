@@ -282,6 +282,9 @@ def finalize(root, indices, pilot=False):
               packs=sum(c['packs'] for c in chunks), source_rows=sum(c['source_rows'] for c in chunks),
               source_tokens=sum(c['source_tokens'] for c in chunks),
               audits=[r['audit'] for r in reports], tokenizer='tokenizer', architecture='architecture',
+              tokenizer_sha256={name:sha(root / 'tokenizer' / name) for name in
+                                ['tokenizer.json','tokenizer_config.json']},
+              reusable_model_sizes=['SmolLM2-135M','SmolLM2-360M','SmolLM2-1.7B'],
               payload_sha256={r['chunks'][0]['path']: r['sha256'] for r in reports}))
 
 
