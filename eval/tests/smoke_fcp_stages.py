@@ -36,8 +36,45 @@ def verify_engine_placement(engine, device, handle):
                  used_memory=observed[pid]) for pid in sorted(expected)]
 
 
+def select_stress_rows(original, limit):
+    """Select all rows in source order, or a distinct length-stratified smoke subset."""
+    if limit < 0 or limit > len(original):
+        raise ValueError('Row limit must be zero (all rows) or within the dataset size')
+    if limit == 0:
+        chosen = original
+    else:
+        ordered = sorted(original, key=lambda row: len(row['context']))
+        chosen = [ordered[round(i * (len(ordered) - 1) / max(1, limit - 1))]
+                  for i in range(limit)]
+    rows = [{key: row[key] for key in ('source_id', 'context', 'question', 'completion')}
+            for row in chosen]
+    if not rows or len({row['source_id'] for row in rows}) != len(rows):
+        raise ValueError('Stress input must contain distinct nonempty records')
+    return rows
+
+
+def validate_stage_outputs(rows, answers, trace):
+    """Gate full stress on real complete answers, single attempts, fallback and stage overlap."""
+    assert len(answers) == len(rows)
+    assert all(0 < len(answer['generated_token_ids']) <= 32 for answer in answers)
+    assert any(answer['generated_text'].strip() for answer in answers)
+    for answer in answers:
+        assert 'extraction' in answer and 'triples' in answer
+        attempts = answer['extraction']['attempts']
+        assert attempts and all(len(items) == 1 for items in attempts.values())
+        if any(items[0]['failure_reason'] for items in attempts.values()):
+            assert answer['fallback_to_raw'] and answer['triples'] == ''
+    assert all(event['n'] <= (64 if event['stage'] == 'extraction' else 128) for event in trace)
+    extraction = [event for event in trace if event['stage'] == 'extraction']
+    generation = [event for event in trace if event['stage'] == 'answer']
+    overlaps = [(e, a) for e in extraction for a in generation
+                if max(e['start'], a['start']) < min(e['end'], a['end'])]
+    assert overlaps, 'Extraction and answer workers never overlapped'
+    return overlaps
+
+
 def main():
-    """Run 192 real rows with extraction64/answer128 and record output/VRAM/overlap checks."""
+    """Run a gated real-data stress test with extraction64/answer128 and NVML telemetry."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkpoint', type=Path, required=True)
     parser.add_argument('--extractor', type=Path, required=True)
@@ -49,14 +86,15 @@ def main():
     parser.add_argument('--warmup', action='store_true')
     parser.add_argument('--repeats', type=int, default=1)
     parser.add_argument('--check-repetition', action='store_true')
+    parser.add_argument('--limit', type=int, default=192, help='Zero selects the full dataset')
+    parser.add_argument('--warmup-rows', type=int, default=192)
     args = parser.parse_args()
     if args.repeats < 1:
         parser.error('--repeats must be positive')
     original = read_json(args.data)
-    ordered = sorted(original, key=lambda row: len(row['context']))
-    chosen = [ordered[round(i * (len(ordered) - 1) / 191)] for i in range(192)]
-    rows = [{key: row[key] for key in ('source_id', 'context', 'question', 'completion')}
-            for row in chosen]
+    rows = select_stress_rows(original, args.limit)
+    if args.limit == 0 and (not args.warmup or args.warmup_rows < 128):
+        parser.error('Full stress requires --warmup with at least 128 rows for the real stage gate')
     # NVML observes both cards without creating a competing parent CUDA context.
     import pynvml
     pynvml.nvmlInit()
@@ -71,8 +109,10 @@ def main():
         """Record free and total memory for every allocated GPU without CUDA initialization."""
         for device, handle in handles:
             info = pynvml.nvmlDeviceGetMemoryInfo(handle)
+            utilization = pynvml.nvmlDeviceGetUtilizationRates(handle)
             memory.append(dict(time=time.perf_counter(), device=device,
-                               free=info.free, total=info.total, used=info.used))
+                               free=info.free, total=info.total, used=info.used,
+                               gpu_util_percent=utilization.gpu, memory_util_percent=utilization.memory))
 
     def sample_memory():
         """Sample each allocated GPU while the two resident stages process evidence."""
@@ -97,8 +137,17 @@ def main():
         write_json(args.out.with_name('initialization_' + args.engine + '.json'),
                    dict(initialization_passed=True, inference_passed=False,
                         placement=placement, memory=list(memory)))
+        warmup_rows = []
         if args.warmup:
-            asyncio.run(pipeline.agenerate_batch(rows, return_details=True))
+            warmup_rows = select_stress_rows(original, args.warmup_rows)
+            warmup_answers = asyncio.run(pipeline.agenerate_batch(warmup_rows, return_details=True))
+            warmup_trace = list(pipeline.last_run_trace)
+            validate_stage_outputs(warmup_rows, warmup_answers, warmup_trace)
+            assert not pipeline._active
+            write_json(args.out.with_name('WARMUP_SMOKE_' + args.engine + '.json'),
+                       dict(passed=True, n=len(warmup_rows), trace=warmup_trace,
+                            source_sha256=hash_file(args.data), code=get_evaluation_code_identity()))
+            print('WARMUP_GPU_SMOKE_PASSED', len(warmup_rows), flush=True)
         measured_seconds = []
         measured_outputs_equal = True
         previous_answers = None
@@ -112,6 +161,8 @@ def main():
                 start = time.perf_counter()
                 answers = asyncio.run(pipeline.agenerate_batch(rows, return_details=True))
                 measured_seconds.append(time.perf_counter() - start)
+                validate_stage_outputs(rows, answers, pipeline.last_run_trace)
+                print('MEASURED_PASS_COMPLETE', len(rows), measured_seconds[-1], flush=True)
                 if previous_answers is not None:
                     measured_outputs_equal &= answers == previous_answers
                 previous_answers = answers
@@ -121,49 +172,39 @@ def main():
         elapsed = sum(measured_seconds) / len(measured_seconds)
         assert not monitor_errors, monitor_errors
         trace = list(pipeline.last_run_trace)
-        assert len(answers) == len(rows) == 192
-        assert all(0 < len(answer['generated_token_ids']) <= 32 for answer in answers)
-        assert any(answer['generated_text'].strip() for answer in answers)
-        assert all('extraction' in answer and 'triples' in answer for answer in answers)
+        overlaps = validate_stage_outputs(rows, answers, trace)
         if args.check_repetition:
             bad = answers[[row['source_id'] for row in rows].index('-3089533754017582743')]
             assert not bad['fallback_to_raw'], 'Known looping example still fails extraction'
             assert bad['triples'] and all(
                 attempt['finish_reason'] == 'stop' and attempt['failure_reason'] is None
                 for items in bad['extraction']['attempts'].values() for attempt in items)
-        for answer in answers:
-            attempts = answer['extraction']['attempts']
-            assert all(len(items) == 1 for items in attempts.values())
-            if any(items[0]['failure_reason'] for items in attempts.values()):
-                assert answer['fallback_to_raw'] and answer['triples'] == ''
-        assert all(event['n'] <= (64 if event['stage'] == 'extraction' else 128) for event in trace)
-        extraction = [event for event in trace if event['stage'] == 'extraction']
-        generation = [event for event in trace if event['stage'] == 'answer']
-        overlaps = [(e, a) for e in extraction for a in generation
-                    if max(e['start'], a['start']) < min(e['end'], a['end'])]
-        assert overlaps, 'Extraction and answer workers never overlapped'
         assert not pipeline._active
         # A supplied representation must bypass extraction on pipeline reuse.
         provided = dict(rows[0], triples=answers[0]['triples'],
                         fallback_to_raw=answers[0]['fallback_to_raw'])
         assert pipeline(provided, return_details=True)['generated_token_ids']
-    write_json(args.out, dict(passed=True, n=192, engine=args.engine,
+    write_json(args.out, dict(passed=True, n=len(rows), engine=args.engine,
         extraction_batch_size=64, answer_batch_size=128,
         extraction_memory_utilization=0.90, answer_memory_utilization=0.90 if args.engine == 'vllm' else None,
         extraction_budgets=[2048], answer_budget=32,
         repetition_regression_checked=args.check_repetition,
         elapsed_seconds=elapsed, measured_seconds=measured_seconds,
-        measured_outputs_equal=measured_outputs_equal, full_input_warmup=args.warmup,
+        measured_outputs_equal=measured_outputs_equal, warmup_rows=len(warmup_rows),
+        rows_per_second=len(rows) / elapsed,
+        fallback_rows=sum(answer["fallback_to_raw"] for answer in answers),
         overlapping_intervals=len(overlaps), trace=trace,
         answer_device=args.answer_device, extraction_device=args.extraction_device, placement=placement,
         memory_by_device={device: dict(peak_used_gib=max(s["used"] for s in memory if s["device"] == device) / 2**30,
-                                      min_free_gib=min(s["free"] for s in memory if s["device"] == device) / 2**30)
+                                      min_free_gib=min(s["free"] for s in memory if s["device"] == device) / 2**30,
+                                      mean_gpu_util_percent=sum(s["gpu_util_percent"] for s in memory if s["device"] == device) / sum(s["device"] == device for s in memory),
+                                      peak_gpu_util_percent=max(s["gpu_util_percent"] for s in memory if s["device"] == device))
                           for device in visible},
         min_free_fraction=min(sample['free'] / sample['total'] for sample in memory),
         memory=memory, answers=answers, source_ids=[row['source_id'] for row in rows],
         source_sha256=hash_file(args.data), code=get_evaluation_code_identity(),
         software={name: importlib.metadata.version(name) for name in ('torch', 'transformers', 'vllm')},
-        scope='Actual 192-row two-stage GPU smoke; not full Groundedness evaluation'))
+        scope='Real-data two-stage concurrency stress; initialization and validated warmup excluded; no accuracy evaluation'))
     pynvml.nvmlShutdown()
     print('STAGE_GPU_SMOKE_PASSED', args.engine, elapsed, flush=True)
 

@@ -225,3 +225,5 @@ See the unified interface documentation for data rebuilding, model requirements,
 and the mandatory smoke gate. Historical paper experiments remain in `evaluation/`.
 
 Extraction follows the [Qwen3 non-thinking decoding recommendations](https://huggingface.co/Qwen/Qwen3-8B#best-practices): temperature 0.7, top-p 0.8, top-k 20, min-p 0, and seed 42. Answer decoding remains greedy. Sampling reduces the observed greedy repetition failure; it does not guarantee perfect extraction.
+
+Triple parsing tolerates wrappers, marker spacing/case, recoverable missing end markers, JSON and tuple/list/table forms. It keeps recoverable triples and skips individual unparseable entries without inventing fields. Canonical blocks retain their exact bytes; raw output and parser repair counts remain available for audit. Empty extraction, length exhaustion and repetition loops still use the single-attempt raw fallback.

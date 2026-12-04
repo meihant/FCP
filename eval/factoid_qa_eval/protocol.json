@@ -147,7 +147,9 @@
       "frequency_penalty": 0.0
     },
     "sampling_reference": "https://huggingface.co/Qwen/Qwen3-8B#best-practices",
-    "decoding_policy": "qwen3_non_thinking_sampling_single_attempt_v2"
+    "decoding_policy": "qwen3_non_thinking_sampling_single_attempt_v2",
+    "parser_policy": "recover_explicit_triple_fields_v1",
+    "parser_recovery": "Preserve canonical blocks; repair marker spacing/case and bounded missing End; accept explicit JSON/dict/tuple/table fields; skip unrecoverable entries while keeping valid neighbors; never infer missing fields"
   },
   "metric": "Number-aware punctuation-normalized accepted-alias containment; SealQA requires all alias groups.",
   "reporting": "Unweighted macro means; require all six Groundedness or all four Faithfulness results. No partial-group substitution.",

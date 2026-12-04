@@ -237,5 +237,27 @@ class SingleAttemptFallback(unittest.TestCase):
                 self.assertNotIn('triples', source)
 
 
+class StressSelection(unittest.TestCase):
+    """Protect full-data coverage and the runtime gate used by the larger stress run."""
+
+    def test_full_input_preserves_order_and_excludes_labels(self):
+        """Select every source ID once and pass only evidence/query/completion to models."""
+        from smoke_fcp_stages import select_stress_rows
+        source = [dict(source_id=str(i), context='x' * (20-i), question='Q',
+                       completion='A', answer='SECRET') for i in range(20)]
+        full = select_stress_rows(source, 0)
+        self.assertEqual([row['source_id'] for row in full], [str(i) for i in range(20)])
+        self.assertTrue(all('answer' not in row for row in full))
+        self.assertEqual(len(select_stress_rows(source, 5)), 5)
+        with self.assertRaises(ValueError):
+            select_stress_rows(source, 21)
+
+    def test_runtime_gate_rejects_missing_answers(self):
+        """A failed warmup must stop the full stress before any full-dataset generation."""
+        from smoke_fcp_stages import validate_stage_outputs
+        with self.assertRaises(AssertionError):
+            validate_stage_outputs([dict(source_id='one')], [], [])
+
+
 if __name__ == '__main__':
     unittest.main()
