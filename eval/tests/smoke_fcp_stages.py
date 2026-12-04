@@ -172,6 +172,7 @@ def main():
                             source_sha256=hash_file(args.data), code=get_evaluation_code_identity()))
             print('WARMUP_GPU_SMOKE_PASSED', len(warmup_rows), flush=True)
         measured_seconds = []
+        measured_answer_tokens = []
         measured_outputs_equal = True
         previous_answers = None
         memory.clear()
@@ -184,6 +185,7 @@ def main():
                 start = time.perf_counter()
                 answers = asyncio.run(pipeline.agenerate_batch(rows, return_details=True))
                 measured_seconds.append(time.perf_counter() - start)
+                measured_answer_tokens.append(sum(len(a["generated_token_ids"]) for a in answers))
                 validate_stage_outputs(rows, answers, pipeline.last_run_trace, args.extraction_batch_size)
                 print('MEASURED_PASS_COMPLETE', len(rows), measured_seconds[-1], flush=True)
                 if previous_answers is not None:
@@ -222,7 +224,10 @@ def main():
         measured_outputs_equal=measured_outputs_equal, warmup_rows=len(warmup_rows),
         rows_per_second=len(rows) / elapsed,
         answer_output_tokens=sum(len(a['generated_token_ids']) for a in answers),
-        answer_output_tokens_per_second=sum(len(a['generated_token_ids']) for a in answers)/elapsed,
+        answer_output_tokens_per_second=sum(measured_answer_tokens)/sum(measured_seconds),
+        measured_answer_tokens=measured_answer_tokens,
+        answer_tokens_per_second_by_pass=[n / t for n, t in zip(measured_answer_tokens, measured_seconds)],
+        accuracy_scope="last measured pass",
         accuracy=evaluate_predictions([dict(a, source_id=r['source_id']) for r, a in zip(rows, answers)],
                                       original, 'nq')
                  if args.limit == 0 else None,
