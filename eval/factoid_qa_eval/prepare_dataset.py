@@ -93,7 +93,23 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
 
 Inputs: name
 Outputs: Return the computed result; invalid inputs raise an exception."""
-        return Path(hf_hub_download(repo_id, prefix.rstrip('/') + '/' + name, repo_type=repo_type, revision=commit, cache_dir=cache_dir, local_files_only=local_files_only))
+        return Path(hf_hub_download(repo_id, '/'.join(part for part in (prefix.strip('/'), name) if part), repo_type=repo_type, revision=commit, cache_dir=cache_dir, local_files_only=local_files_only))
+    if repo_type == 'dataset' and not prefix.strip('/'):
+        # The public Dataset repository stores each test split at its root.
+        # Pin first; preserve every supplied field and row in Arrow order.
+        import pyarrow.parquet as pq
+        data = download(task + '.parquet')
+        digest = hash_file(data)
+        blob = data.resolve().name
+        if re.fullmatch('[0-9a-f]{64}', blob) and digest != blob:
+            raise ValueError('Dataset checksum mismatch')
+        rows = validate_benchmark_records(pq.read_table(data).to_pylist())
+        receipt = dict(dataset=task, repo_id=repo_id, repo_type=repo_type,
+            revision=commit, prefix='', file=task + '.parquet', split='test',
+            data_sha256=digest, records_sha256=hash_json(rows), n=len(rows),
+            completion_version='published_completion_v1', schema=SCHEMA,
+            storage_format='parquet')
+        return rows, receipt
     manifest_file = download('MANIFEST.json')
     manifest = read_json(manifest_file)
     if manifest.get('schema') != SCHEMA or not manifest.get('passed'):

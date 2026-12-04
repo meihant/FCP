@@ -176,6 +176,7 @@ def main(argv=None):
     parser.add_argument('--reuse-triples', action=argparse.BooleanOptionalAction, default=True,
                         help='Default: share cached FCP triples; disable only for fresh-extraction runs')
     parser.add_argument('--collect', action='store_true')
+    parser.add_argument('--speed', action='store_true', help='Serial batch-one end-to-end full-NQ timing; requires no-reuse-triples')
     parser.add_argument('--engine', choices=['vllm', 'hf'], default='vllm', help='FCP answer engine')
     add_fcp_arguments(parser)
     add_hub_arguments(parser)
@@ -183,6 +184,10 @@ def main(argv=None):
     for names in (args.datasets, args.architectures, args.methods):
         if len(names) != len(set(names)):
             parser.error('Duplicate matrix entries')
+    if args.speed:
+        from eval.speed_benchmark import run_speed
+        run_speed(args)
+        return
     if args.collect:
         summary = collect_benchmark_scores(args)
         print(f"Completed {summary['completed']}/{summary['expected']}", flush=True)

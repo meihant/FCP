@@ -138,3 +138,30 @@ records require both resident models (two GPUs). Partial caches extract only
 missing inputs. Use `--triple-cache` to share caches across runs; `--no-reuse-triples`
 ignores them for fresh timing. Default answer coalescing is 20 ms. See the root
 README for cache bindings and resource-planning details.
+
+## Benchmark data and singleton timing
+
+The default data source is the Hugging Face Dataset repository
+[`meihant/factoid_qa_benchmarks_for_base_model`](https://huggingface.co/datasets/meihant/factoid_qa_benchmarks_for_base_model).
+Each subset is a root Parquet file with a `test` split. The loader resolves `main`
+to one immutable commit before evaluation, preserves all seven fields and row
+ordering, and records file and record hashes. Use `--revision <commit>` for a
+reproducible rerun; offline use requires an immutable commit. Legacy JSON bundles
+remain readable with explicit model repository, revision, and prefix arguments.
+
+For a serial full-NQ end-to-end speed comparison:
+
+```bash
+python inference.py --speed --config assets.json --out speed_results \
+  --datasets nq --architectures smollm360m --methods vanilla kllm colmlm fcp \
+  --batch-size 1 --no-reuse-triples
+```
+
+The methods run sequentially in separate processes, each with 128 excluded
+warmup requests. Each measured request finishes preprocessing, generation and
+restoration before the next starts. Results report total generated answer
+tokens divided by total request seconds, excluding startup, warmup, scoring
+and file I/O. FCP includes fresh extraction; Co-LMLM includes fresh index
+construction and native Hugging Face lookup decoding. The other answer models
+use vLLM. KLLM and FCP use separate GPUs for preprocessing and answers; Vanilla
+and Co-LMLM use one GPU. These backend/resource differences are recorded.
