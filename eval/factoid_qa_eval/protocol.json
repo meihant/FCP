@@ -134,8 +134,8 @@
     "chunk_tokenizer_model": "Qwen/Qwen3-8B",
     "chunk_tokenizer_revision": "b968826d9c46dd6066d109eabc6255188de91218",
     "chunk_policy": "qwen3_8b_512_v1",
-    "merge_policy": "ordered_chunks_exact_dedup_single_attempt_raw_fallback_v2",
-    "failure_policy": "Any failed chunk falls back to empty-triple ChatML + full raw evidence + completion",
+    "merge_policy": "ordered_chunks_exact_dedup_single_attempt_partial_recovery_v3",
+    "failure_policy": "Keep parseable triples after length exhaustion or repetition; skip empty chunks; use empty-triple ChatML + full raw evidence + completion only when no triples remain or decoding aborts",
     "repetition_failure": "Three consecutive exactly identical complete triple blocks within one chunk",
     "sampling": {
       "temperature": 0.7,

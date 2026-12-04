@@ -181,10 +181,10 @@ class StagePipeline(unittest.IsolatedAsyncioTestCase):
 
 
 class SingleAttemptFallback(unittest.TestCase):
-    """Exercise failure classification and whole-evidence fallback without retries."""
+    """Exercise attempt diagnostics, partial recovery and empty fallback without retries."""
 
     def test_failures_and_ordinary_duplicate_blocks(self):
-        """Reject exhausted/empty/looping output while preserving ordinary exact dedup."""
+        """Audit exhausted/empty/looping output while preserving ordinary exact dedup."""
         from eval.query_guided_triple_extraction_pipeline import extraction_failure_reason
         self.assertEqual(extraction_failure_reason(['A'], 'length'), 'length')
         self.assertEqual(extraction_failure_reason([], 'stop'), 'no_complete_triples')
@@ -193,8 +193,8 @@ class SingleAttemptFallback(unittest.TestCase):
         self.assertIsNone(extraction_failure_reason(['A', 'B', 'A'], 'stop'))
         self.assertEqual(extraction_failure_reason(['A'], 'abort'), 'unexpected_finish_reason')
 
-    def test_failed_chunk_discards_partial_triples_but_preserves_all_raw_evidence(self):
-        """One bad chunk yields empty facts plus the entire source, with one model call."""
+    def test_problematic_chunk_preserves_parseable_triples_without_retry(self):
+        """One problematic chunk preserves available facts with one model call."""
         from unittest.mock import Mock
         from eval.query_guided_triple_extraction_pipeline import extract_query_guided_records
         from eval.share import prepare_generation_inputs, build_reconstruction_prompt
@@ -226,15 +226,44 @@ class SingleAttemptFallback(unittest.TestCase):
                 self.assertEqual(engine.generate.call_args.args[1]['top_k'], 20)
                 self.assertEqual(engine.generate.call_args.args[1]['seed'], 42)
                 self.assertTrue(all(len(items) == 1 for items in attempts.values()))
-                self.assertEqual(rows[0]['triples'], '')
-                self.assertTrue(rows[0]['fallback_to_raw'])
+                self.assertEqual(rows[0]['triples'], block)
+                self.assertFalse(rows[0]['fallback_to_raw'])
+                self.assertTrue(rows[0]['extraction_recovered'])
                 prompt_tokenizer = Mock()
                 prompt_tokenizer.encode.side_effect = lambda text, **kw: list(text.encode())
                 prepared = prepare_generation_inputs('fcp', rows, prompt_tokenizer)[0]
-                expected = build_reconstruction_prompt('') + source['context'] + '\n\n' + source['completion']
+                expected = build_reconstruction_prompt(block) + source['completion']
                 self.assertEqual(bytes(prepared['ids']).decode(), expected)
                 self.assertEqual(prompt_tokenizer.encode.call_count, 1)
                 self.assertNotIn('triples', source)
+
+
+    def test_empty_or_aborted_output_keeps_raw_fallback(self):
+        """No facts means raw fallback; an engine abort is not a format repair."""
+        from eval.query_guided_triple_extraction_pipeline import finalize_extraction_record
+        for blocks, reason, finish in [([], 'no_complete_triples', 'stop'),
+                                      ([], 'length', 'length'),
+                                      (['fact'], 'unexpected_finish_reason', 'abort')]:
+            with self.subTest(reason=reason):
+                attempts = {'a': [dict(blocks=blocks, failure_reason=reason, finish_reason=finish)]}
+                row = finalize_extraction_record({'context': 'original'}, ['a'], attempts)
+                self.assertEqual(row['triples'], '')
+                self.assertTrue(row['fallback_to_raw'])
+                self.assertFalse(row['extraction_recovered'])
+                self.assertEqual(row['context'], 'original')
+
+    def test_empty_middle_chunk_does_not_discard_neighbors_or_normalize(self):
+        """Preserve evidence order and exact bytes around empty chunks."""
+        from eval.query_guided_triple_extraction_pipeline import finalize_extraction_record
+        attempts = {
+            'a': [dict(blocks=['First', 'first'], failure_reason='length', finish_reason='length')],
+            'b': [dict(blocks=[], failure_reason='no_complete_triples', finish_reason='stop')],
+            'c': [dict(blocks=['First', 'Last'], failure_reason=None, finish_reason='stop')]}
+        row = finalize_extraction_record({}, ['a', 'b', 'c'], attempts)
+        self.assertEqual(row['triples'], 'First\nfirst\nLast')
+        self.assertTrue(row['extraction_recovered'])
+        self.assertTrue(row['output_exhausted'])
+        self.assertFalse(row['fallback_to_raw'])
 
 
 class StressSelection(unittest.TestCase):

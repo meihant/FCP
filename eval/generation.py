@@ -208,7 +208,8 @@ class FCPPipeline:
                     input_overflow_fallback=row['input_overflow_fallback'],
                     max_answer_tokens=budget, backend=self.backend)
         if '_pipeline_extraction' in row:
-            result.update(triples=row['triples'], extraction=row['_pipeline_extraction'])
+            result.update(triples=row['triples'], extraction=row['_pipeline_extraction'],
+                          extraction_recovered=row.get('extraction_recovered', False))
         return result
 
     def __call__(self, record, *, max_new_tokens=32, return_details=False):

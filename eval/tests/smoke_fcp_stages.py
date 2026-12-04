@@ -62,8 +62,13 @@ def validate_stage_outputs(rows, answers, trace):
         assert 'extraction' in answer and 'triples' in answer
         attempts = answer['extraction']['attempts']
         assert attempts and all(len(items) == 1 for items in attempts.values())
-        if any(items[0]['failure_reason'] for items in attempts.values()):
-            assert answer['fallback_to_raw'] and answer['triples'] == ''
+        from eval.query_guided_triple_extraction_pipeline import finalize_extraction_record
+        expected = finalize_extraction_record({}, answer['extraction']['chunk_ids'], attempts)
+        if expected['fallback_to_raw'] or answer.get('input_overflow_fallback'):
+            assert answer['fallback_to_raw']
+        else:
+            assert answer['triples'] == expected['triples']
+            assert not answer['fallback_to_raw']
     assert all(event['n'] <= (64 if event['stage'] == 'extraction' else 128) for event in trace)
     extraction = [event for event in trace if event['stage'] == 'extraction']
     generation = [event for event in trace if event['stage'] == 'answer']

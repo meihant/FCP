@@ -87,10 +87,12 @@ configured MPS service.
 Python scripts must call the loader under `if __name__ == "__main__":`.
 These fractions are engine budgets, not isolated allocations. The queue holds at
 most two ready extraction batches. Extraction uses one attempt of at most 2048 tokens; answers remain capped at
-32 tokens. There are no extraction retries. If any evidence chunk reaches its
-limit, yields no complete triples, or repeats an identical triple three times
-consecutively, the whole record uses empty-triple ChatML followed by its complete
-raw evidence and completion prefix. Raw failed attempts are retained for audit.
+32 tokens. There are no extraction retries. Length exhaustion and repetition are
+recorded as diagnostics while parseable triples are retained in evidence order
+with exact deduplication. Empty chunks contribute no facts. Only records with no
+remaining triples, or an aborted decoder, use empty-triple ChatML + full raw
+evidence + completion. Partial triples are used without adding the raw passage;
+all raw attempts and recovery diagnostics remain available for audit.
 
 `batch_size=1` limits answer calls to one record; set `extraction_batch_size=1`
 as well for singleton extraction. `engine="hf"` selects the HF answer decoder;
@@ -226,4 +228,4 @@ and the mandatory smoke gate. Historical paper experiments remain in `evaluation
 
 Extraction follows the [Qwen3 non-thinking decoding recommendations](https://huggingface.co/Qwen/Qwen3-8B#best-practices): temperature 0.7, top-p 0.8, top-k 20, min-p 0, and seed 42. Answer decoding remains greedy. Sampling reduces the observed greedy repetition failure; it does not guarantee perfect extraction.
 
-Triple parsing tolerates wrappers, marker spacing/case, recoverable missing end markers, JSON and tuple/list/table forms. It keeps recoverable triples and skips individual unparseable entries without inventing fields. Canonical blocks retain their exact bytes; raw output and parser repair counts remain available for audit. Empty extraction, length exhaustion and repetition loops still use the single-attempt raw fallback.
+Triple parsing tolerates wrappers, marker spacing/case, recoverable missing end markers, JSON and tuple/list/table forms. It keeps recoverable triples and skips individual unparseable entries without inventing fields. Canonical blocks retain their exact bytes; raw output and parser repair counts remain available for audit. Length exhaustion and repetition retain all parseable triples with ordered exact deduplication. Empty chunks contribute no triples; raw fallback applies only when no triples remain or decoding aborts. No extraction retries are made.

@@ -19,12 +19,13 @@ def merge_chunk_triples(chunk_ids, attempts):
     Outputs: ordered complete blocks, taking only the last nonempty attempt per chunk.
     Equality is exact string equality: no whitespace, case or semantic normalization.
     Retries are alternatives; deduplication is scoped to one evidence record.
+    Empty chunks contribute no facts; other chunks retain their parseable blocks.
     """
     blocks = []
     for chunk_id in chunk_ids:
         selected = next((attempt['blocks'] for attempt in reversed(attempts[chunk_id]) if attempt['blocks']), [])
         if not selected:
-            return []
+            continue
         blocks.extend(selected)
     return list(dict.fromkeys(blocks))
 
@@ -72,10 +73,11 @@ Outputs: hashed request payloads and ordered chunk IDs; reference labels are exc
     return (requests, mapping)
 
 def extraction_failure_reason(blocks, finish_reason):
-    """Classify a single extraction attempt without retrying or using partial facts.
+    """Audit a single extraction attempt without retrying.
 
     Inputs: complete fact blocks in output order and the engine finish reason.
-    Outputs: an audit reason, or None for usable extraction. Three consecutive
+    Outputs: an audit reason, or None for a clean extraction. This diagnostic does
+    not discard parseable facts. Three consecutive
     identical blocks indicate a repetition loop; ordinary duplicates still merge.
     """
     if finish_reason == 'length':
@@ -87,6 +89,28 @@ def extraction_failure_reason(blocks, finish_reason):
     if any(a == b == c for a, b, c in zip(blocks, blocks[1:], blocks[2:])):
         return 'repeated_triple_loop'
     return None
+
+
+
+def finalize_extraction_record(row, chunk_ids, attempts):
+    """Keep recoverable facts, using raw evidence only when none remain or decoding aborts.
+
+    Inputs: a source row, ordered chunk IDs and retained raw attempt records.
+    Outputs: a copied row with exact-deduplicated triples and separate recovery
+    diagnostics. Length/repetition warnings never discard parseable facts;
+    empty chunks contribute nothing. Missing factual fields are never inferred.
+    """
+    reasons = list(dict.fromkeys(attempts[k][-1]['failure_reason'] for k in chunk_ids
+                                if attempts[k][-1]['failure_reason']))
+    blocks = merge_chunk_triples(chunk_ids, attempts)
+    failed = not blocks or 'unexpected_finish_reason' in reasons
+    if failed:
+        blocks = []
+    return dict(row, triples='\n'.join(blocks), extraction_failed=failed,
+                fallback_to_raw=failed, extraction_recovered=bool(blocks and reasons),
+                extraction_failure_reasons=reasons,
+                output_exhausted=any(attempts[k][-1]['finish_reason'] == 'length'
+                                     for k in chunk_ids))
 
 
 def extract_query_guided_records(rows, model, chunk_tokenizer, *, engine=None,
@@ -136,13 +160,7 @@ def extract_query_guided_records(rows, model, chunk_tokenizer, *, engine=None,
         print('EXTRACT', budget, min(off + batch_size, len(pending)), len(pending), flush=True)
     for r in rows:
         ids = mapping[r['source_id']]
-        reasons = list(dict.fromkeys(records[k][0]['failure_reason'] for k in ids
-                                    if records[k][0]['failure_reason']))
-        failed = bool(reasons)
-        blocks = [] if failed else merge_chunk_triples(ids, records)
-        r.update(triples='\n'.join(blocks), extraction_failed=failed, fallback_to_raw=failed,
-                 extraction_failure_reasons=reasons,
-                 output_exhausted=any(records[k][0]['finish_reason'] == 'length' for k in ids))
+        r.update(finalize_extraction_record(r, ids, records))
     return (rows, records, mapping, seconds)
 
 class QueryGuidedTripleExtractor:

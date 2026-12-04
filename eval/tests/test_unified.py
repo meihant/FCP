@@ -126,9 +126,10 @@ class QueryGuidedExtraction(unittest.TestCase):
         for rendered in PromptTokenizer.rendered_prompts:
             self.assertIn('QUESTION:\nAlice was born in',rendered)
             self.assertNotIn('SECRET_LABEL',rendered)
-        self.assertTrue(rows[0]['extraction_failed'])
-        self.assertTrue(rows[0]['fallback_to_raw'])
-        self.assertEqual(rows[0]['triples'], '')
+        self.assertFalse(rows[0]['extraction_failed'])
+        self.assertFalse(rows[0]['fallback_to_raw'])
+        self.assertTrue(rows[0]['extraction_recovered'])
+        self.assertEqual(rows[0]['triples'], '[Start]Alice[Mid-SR]born_in[Mid-RO]Paris[End]')
         self.assertEqual(rows[0]['extraction_failure_reasons'], ['length'])
         self.assertNotIn('triples',source)
         self.assertGreaterEqual(seconds,0)
