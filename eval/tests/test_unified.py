@@ -135,7 +135,7 @@ class QueryGuidedExtraction(unittest.TestCase):
         self.assertGreaterEqual(seconds,0)
 
     def test_notebook_calls_query_guided_pipeline_and_generates_from_triples(self):
-        notebook=json.loads((ROOT.parent/'fcp_demo.ipynb').read_text())
+        notebook=json.loads((ROOT.parents[1]/'fcp_demo.ipynb').read_text())
         cells=[''.join(c['source']) for c in notebook['cells'] if c['cell_type']=='code']
         for source in cells:compile(source,'fcp_demo.ipynb','exec',flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
         self.assertTrue(any('extractor_model=extractor_path' in source for source in cells))
@@ -187,7 +187,7 @@ class SharedEvaluation(unittest.TestCase):
 
     def test_notebook_is_portable_and_keeps_three_distinct_inputs(self):
         """Check clone-relative setup. Inputs: temporary clone; output: separate work directory."""
-        notebook=json.loads((ROOT.parent/'fcp_demo.ipynb').read_text())
+        notebook=json.loads((ROOT.parents[1]/'fcp_demo.ipynb').read_text())
         self.assertNotIn('/cluster/',json.dumps(notebook))
         setup=''.join(notebook['cells'][1]['source'])
         import os

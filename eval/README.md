@@ -1,6 +1,6 @@
 # Evaluation
 
-Open [fcp_demo.ipynb](fcp_demo.ipynb), edit `evidence`, `query` and `completion`,
+Open [fcp_demo.ipynb](../fcp_demo.ipynb), edit `evidence`, `query` and `completion`,
 then run all cells on two CUDA GPUs. It uses the anonymous FCP-360M checkpoint and the shared extraction, fallback
 and 32-token vLLM decoder. Formal 20B runs record their own checkpoint identity.
 Model downloads and outputs default to `fcp-work` beside the clone.
@@ -17,7 +17,7 @@ conda create --prefix "$FCP_WORK_DIR/envs/eval" python=3.12 -y
 conda activate "$FCP_WORK_DIR/envs/eval"
 python -m pip install vllm accelerate jupyterlab
 python -m pip install -e . --no-deps
-jupyter lab eval/fcp_demo.ipynb
+jupyter lab fcp_demo.ipynb
 ```
 
 Shared code lives directly in `eval/`: `query_guided_triple_extraction_pipeline.py`

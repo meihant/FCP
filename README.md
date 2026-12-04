@@ -46,7 +46,7 @@ evaluation/                         Paper experiments
 triples_extraction_pipeline/        Qwen3-8B corpus/test-context extraction
 triple_quality_human_verification/  extraction models, final consensus, fuzzy/LLM scoring
 eval/generation.py                 the single FCPPipeline inference interface
-eval/fcp_demo.ipynb                 evidence, query and completion to answer
+fcp_demo.ipynb                 evidence, query and completion to answer
 ```
 
 ## Inference
@@ -281,7 +281,7 @@ configurable; maximum generation lengths are unchanged.
 
 ### Cached and fresh FCP evaluation
 
-`eval/fcp_demo.ipynb` defaults to `reuse_triples=False` (fresh online extraction).
+`fcp_demo.ipynb` defaults to `reuse_triples=False` (fresh online extraction).
 `inference.py` defaults to `--reuse-triples`. Both call
 `eval/generation.py::FCPPipeline`; there is no separate `run_batch.py`.
 The benchmark loads an input-bound triple cache before loading models. A complete
