@@ -106,7 +106,7 @@ def main():
         answers, elapsed = check_batch_entrypoint(args, rows)
     else:
         pipeline = FCPPipeline.from_pretrained(args.checkpoint, async_mode=args.mode == 'async',
-                                              gpu_memory_utilization=0.3, max_num_seqs=32)
+                                              gpu_memory_utilization=0.3, batch_size=32)
         if args.mode == 'async':
             answers, elapsed = asyncio.run(check_async(pipeline, rows))
         else:

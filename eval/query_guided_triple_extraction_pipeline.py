@@ -72,7 +72,8 @@ Outputs: hashed request payloads and ordered chunk IDs; reference labels are exc
         mapping[r['source_id']] = ids
     return (requests, mapping)
 
-def extract_query_guided_records(rows, model, chunk_tokenizer):
+def extract_query_guided_records(rows, model, chunk_tokenizer, *, engine=None,
+                                 tokenizer=None, chunker=None, batch_size=32):
     """Extract evidence triples using question or completion cues and the registered prompt.
 
     Inputs: runtime rows, local extractor directory, and tokenizer JSON path.
@@ -82,19 +83,21 @@ def extract_query_guided_records(rows, model, chunk_tokenizer):
     from transformers import AutoTokenizer
     from vllm import LLM, SamplingParams
     rows = [dict(row) for row in rows]
-    chunker = Tokenizer.from_file(str(chunk_tokenizer))
+    chunker = chunker or Tokenizer.from_file(str(chunk_tokenizer))
     chunker.no_padding()
     chunker.no_truncation()
-    tok = AutoTokenizer.from_pretrained(model, local_files_only=True)
+    tok = tokenizer or AutoTokenizer.from_pretrained(model, local_files_only=True)
     requests, mapping = build_query_extraction_requests(rows, chunker)
-    llm = LLM(model=str(model), dtype='bfloat16', tensor_parallel_size=1, max_model_len=8192, max_num_seqs=32, max_num_batched_tokens=8192, gpu_memory_utilization=0.85, seed=42, enable_prefix_caching=True, enable_chunked_prefill=True)
+    if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+        raise ValueError('batch_size must be a positive integer')
+    llm = engine or LLM(model=str(model), dtype='bfloat16', tensor_parallel_size=1, max_model_len=8192, max_num_seqs=batch_size, max_num_batched_tokens=8192, gpu_memory_utilization=0.85, seed=42, enable_prefix_caching=True, enable_chunked_prefill=True)
     records = {}
     seconds = 0.0
     for budget in [2048, 4096]:
         pending = list(requests) if budget == 2048 else [k for k, v in records.items() if v[-1]['finish_reason'] == 'length' or not v[-1]['blocks']]
         params = SamplingParams(temperature=0, max_tokens=budget, seed=42, repetition_penalty=1.0, frequency_penalty=0.0)
-        for off in range(0, len(pending), 32):
-            keys = pending[off:off + 32]
+        for off in range(0, len(pending), batch_size):
+            keys = pending[off:off + batch_size]
             prompts = []
             for key in keys:
                 text = tok.apply_chat_template([dict(role='system', content=QUERY_EXTRACTION_SYSTEM), dict(role='user', content=QUERY_EXTRACTION_TEMPLATE.format(TEXT=requests[key]))], tokenize=False, add_generation_prompt=True, enable_thinking=False)
@@ -107,7 +110,7 @@ def extract_query_guided_records(rows, model, chunk_tokenizer):
             for key, pred in zip(keys, out):
                 o = pred.outputs[0]
                 records.setdefault(key, []).append(dict(raw_output=o.text, finish_reason=o.finish_reason, budget=budget, blocks=parse_triple_blocks(o.text)))
-            print('EXTRACT', budget, min(off + 32, len(pending)), len(pending), flush=True)
+            print('EXTRACT', budget, min(off + batch_size, len(pending)), len(pending), flush=True)
     for r in rows:
         ids = mapping[r['source_id']]
         blocks = merge_chunk_triples(ids, records)
@@ -133,6 +136,41 @@ class QueryGuidedTripleExtractor:
         expected = json.loads(protocol.read_text())['extraction']['chunk_tokenizer_sha256']
         if hashlib.sha256(self.chunk_tokenizer.read_bytes()).hexdigest() != expected:
             raise ValueError('Extractor tokenizer does not match the registered Qwen3-8B chunk policy')
+
+    def load_resident(self, *, batch_size=64, gpu_memory_utilization=0.60):
+        """Load one reusable extraction engine for the FCPPipeline worker.
+
+        Inputs: maximum extraction batch and fraction of total GPU memory.
+        Outputs: this extractor with a resident engine and the registered tokenizer.
+        """
+        from tokenizers import Tokenizer
+        from transformers import AutoTokenizer
+        from vllm import LLM
+        self.batch_size = batch_size
+        self.chunker = Tokenizer.from_file(str(self.chunk_tokenizer))
+        self.chunker.no_padding()
+        self.chunker.no_truncation()
+        self.tokenizer = AutoTokenizer.from_pretrained(self.model, local_files_only=True)
+        self.engine = LLM(model=str(self.model), dtype='bfloat16', seed=42,
+                          max_model_len=8192, max_num_seqs=batch_size,
+                          max_num_batched_tokens=8192,
+                          gpu_memory_utilization=gpu_memory_utilization,
+                          enable_prefix_caching=True, enable_chunked_prefill=True)
+        return self
+
+    def extract_batch(self, rows):
+        """Extract a batch with the resident engine and unchanged retry/merge policy."""
+        if not hasattr(self, 'engine'):
+            raise RuntimeError('Call load_resident before extracting batches')
+        return extract_query_guided_records(rows, self.model, self.chunk_tokenizer,
+                                            engine=self.engine, tokenizer=self.tokenizer,
+                                            chunker=self.chunker, batch_size=self.batch_size)
+
+    def close(self):
+        """Release the resident extraction engine after its worker has stopped."""
+        if hasattr(self, 'engine'):
+            self.engine.llm_engine.engine_core.shutdown()
+            del self.engine
 
     def __call__(self, *, evidence, query, completion, output_dir):
         """Extract facts while preserving evidence and the independent answer prefix.

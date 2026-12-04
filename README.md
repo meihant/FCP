@@ -55,44 +55,45 @@ Use the [evaluation setup and demo](eval/README.md) on one CUDA GPU. Model files
 caches and outputs live in a separate work directory. Training has its own
 [environment](TRAINING.md); do not install its pinned dependencies over vLLM.
 
-`eval/generation.py` provides the only `FCPPipeline`. It defaults to vLLM greedy
-BF16 decoding, with at most 32 answer tokens. The shared query-guided extractor
-uses Qwen3-8B and releases its GPU before the answer model loads.
+`eval/generation.py` provides the only `FCPPipeline`. With an extractor supplied,
+Qwen3-8B and FCP remain on the same GPU. A bounded queue overlaps extraction of
+the next evidence batch with answer generation for ready triples; it does not
+wait for the complete dataset to be extracted. Results retain input order.
 
 ```python
 from eval.generation import FCPPipeline
-from eval.query_guided_triple_extraction_pipeline import QueryGuidedTripleExtractor
 
-extractor = QueryGuidedTripleExtractor("/path/to/Qwen3-8B")
-record = extractor(
-    evidence="Marie Curie was born in Warsaw. She later moved to Paris.",
-    query="Where was Marie Curie born?",
+records = [dict(
+    source_id="curie",
+    context="Marie Curie was born in Warsaw. She later moved to Paris.",
+    question="Where was Marie Curie born?",
     completion="Marie Curie was born in",
-    output_dir="/path/to/work/extraction",
-)
-with FCPPipeline.from_pretrained("/path/to/FCP-360M") as pipeline:
-    print(pipeline(record))
+)]
+with FCPPipeline.from_pretrained(
+    "/path/to/FCP-360M", extractor_model="/path/to/Qwen3-8B",
+    engine="vllm", extraction_batch_size=64, batch_size=128,
+) as pipeline:
+    answers = pipeline.generate_batch(records)
 ```
 
-For existing triples, supply a record with `source_id`, `context`, `completion`
-and `triples` (serialized `[Start]…[Mid-SR]…[Mid-RO]…[End]` blocks).
-Empty or overlong triples use the evaluated raw-evidence fallback. Inputs that
-still exceed the 4096-token window are rejected rather than truncated.
-`pipeline.generate_batch(records)` returns answers in input order.
+In a notebook or async application, use `await pipeline.agenerate_batch(records)`
+instead; `await pipeline.agenerate(record)` handles one record. Both models stay
+resident, with vLLM memory budgets of 60% for extraction and 30% for answering.
+These fractions are engine budgets, not isolated allocations. The queue holds at
+most two ready extraction batches. Extraction keeps the existing 2048-token
+budget and 4096-token retry; answers remain capped at 32 tokens.
 
-For concurrent requests, use the same class with its asynchronous engine:
+`batch_size=1` limits answer calls to one record; set `extraction_batch_size=1`
+as well for singleton extraction. `engine="hf"` selects the HF answer decoder;
+Qwen3-8B extraction still uses vLLM. Use `return_details=True` to retain triples
+and raw extraction attempts alongside the answer. `pipeline.last_run_trace`
+records stage intervals for checking overlap; overlap alone does not prove a speedup.
 
-```python
-async with FCPPipeline.from_pretrained("/path/to/FCP-360M", async_mode=True) as pipeline:
-    answers = await pipeline.agenerate_batch(records, max_concurrency=32)
-```
-
-This example uses notebook top-level `await`; in a script, put it in an async
-function and call `asyncio.run`. Individual callers can use `await
-pipeline.agenerate(record)`. Async requests share vLLM continuous batching;
-cancelling a request aborts only that request. A batch failure cancels its pending
-peers. Async mode improves concurrency, not necessarily batch=1 latency.
-Use `backend="hf"` explicitly for the shared HF reference decoder.
+For existing triples, omit `extractor_model` and supply `source_id`, `context`,
+`completion` and `triples` (serialized `[Start]…[Mid-SR]…[Mid-RO]…[End]` blocks).
+With a resident extractor, records already containing `triples` also bypass
+extraction. Empty or overlong triples use the evaluated raw-evidence fallback.
+Inputs that still exceed the 4096-token answer-model window are rejected.
 
 ## Extract triples and construct training data
 

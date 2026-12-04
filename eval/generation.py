@@ -30,7 +30,8 @@ import uuid
 class FCPPipeline:
     """Generate FCP answers through one interface, using vLLM by default."""
 
-    def __init__(self, model, tokenizer, eos_ids, *, backend='vllm', async_mode=False):
+    def __init__(self, model, tokenizer, eos_ids, *, backend='vllm', async_mode=False,
+                 batch_size=128, extractor=None, extraction_batch_size=64):
         """Retain a loaded engine, tokenizer and EOS IDs; no model is loaded here."""
         if backend not in {'vllm', 'hf'} or (async_mode and backend != 'vllm'):
             raise ValueError('Async decoding requires the vLLM backend')
@@ -41,10 +42,15 @@ class FCPPipeline:
         self.async_mode = async_mode
         self._closed = False
         self._active = set()
+        self.batch_size = batch_size
+        self.extractor = extractor
+        self.extraction_batch_size = extraction_batch_size
+        self.last_run_trace = []
 
     @classmethod
-    def from_pretrained(cls, checkpoint, *, backend='vllm', async_mode=False,
-                        **engine_options):
+    def from_pretrained(cls, checkpoint, *, engine='vllm', async_mode=False,
+                        batch_size=128, extractor_model=None, extraction_batch_size=64,
+                        extraction_memory_utilization=0.60, **engine_options):
         """Load a local checkpoint with vLLM, or the explicit HF reference backend.
 
         Inputs: checkpoint directory; optional async vLLM mode and engine options
@@ -53,6 +59,16 @@ class FCPPipeline:
         Outputs: a reusable pipeline. Greedy BF16 decoding, seed 42, original
         tokenizer and the 4096-token evaluation window are fixed across engines.
         """
+        backend = engine
+        for value in (batch_size, extraction_batch_size):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError('Batch sizes must be positive integers')
+        if extractor_model is not None and async_mode:
+            raise ValueError('Two-stage concurrency uses resident workers, not async_mode')
+        if extractor_model is not None:
+            # Keep both CUDA models in one process, including exclusive-process GPUs.
+            import os
+            os.environ['VLLM_ENABLE_V1_MULTIPROCESSING'] = '0'
         if backend not in {'vllm', 'hf'} or (async_mode and backend != 'vllm'):
             raise ValueError('Choose vllm or hf; async_mode requires vllm')
         checkpoint = Path(checkpoint).expanduser().resolve()
@@ -64,7 +80,9 @@ class FCPPipeline:
             import torch
             torch.manual_seed(42)
             model, tokenizer, eos_ids, _ = load_generation_model(checkpoint)
-            return cls(model, tokenizer, eos_ids, backend=backend)
+            pipeline = cls(model, tokenizer, eos_ids, backend=backend, batch_size=batch_size,
+                           extraction_batch_size=extraction_batch_size)
+            return pipeline._load_extractor(extractor_model, extraction_memory_utilization)
         fixed = dict(model=str(checkpoint), tokenizer=str(checkpoint),
                      dtype='bfloat16', seed=42, max_model_len=4096,
                      generation_config='vllm', trust_remote_code=False)
@@ -84,7 +102,7 @@ class FCPPipeline:
                 eos_ids.update(value if isinstance(value, list) else [value])
         if not eos_ids:
             raise ValueError('Checkpoint has no EOS token')
-        options = dict(gpu_memory_utilization=0.8, max_num_seqs=32,
+        options = dict(gpu_memory_utilization=0.30, max_num_seqs=batch_size,
                        enable_prefix_caching=False, async_scheduling=True)
         options.update(engine_options)
         options.update(fixed)
@@ -95,7 +113,21 @@ class FCPPipeline:
         else:
             from vllm import LLM
             model = LLM(**options)
-        return cls(model, tokenizer, eos_ids, backend=backend, async_mode=async_mode)
+        pipeline = cls(model, tokenizer, eos_ids, backend=backend, async_mode=async_mode,
+                       batch_size=batch_size, extraction_batch_size=extraction_batch_size)
+        return pipeline._load_extractor(extractor_model, extraction_memory_utilization)
+
+    def _load_extractor(self, model, memory_fraction):
+        """Attach the optional resident extractor; release the answer engine on failure."""
+        if model is not None:
+            from eval.query_guided_triple_extraction_pipeline import QueryGuidedTripleExtractor
+            try:
+                self.extractor = QueryGuidedTripleExtractor(model).load_resident(
+                    batch_size=self.extraction_batch_size, gpu_memory_utilization=memory_fraction)
+            except BaseException:
+                self.close()
+                raise
+        return self
 
     def _prepare_rows(self, records, budget):
         """Encode records using the shared FCP prompt/fallback policy; reject overflow."""
@@ -149,10 +181,13 @@ class FCPPipeline:
         """Return answer text or prediction details with fallback and backend provenance."""
         if not details:
             return prediction['generated_text']
-        return dict(**prediction, fallback_to_raw=row.get('fallback_to_raw', False)
+        result = dict(**prediction, fallback_to_raw=row.get('fallback_to_raw', False)
                     or not row.get('triples', '').strip(),
                     input_overflow_fallback=row['input_overflow_fallback'],
                     max_answer_tokens=budget, backend=self.backend)
+        if '_pipeline_extraction' in row:
+            result.update(triples=row['triples'], extraction=row['_pipeline_extraction'])
+        return result
 
     def __call__(self, record, *, max_new_tokens=32, return_details=False):
         """Generate one answer from an extraction record; return text or optional details."""
@@ -161,8 +196,16 @@ class FCPPipeline:
 
     def generate_batch(self, records, *, max_new_tokens=32, return_details=False):
         """Generate a synchronous batch and return answers in input order."""
+        if self.extractor is not None:
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                return asyncio.run(self._run_evidence_pipeline(records, max_new_tokens, return_details))
+            raise RuntimeError('Use await pipeline.agenerate_batch(...) inside an event loop')
         rows = self._prepare_rows(records, max_new_tokens)
-        predictions = self._generate_rows(rows, max_new_tokens)
+        predictions = []
+        for offset in range(0, len(rows), self.batch_size):
+            predictions.extend(self._generate_rows(rows[offset:offset + self.batch_size], max_new_tokens))
         return [self._format_result(p, r, max_new_tokens, return_details)
                 for p, r in zip(predictions, rows)]
 
@@ -174,7 +217,8 @@ class FCPPipeline:
         Requires from_pretrained(..., async_mode=True).
         """
         if not self.async_mode:
-            raise RuntimeError('Create the pipeline with async_mode=True first')
+            return (await self.agenerate_batch([record], max_new_tokens=max_new_tokens,
+                                               return_details=return_details))[0]
         row = self._prepare_rows([record], max_new_tokens)[0]
         request_id = uuid.uuid4().hex
         self._active.add(request_id)
@@ -200,6 +244,11 @@ class FCPPipeline:
     async def agenerate_batch(self, records, *, max_new_tokens=32, return_details=False,
                               max_concurrency=32):
         """Decode records concurrently, preserving order; cancel peers on batch failure."""
+        if self.extractor is not None:
+            return await self._run_evidence_pipeline(records, max_new_tokens, return_details)
+        if not self.async_mode:
+            return await asyncio.to_thread(self.generate_batch, records,
+                                           max_new_tokens=max_new_tokens, return_details=return_details)
         if isinstance(max_concurrency, bool) or not isinstance(max_concurrency, int) or max_concurrency < 1:
             raise ValueError('max_concurrency must be a positive integer')
         if not self.async_mode:
@@ -221,11 +270,112 @@ class FCPPipeline:
                     task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
 
+    async def _run_evidence_pipeline(self, records, budget, details):
+        """Overlap bounded extraction and answer workers; preserve input ordering.
+
+        Inputs: raw evidence/query/completion records or already-extracted records.
+        Outputs: ordered answers. Raw extraction attempts remain in detailed results.
+        Each resident model has one worker; a bounded queue provides backpressure.
+        """
+        from concurrent.futures import ThreadPoolExecutor
+        from functools import partial
+        if self._closed or self._active:
+            raise RuntimeError('Pipeline is closed or already processing a batch')
+        self._prepare_rows([], budget)
+        rows = [dict(row, _pipeline_position=i) for i, row in enumerate(records)]
+        if len({row['source_id'] for row in rows}) != len(rows):
+            raise ValueError('Each evidence record must have a unique source_id')
+        if not rows:
+            return []
+        queue = asyncio.Queue(maxsize=2)
+        loop = asyncio.get_running_loop()
+        extraction_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='fcp-extract')
+        answer_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='fcp-answer')
+        result = [None] * len(rows)
+        self.last_run_trace = []
+        active_id = uuid.uuid4().hex
+        self._active.add(active_id)
+
+        def extract_batch(group):
+            """Extract only missing triples, retaining per-record attempts and provenance."""
+            start = time.perf_counter()
+            pending = [row for row in group if 'triples' not in row]
+            if pending:
+                extracted, attempts, mapping, seconds = self.extractor.extract_batch(pending)
+                by_id = {}
+                for row in extracted:
+                    keys = mapping[row['source_id']]
+                    row['_pipeline_extraction'] = dict(
+                        chunk_ids=keys, attempts={key: attempts[key] for key in keys})
+                    by_id[row['source_id']] = row
+                group = [by_id.get(row['source_id'], row) for row in group]
+            self.last_run_trace.append(dict(stage='extraction', start=start,
+                                            end=time.perf_counter(), n=len(group)))
+            return group
+
+        def answer_batch(group):
+            """Decode ready records through the same FCP preparation and backend helpers."""
+            start = time.perf_counter()
+            prepared = self._prepare_rows(group, budget)
+            predictions = self._generate_rows(prepared, budget)
+            values = [self._format_result(p, r, budget, details)
+                      for p, r in zip(predictions, prepared)]
+            self.last_run_trace.append(dict(stage='answer', start=start,
+                                            end=time.perf_counter(), n=len(group)))
+            return values
+
+        async def produce():
+            """Extract successive evidence batches and enqueue them without unbounded buffering."""
+            for offset in range(0, len(rows), self.extraction_batch_size):
+                group = rows[offset:offset + self.extraction_batch_size]
+                ready = await loop.run_in_executor(extraction_pool, partial(extract_batch, group))
+                await queue.put(ready)
+            await queue.put(None)
+
+        async def consume():
+            """Answer available batches immediately while the next extraction is running."""
+            finished = False
+            while not finished:
+                group = await queue.get()
+                if group is None:
+                    break
+                while len(group) < self.batch_size and not queue.empty():
+                    extra = queue.get_nowait()
+                    if extra is None:
+                        finished = True
+                        break
+                    group.extend(extra)
+                for offset in range(0, len(group), self.batch_size):
+                    chunk = group[offset:offset + self.batch_size]
+                    answers = await loop.run_in_executor(answer_pool, partial(answer_batch, chunk))
+                    for row, answer in zip(chunk, answers):
+                        result[row['_pipeline_position']] = answer
+
+        tasks = [asyncio.create_task(produce()), asyncio.create_task(consume())]
+        try:
+            await asyncio.gather(*tasks)
+            if any(answer is None for answer in result):
+                raise RuntimeError('The evidence pipeline dropped an answer')
+            return result
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            # Cancelling an asyncio future does not stop an in-flight GPU call.
+            # Wait for both workers before allowing engine reuse or shutdown.
+            extraction_pool.shutdown(wait=True, cancel_futures=True)
+            answer_pool.shutdown(wait=True, cancel_futures=True)
+            self._active.discard(active_id)
+
+
     def close(self):
         """Release the engine after all requests finish; repeated calls do nothing."""
         if self._active:
             raise RuntimeError('Await or cancel active requests before closing the pipeline')
         if not self._closed:
+            if self.extractor is not None:
+                self.extractor.close()
             if self.backend == 'vllm':
                 engine = self.model if self.async_mode else self.model.llm_engine.engine_core
                 engine.shutdown()
@@ -260,7 +410,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--data', type=Path, required=True)
     p.add_argument('--anonymous-data', type=Path)
-    p.add_argument('--backend', choices=['vllm', 'hf'])
+    p.add_argument('--engine', '--backend', dest='backend', choices=['vllm', 'hf'])
     a = p.parse_args()
     a.backend = a.backend or ('vllm' if a.method == 'fcp' else 'hf')
     if a.backend == 'vllm' and a.method != 'fcp':
@@ -283,7 +433,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
             assert proof['passed'] and proof['data_sha256'] == hash_file(a.data) and (proof['sha256'] == hash_file(ap))
     pipeline = None
     if a.method == 'fcp':
-        pipeline = FCPPipeline.from_pretrained(a.checkpoint, backend=a.backend)
+        pipeline = FCPPipeline.from_pretrained(a.checkpoint, engine=a.backend)
         model, tok, eos = pipeline.model, pipeline.tokenizer, pipeline.eos_ids
     else:
         model, tok, eos, _ = load_generation_model(a.checkpoint)
@@ -518,7 +668,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     p.add_argument('--dataset', choices=TASKS, required=True)
     p.add_argument('--method', choices=['vanilla', 'fcp', 'kllm', 'colmlm'], required=True)
     p.add_argument('--architecture', choices=['smollm135m', 'smollm360m', 'smollm17b', 'gemma1b'], required=True)
-    p.add_argument('--backend', choices=['vllm', 'hf'],
+    p.add_argument('--engine', '--backend', dest='backend', choices=['vllm', 'hf'],
                    help='FCP defaults to vllm; other methods retain their HF decoders')
     p.add_argument('--checkpoint', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)

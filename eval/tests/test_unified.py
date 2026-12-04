@@ -1,4 +1,5 @@
 """Regression tests for immutable data, scoring, and answer-blind preprocessing."""
+import ast
 import json
 from pathlib import Path
 import subprocess
@@ -133,8 +134,8 @@ class QueryGuidedExtraction(unittest.TestCase):
     def test_notebook_calls_query_guided_pipeline_and_generates_from_triples(self):
         notebook=json.loads((ROOT.parent/'fcp_demo.ipynb').read_text())
         cells=[''.join(c['source']) for c in notebook['cells'] if c['cell_type']=='code']
-        for source in cells:compile(source,'fcp_demo.ipynb','exec')
-        self.assertTrue(any('QueryGuidedTripleExtractor' in source for source in cells))
+        for source in cells:compile(source,'fcp_demo.ipynb','exec',flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+        self.assertTrue(any('extractor_model=extractor_path' in source for source in cells))
         self.assertTrue(any('FCPPipeline.from_pretrained' in source and 'max_new_tokens=answer_budget' in source for source in cells))
         self.assertTrue(all(not c['outputs'] for c in notebook['cells'] if c['cell_type']=='code'))
 
@@ -197,7 +198,7 @@ class SharedEvaluation(unittest.TestCase):
                 self.assertTrue(namespace['query'].endswith('?'))
                 self.assertNotEqual(namespace['query'],namespace['completion'])
         extraction=''.join(notebook['cells'][3]['source'])
-        self.assertIn('query=query',extraction)
+        self.assertIn('question=query',extraction)
         self.assertNotIn('worker =',extraction)
         self.assertNotIn('Qwen3.5',json.dumps(notebook))
         self.assertNotIn('meihant/',json.dumps(notebook))

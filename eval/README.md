@@ -59,18 +59,17 @@ Existing preparation and generation entry points enforce real runtime smoke;
 generation also checks resume before full evaluation. The collector reports
 macro means only for complete six-dataset comparisons from the same release.
 
-`FCPPipeline` in `eval/generation.py` is the only FCP inference interface. Both the
-notebook and batch evaluator use it. Synchronous calls default to vLLM with
-asynchronous engine scheduling, BF16 greedy decoding, and disabled prefix caching.
-`from_pretrained(path, async_mode=True)` enables `agenerate(record)` and
-`agenerate_batch(records, max_concurrency=32)` for concurrent callers; use these
-within one event loop and close the pipeline after requests finish. Engine options
-such as `gpu_memory_utilization`, `max_num_seqs` and `enforce_eager` are accepted.
-The original tokenizer, seed, window and greedy answer policy cannot be overridden.
+`FCPPipeline` in `eval/generation.py` is the only FCP inference interface. Supply
+`extractor_model` to run the two resident stages through a bounded queue. Defaults:
+Qwen3-8B extraction batch 64 / 60% GPU-memory budget; FCP answer batch 128 / 30%.
+Generation budgets remain 2048 then 4096 for extraction, and 32 for answers.
+Call `generate_batch(records)` in a script or `await agenerate_batch(records)`
+in an existing event loop. Both return answers in input order. See the root
+[Python example](../README.md#inference) for the evidence/query/completion schema.
 
-For the HF reference path, explicitly select `backend="hf"` in Python or
-`--backend hf` in batch evaluation, and install `flash-attn --no-build-isolation`.
-Other methods retain their existing decoders. Backend identity is included in
-smoke and resume records; changing backend requires a new output directory.
-Historical frozen experiments are unchanged. Async throughput and serial batch=1
-latency are different measurements; an async API alone does not establish a speedup.
+Use `batch_size=1` for singleton answers and `extraction_batch_size=1` for singleton
+extraction. `engine="hf"` selects the HF answer reference; install `flash-attn
+--no-build-isolation` for that path. Extraction continues to use vLLM. Batch CLI
+accepts `--engine hf` (`--backend` remains an alias). Other methods retain their
+existing decoders. Backend identity is included in smoke/resume records; changing
+backend requires a new output directory. Frozen experiments remain unchanged.
