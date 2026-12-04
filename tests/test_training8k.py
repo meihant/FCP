@@ -24,6 +24,22 @@ class CapacityProbeTests(unittest.TestCase):
             with self.assertRaises(ValueError):configure_capacity_probe(batch, steps)
 
 
+    def test_single_gpu_probe_keeps_formal_world_size(self):
+        """Verify one-GPU benchmark isolation. Inputs: temporary topology. Outputs: eight-GPU training defaults unchanged."""
+        from unittest.mock import patch
+        from train.train import configure_capacity_probe
+        from train import preprocessing
+        original = dict(preprocessing.C)
+        with patch.object(preprocessing, 'WORLD', 1):
+            settings = configure_capacity_probe(64, 10)
+            self.assertEqual(settings['global_batch'], 64)
+            self.assertEqual(settings['world_size'], 1)
+            ranges = get_distributed_step_ranges(640, batch=64, world=1)
+            self.assertEqual(len(ranges), 10)
+        self.assertEqual(preprocessing.WORLD, 8)
+        self.assertEqual(preprocessing.C, original)
+
+
 class StructuralTokenizerTests(unittest.TestCase):
     def make_training_tokenizer(self):
         """Create a local tokenizer fixture. Inputs: none. Outputs: fast tokenizer with existing IDs."""

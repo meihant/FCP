@@ -105,7 +105,7 @@ def configure_capacity_probe(batch_size, steps):
     """
     if batch_size < 1 or steps < 4:
         raise ValueError('Capacity probes require positive batch size and at least four updates')
-    return dict(per_device_batch=batch_size, gradient_accumulation=1,
+    return dict(world_size=preprocessing.WORLD, per_device_batch=batch_size, gradient_accumulation=1,
                 global_batch=batch_size * preprocessing.WORLD)
 
 
@@ -128,6 +128,9 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
     adapter = adapter or sys.modules[__name__]
     capacity = getattr(a, 'capacity_batch_size', None)
     if capacity:
+        preprocessing.WORLD = int(os.environ.get('WORLD_SIZE', '1'))
+        if preprocessing.WORLD < 1:
+            raise ValueError('Capacity process count must be positive')
         preprocessing.C.update(configure_capacity_probe(capacity, a.capacity_steps))
         a.smoke = True
     acc = Accelerator(mixed_precision='bf16', dataloader_config=DataLoaderConfiguration(dispatch_batches=False), kwargs_handlers=[DistributedDataParallelKwargs(find_unused_parameters=True)])
@@ -149,7 +152,7 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
             data = dict(total_steps=a.capacity_steps, segments=[dict(segment=0, start_step=0,
                         end_step=a.capacity_steps, packs=a.capacity_steps * capacity * preprocessing.WORLD,
                         chunks=meta['chunks'][a.method])])
-            out = smoke_root / 'capacity' / a.method / f'batch-{capacity}'
+            out = smoke_root / 'capacity' / f'world-{preprocessing.WORLD}' / a.method / f'batch-{capacity}'
             if (out / 'CAPACITY_READY.json').exists():
                 raise FileExistsError('Use a fresh capacity output or reuse its validated receipt: ' + str(out))
     else:
