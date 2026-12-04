@@ -28,16 +28,53 @@ import time
 import asyncio
 import uuid
 
+def _validate_answer_batch_wait(value):
+    """Validate the maximum coalescing delay before any model is loaded."""
+    import math
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+        raise ValueError('answer_batch_wait_ms must be a finite nonnegative number')
+    return float(value)
+
+
+async def _collect_answer_batch(queue, group, batch_size, wait_ms):
+    """Collect ready records until full, end-of-input, or one fixed deadline.
+
+    Inputs: bounded queue of record groups, its first group, size cap and delay.
+    Outputs: a group and end-of-input flag. A new arrival never renews the deadline;
+    zero delay drains only already-ready entries. The caller splits oversized
+    groups returned by legacy batch extractors before answering.
+    """
+    deadline = time.perf_counter() + wait_ms / 1000
+    group = list(group)
+    while len(group) < batch_size:
+        try:
+            extra = queue.get_nowait()
+        except asyncio.QueueEmpty:
+            remaining = deadline - time.perf_counter()
+            if remaining <= 0:
+                break
+            try:
+                extra = await asyncio.wait_for(queue.get(), timeout=remaining)
+            except asyncio.TimeoutError:
+                break
+        if extra is None:
+            return group, True
+        group.extend(extra)
+    return group, False
+
+
 class FCPPipeline:
     """Generate FCP answers through one interface, using vLLM by default."""
 
     def __init__(self, model, tokenizer, eos_ids, *, backend='vllm', async_mode=False,
-                 batch_size=128, extractor=None, extraction_batch_size=64, reuse_triples=True):
+                 batch_size=128, extractor=None, extraction_batch_size=64, reuse_triples=True,
+                 answer_batch_wait_ms=10):
         """Retain a loaded engine, tokenizer and EOS IDs; no model is loaded here."""
         if backend not in {'vllm', 'hf'} or (async_mode and backend != 'vllm'):
             raise ValueError('Async decoding requires the vLLM backend')
         if not isinstance(reuse_triples, bool):
             raise ValueError('reuse_triples must be a boolean')
+        self.answer_batch_wait_ms = _validate_answer_batch_wait(answer_batch_wait_ms)
         self.reuse_triples = reuse_triples
         self.model = model
         self.tokenizer = tokenizer
@@ -55,12 +92,14 @@ class FCPPipeline:
     def from_pretrained(cls, checkpoint, *, engine='vllm', async_mode=False,
                         batch_size=128, extractor_model=None, extraction_batch_size=64, reuse_triples=True,
                         extraction_memory_utilization=0.90, answer_device=None,
-                        extraction_device=None, **engine_options):
+                        extraction_device=None, answer_batch_wait_ms=10, **engine_options):
         """Load a local checkpoint with vLLM, or the explicit HF reference backend.
 
         Inputs: checkpoint directory; optional async vLLM mode and engine options
         such as gpu_memory_utilization, max_num_seqs or enforce_eager. reuse_triples
         defaults to True; False requires extractor_model and re-extracts every input.
+        answer_batch_wait_ms caps two-stage answer coalescing (10 ms by default,
+        zero disables waiting). Full batches and end-of-input flush immediately.
         Device indices
         select GPUs within the current CUDA_VISIBLE_DEVICES allocation. Resolve Hub
         IDs with eval.share.resolve_model_directory before calling this method.
@@ -71,6 +110,7 @@ class FCPPipeline:
             raise ValueError('reuse_triples must be a boolean')
         if not reuse_triples and extractor_model is None:
             raise ValueError('reuse_triples=False requires extractor_model')
+        answer_batch_wait_ms = _validate_answer_batch_wait(answer_batch_wait_ms)
         backend = engine
         for value in (batch_size, extraction_batch_size):
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -110,7 +150,8 @@ class FCPPipeline:
             with select_cuda_device(answer_device):
                 model, tokenizer, eos_ids, _ = load_generation_model(checkpoint)
             pipeline = cls(model, tokenizer, eos_ids, backend=backend, batch_size=batch_size,
-                           extraction_batch_size=extraction_batch_size, reuse_triples=reuse_triples)
+                           extraction_batch_size=extraction_batch_size, reuse_triples=reuse_triples,
+                           answer_batch_wait_ms=answer_batch_wait_ms)
             return pipeline._load_extractor(extractor_model, extraction_memory_utilization, extraction_device)
         fixed = dict(model=str(checkpoint), tokenizer=str(checkpoint),
                      dtype='bfloat16', seed=42, max_model_len=4096,
@@ -144,7 +185,8 @@ class FCPPipeline:
                 from vllm import LLM
                 model = LLM(**options)
         pipeline = cls(model, tokenizer, eos_ids, backend=backend, async_mode=async_mode,
-                       batch_size=batch_size, extraction_batch_size=extraction_batch_size, reuse_triples=reuse_triples)
+                       batch_size=batch_size, extraction_batch_size=extraction_batch_size, reuse_triples=reuse_triples,
+                           answer_batch_wait_ms=answer_batch_wait_ms)
         return pipeline._load_extractor(extractor_model, extraction_memory_utilization, extraction_device)
 
     def _load_extractor(self, model, memory_fraction, device=None):
@@ -413,18 +455,14 @@ class FCPPipeline:
             await queue.put(None)
 
         async def consume():
-            """Answer available batches immediately while the next extraction is running."""
+            """Coalesce ready records briefly while extraction continues independently."""
             finished = False
             while not finished:
                 group = await queue.get()
                 if group is None:
                     break
-                while len(group) < self.batch_size and not queue.empty():
-                    extra = queue.get_nowait()
-                    if extra is None:
-                        finished = True
-                        break
-                    group.extend(extra)
+                group, finished = await _collect_answer_batch(
+                    queue, group, self.batch_size, self.answer_batch_wait_ms)
                 for offset in range(0, len(group), self.batch_size):
                     chunk = group[offset:offset + self.batch_size]
                     answers = await loop.run_in_executor(answer_pool, partial(answer_batch, chunk))

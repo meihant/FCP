@@ -84,6 +84,7 @@ def main():
     """Run gated continuous extraction and answer128 with NVML and answer-token throughput."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--extraction-batch-size', type=int, default=64)
+    parser.add_argument('--answer-batch-wait-ms', type=float, default=10)
     parser.add_argument('--checkpoint', type=Path, required=True)
     parser.add_argument('--extractor', type=Path, required=True)
     parser.add_argument('--data', type=Path, required=True)
@@ -135,7 +136,7 @@ def main():
 
     with FCPPipeline.from_pretrained(args.checkpoint, engine=args.engine,
             extractor_model=args.extractor, extraction_batch_size=args.extraction_batch_size, batch_size=128,
-            reuse_triples=args.reuse_triples,
+            reuse_triples=args.reuse_triples, answer_batch_wait_ms=args.answer_batch_wait_ms,
             answer_device=args.answer_device, extraction_device=args.extraction_device,
             extraction_memory_utilization=0.90,
             **({'gpu_memory_utilization': 0.90} if args.engine == 'vllm' else {})) as pipeline:
@@ -213,7 +214,7 @@ def main():
         assert provided_answer['reused_triples'] == args.reuse_triples
     write_json(args.out, dict(passed=True, n=len(rows), engine=args.engine,
         extraction_batch_size=args.extraction_batch_size, answer_batch_size=128, reuse_triples=args.reuse_triples,
-        extraction_mode="continuous",
+        extraction_mode="continuous", answer_batch_wait_ms=args.answer_batch_wait_ms,
         extraction_memory_utilization=0.90, answer_memory_utilization=0.90 if args.engine == 'vllm' else None,
         extraction_budgets=[2048], answer_budget=32,
         repetition_regression_checked=args.check_repetition,

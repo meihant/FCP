@@ -114,3 +114,8 @@ answers are returned in input order. One extraction thread owns the vLLM
 engine, with explicit request abort on cancellation. `batch_size` caps each
 answer batch. Benchmarks use `reuse_triples=False` and report generated answer
 tokens divided by the wall time of both overlapping stages.
+
+The two-stage answer worker coalesces ready records for at most 10 ms
+(`answer_batch_wait_ms=10`). A full batch or end-of-input flushes immediately;
+new arrivals do not reset the deadline. Set this option to zero to answer
+without an extra coalescing wait. Answer-only inference has no coalescing delay.
