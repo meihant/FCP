@@ -51,12 +51,14 @@ eval/fcp_demo.ipynb                 evidence, query and completion to answer
 
 ## Inference
 
-Use the [evaluation setup and demo](eval/README.md) on two CUDA GPUs. Model files,
-caches and outputs live in a separate work directory. Training has its own
-[environment](TRAINING.md); do not install its pinned dependencies over vLLM.
+Use the [evaluation setup and demo](eval/README.md) on two CUDA GPUs for online
+extraction, or one GPU for fully cached triples. Model files, caches and outputs
+live in a separate work directory. Four-GPU training has its own
+[environment and commands](TRAINING.md); do not install its pinned dependencies
+over vLLM.
 
 `eval/generation.py` provides the only `FCPPipeline`. With an extractor supplied,
-Qwen3-8B and FCP remain on the same GPU. A bounded queue overlaps extraction of
+Qwen3-8B and FCP remain on separate GPUs. A bounded queue overlaps extraction of
 the next evidence batch with answer generation for ready triples; it does not
 wait for the complete dataset to be extracted. Results retain input order.
 
@@ -86,7 +88,7 @@ exclusive-process GPU requires explicit smaller memory budgets and a separately
 configured MPS service.
 Python scripts must call the loader under `if __name__ == "__main__":`.
 These fractions are engine budgets, not isolated allocations. The queue holds at
-most two ready extraction batches. Extraction uses one attempt of at most 2048 tokens; answers remain capped at
+most two answer-sized groups. Extraction uses one attempt of at most 2048 tokens; answers remain capped at
 32 tokens. There are no extraction retries. Length exhaustion and repetition are
 recorded as diagnostics while parseable triples are retained in evidence order
 with exact deduplication. Empty chunks contribute no facts. Only records with no
@@ -142,9 +144,11 @@ see [the extraction instructions](triples_extraction_pipeline/README.md).
 ## Train FCP and baselines
 
 The [shared 8k training guide](TRAINING.md) covers download, original-document
-restoration, tokenization, packing, eight-GPU save/resume smoke and full training.
-Use `train/preprocessing.py` and `train/train.py` for FCP. Vanilla, Co-LMLM and KLLM
-use the same filenames in `baseline/vanilla/`, `baseline/colmlm/` and `baseline/kllm/`.
+restoration, tokenization, packing, four-GPU save/resume smoke and full training.
+Use the complete, standalone `train/preprocessing.py` and `train/train.py` workflows for FCP.
+Baseline-only adapters live in `baseline/common/` and reuse these FCP implementations. Vanilla, Co-LMLM and KLLM
+use `prepare_corpus.py` and `train_model.py` in their own method folders.
+Each method has its own tokenizer and packed corpus.
 FCP's two files contain the shared implementation; baseline entrypoints import
 them, so preprocessing and training logic is maintained once. The four methods use the same hyperparameters and source selection, with
 method-specific representations and Co-LMLM's additional contrastive objective.

@@ -5,10 +5,11 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 if str(Path(__file__).resolve().parent) in sys.path:
     sys.path.remove(str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPOSITORY))
-from train.common import corpus_preparation as shared
+from train import preprocessing as shared
+from baseline.common.corpus_preparation import preprocess_baseline_corpus, download_annotation_shard
 from train.preprocessing import iter_source_chunks as iter_fcp_source_chunks
 import re, random, string
-from train.common.corpus_preparation import transfer_annotation_spans
+from train.preprocessing import transfer_annotation_spans
 KID = re.compile('<([A-Z_]+)> (<KID_[A-Z0-9]+>)')
 TYPES = sorted(['EVENT', 'FAC', 'GPE', 'LANGUAGE', 'LAW', 'LOC', 'NORP', 'ORG', 'PERSON', 'PRODUCT', 'WORK_OF_ART'])
 rng = random.Random(42)
@@ -74,6 +75,10 @@ boundaries or new entity linking are used to change archived identifiers."""
     out.append(raw[cursor:])
     return ''.join(out)
 
+def download_source_annotations(index):
+    """Fetch this method's aligned annotations. Inputs: source shard index. Outputs: verified local archive files."""
+    download_annotation_shard(index, 'kllm')
+
 def iter_source_chunks(shard_index, native_tokenizer):
     """Read archived source chunks and attach this method's matching annotations.
 
@@ -115,6 +120,6 @@ def preprocess_kllm_corpus():
 
 Inputs: No explicit arguments; use the configured runtime state.
 Outputs: No return value; apply the documented operation to the supplied state or output files."""
-    shared.preprocess_training_corpus('kllm')
+    preprocess_baseline_corpus('kllm')
 if __name__ == '__main__':
     preprocess_kllm_corpus()

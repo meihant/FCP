@@ -1,11 +1,11 @@
-"""KLLM training objective and eight-GPU checkpoint/resume workflow."""
+"""KLLM training objective and four-GPU checkpoint/resume workflow."""
 import sys
 from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parents[2]
 if str(Path(__file__).resolve().parent) in sys.path:
     sys.path.remove(str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPOSITORY))
-from train.common.distributed_training import train_from_command_line
+from baseline.common.distributed_training import train_baseline_model
 
 def configure_training_objective(configuration):
     """Configure this method's learning objective on the shared optimizer configuration.
@@ -19,6 +19,6 @@ def train_kllm_model():
 
 Inputs: No explicit arguments; use the configured runtime state.
 Outputs: No return value; apply the documented operation to the supplied state or output files."""
-    train_from_command_line('kllm')
+    train_baseline_model('kllm')
 if __name__ == '__main__':
     train_kllm_model()

@@ -61,7 +61,7 @@ macro means only for complete six-dataset comparisons from the same release.
 
 `FCPPipeline` in `eval/generation.py` is the only FCP inference interface. Supply
 `extractor_model` to run the two resident stages through a bounded queue. Defaults:
-Qwen3-8B extraction batch 64 / 90% GPU-memory budget; FCP answer batch 128 / 90%.
+Qwen3-8B extraction concurrency 2048 / 90% GPU-memory budget; FCP answer batch 128 / 90%.
 The two engines use separate spawned worker processes to isolate vLLM global
 state. The defaults `extraction_device=0, answer_device=1` assign separate GPUs within
 `CUDA_VISIBLE_DEVICES`, without MPS. Memory budgets apply to each assigned GPU.
@@ -115,8 +115,8 @@ engine, with explicit request abort on cancellation. `batch_size` caps each
 answer batch. Benchmarks use `reuse_triples=False` and report generated answer
 tokens divided by the wall time of both overlapping stages.
 
-The two-stage answer worker coalesces ready records for at most 10 ms
-(`answer_batch_wait_ms=10`). A full batch or end-of-input flushes immediately;
+The two-stage answer worker coalesces ready records for at most 20 ms
+(`answer_batch_wait_ms=20`). A full batch or end-of-input flushes immediately;
 new arrivals do not reset the deadline. Set this option to zero to answer
 without an extra coalescing wait. Answer-only inference has no coalescing delay.
 
@@ -129,3 +129,12 @@ sampling and fallback rules are preserved. `extraction_max_num_batched_tokens`
 `batch_size`, `answer_batch_wait_ms`, and `extraction_memory_utilization` using
 measured end-to-end answer tokens/s. Published defaults are conservative; a
 benchmark's saved best configuration is specific to its hardware and workload.
+
+
+Root `inference.py` is the canonical batch entrypoint. It defaults to cache reuse;
+the notebook defaults to fresh extraction. Use `--plan` before allocating GPUs:
+all cached records require only the answer model (one GPU), while any missing
+records require both resident models (two GPUs). Partial caches extract only
+missing inputs. Use `--triple-cache` to share caches across runs; `--no-reuse-triples`
+ignores them for fresh timing. Default answer coalescing is 20 ms. See the root
+README for cache bindings and resource-planning details.
