@@ -189,6 +189,8 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     cfg['training'].update(per_device_train_batch_size=preprocessing.C['per_device_batch'], gradient_accumulation_steps=preprocessing.C['gradient_accumulation'], max_steps=total_steps, seed=preprocessing.C['seed'], save_total_limit=1, eval_strategy='no', logging_steps=50)
     cfg['optimizer'].update(learning_rate=preprocessing.C['learning_rate'], warmup_steps=preprocessing.C['warmup_steps'], weight_decay=preprocessing.C['weight_decay'], max_grad_norm=preprocessing.C['max_grad_norm'], adam_beta1=preprocessing.C['adam_betas'][0], adam_beta2=preprocessing.C['adam_betas'][1], adam_epsilon=preprocessing.C['adam_epsilon'], lr_scheduler_type='CONSTANT_WITH_WARMUP')
     cfg['training']['ddp_find_unused_parameters'] = training_requires_unused_parameter_detection(adapter)
+    if not cfg['modeling']['contrastive']['enabled']:
+        cfg['training']['use_q_grad_on_embeddings_only'] = False
     cfg['logging'].update(disable=True)
     cfg['output_dir'] = str(out)
     cfg['retrieval_metrics_eval'] = dict(enabled=False)

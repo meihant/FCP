@@ -74,6 +74,21 @@ class TrainingPrefetchTests(unittest.TestCase):
             self.assertEqual(sum(item['counts'][0] for item in consumed),len(rows))
             self.assertEqual(sum(item['counts'][1] for item in consumed),sum(r['_source_tokens'] for r in rows))
 
+    def test_real_backend_configuration_accepts_objective_specific_ddp(self):
+        """Decode official configs. Inputs: public objectives. Outputs: compatible DDP/question flags."""
+        import importlib
+        from unittest.mock import patch
+        import lmlm.colmlm.config as upstream
+        from train import preprocessing
+        from train.train import build_training_configuration
+        with patch.object(preprocessing,'VENDOR',Path(upstream.__file__).parents[2]):
+            for name,expected in [('train.train',False),('baseline.vanilla.train_model',False),
+                                  ('baseline.kllm.train_model',False),('baseline.colmlm.train_model',True)]:
+                config,_=build_training_configuration('test',3,Path('/tmp/config-only'),
+                    adapter=importlib.import_module(name))
+                self.assertEqual(config.training.ddp_find_unused_parameters,expected)
+                self.assertEqual(config.training.use_q_grad_on_embeddings_only,expected)
+
     def test_worker_validation_errors_are_not_suppressed(self):
         """Propagate malformed input. Inputs: corrupt pickle fixture. Outputs: visible error."""
         from train.train import PackedTrainingBatches,create_training_batch_loader
