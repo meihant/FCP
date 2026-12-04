@@ -46,6 +46,103 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
             self.cached = j
         return self.rows[index - (self.ends[j - 1] if j else 0)]
 
+
+class PackedTrainingBatches:
+    """Prepare deterministic rank-local batches in the main process or a CPU worker."""
+
+    def __init__(self, segment, start_step, rank, world_size, global_batch,
+                 microbatch_size, pad_token_id, window, validator=None,
+                 sample_indices=None):
+        """Store immutable input selection without loading packs or consuming RNG.
+
+        Inputs: segment manifest, next update, topology, collator settings and validator.
+        Outputs: lazily initialized dataset with one item per optimizer update.
+        """
+        self.segment = segment
+        self.first_update = max(0, start_step - segment['start_step'])
+        self.ranges = preprocessing.get_distributed_step_ranges(
+            segment['packs'], batch=global_batch, world=world_size)
+        self.rank, self.world_size = rank, world_size
+        self.microbatch_size = microbatch_size
+        self.pad_token_id, self.window = pad_token_id, window
+        self.validator, self.sample_indices = validator, sample_indices
+        self.reader = self.collator = None
+
+    def __len__(self):
+        """Count remaining updates. Inputs: none. Outputs: number after the resume cursor."""
+        return max(0, len(self.ranges) - self.first_update)
+
+    def __getitem__(self, index):
+        """Read, validate and collate one update without touching CUDA or model state.
+
+        Inputs: relative update index, including deterministic uneven final batches.
+        Outputs: CPU tensors and compact token/provenance counts in original rank order.
+        """
+        from lmlm.colmlm.dataset import LMLMDataCollator
+        if index < 0 or index >= len(self):
+            raise IndexError(index)
+        if self.reader is None:
+            self.reader = PackedShardReader(self.segment['chunks'])
+            self.collator = LMLMDataCollator(self.pad_token_id, self.window, 128,
+                                           pad_to_multiple_of=128, padding_free=True)
+        update = self.first_update + index
+        lo, hi = self.ranges[update]
+        indices = range(lo + self.rank, hi, self.world_size)
+        selected = [self.reader.load_pack(self.sample_indices[i % len(self.sample_indices)]
+                    if self.sample_indices is not None else i) for i in indices]
+        if self.validator is not None:
+            for sample in selected:
+                self.validator(sample)
+        n_micro = math.ceil(math.ceil((hi - lo) / self.world_size) / self.microbatch_size)
+        batches = []
+        for micro in range(n_micro):
+            group = selected[micro * len(selected) // n_micro:(micro + 1) * len(selected) // n_micro]
+            if not group:
+                raise ValueError('Every rank must receive a nonempty microbatch')
+            batches.append(self.collator([{k: v for k, v in sample.items()
+                                          if not k.startswith('_')} for sample in group]))
+        return dict(step=self.segment['start_step'] + update, batches=batches,
+                    counts=[sum(sample[key] for sample in selected)
+                            for key in ('_source_rows', '_source_tokens', '_training_tokens')],
+                    local_input_tokens=sum(len(sample['input_ids']) for sample in selected),
+                    local_question_tokens=sum(len(sample['question_input_ids']) for sample in selected),
+                    min_pack_tokens=min(len(sample['input_ids']) for sample in selected),
+                    max_pack_tokens=max(len(sample['input_ids']) for sample in selected))
+
+
+def preserve_prepared_batch(batch):
+    """Preserve worker output. Inputs: prepared CPU batch. Outputs: the unchanged batch."""
+    return batch
+
+
+def create_training_batch_loader(dataset, workers, seed, pin_memory):
+    """Prefetch bounded CPU batches without changing model RNG or optimizer ordering.
+
+    Inputs: deterministic dataset, zero/one worker, independent seed and pinning flag.
+    Outputs: DataLoader yielding exactly the same batches in synchronous or prefetched mode.
+    """
+    import torch
+    from torch.utils.data import DataLoader
+    if workers not in (0, 1):
+        raise ValueError('Use zero or one input worker per GPU')
+    options = dict(batch_size=None, num_workers=workers, pin_memory=pin_memory,
+                   collate_fn=preserve_prepared_batch,
+                   generator=torch.Generator().manual_seed(seed))
+    if workers:
+        options.update(multiprocessing_context='spawn', prefetch_factor=1)
+    return DataLoader(dataset, **options)
+
+
+def training_requires_unused_parameter_detection(adapter):
+    """Select DDP graph checks from the objective, without importing baseline code.
+
+    Inputs: objective adapter with configure_training_objective.
+    Outputs: true for contrastive training whose question pass omits the language head.
+    """
+    config = dict(modeling=dict(contrastive=dict(enabled=False, weight=0.0)))
+    adapter.configure_training_objective(config)
+    return bool(config['modeling']['contrastive']['enabled'])
+
 def hash_training_state(model, optimizer, scheduler):
     """Hash training state.
 
@@ -91,6 +188,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     cfg['data'].update(train_data_dir=str(preprocessing.ROOT / 'prepared'), val_data_dir=None, max_seq_length=preprocessing.WINDOW, num_workers=0)
     cfg['training'].update(per_device_train_batch_size=preprocessing.C['per_device_batch'], gradient_accumulation_steps=preprocessing.C['gradient_accumulation'], max_steps=total_steps, seed=preprocessing.C['seed'], save_total_limit=1, eval_strategy='no', logging_steps=50)
     cfg['optimizer'].update(learning_rate=preprocessing.C['learning_rate'], warmup_steps=preprocessing.C['warmup_steps'], weight_decay=preprocessing.C['weight_decay'], max_grad_norm=preprocessing.C['max_grad_norm'], adam_beta1=preprocessing.C['adam_betas'][0], adam_beta2=preprocessing.C['adam_betas'][1], adam_epsilon=preprocessing.C['adam_epsilon'], lr_scheduler_type='CONSTANT_WITH_WARMUP')
+    cfg['training']['ddp_find_unused_parameters'] = training_requires_unused_parameter_detection(adapter)
     cfg['logging'].update(disable=True)
     cfg['output_dir'] = str(out)
     cfg['retrieval_metrics_eval'] = dict(enabled=False)
@@ -133,7 +231,7 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
             raise ValueError('Capacity process count must be positive')
         preprocessing.C.update(configure_capacity_probe(capacity, a.capacity_steps))
         a.smoke = True
-    acc = Accelerator(mixed_precision='bf16', dataloader_config=DataLoaderConfiguration(dispatch_batches=False), kwargs_handlers=[DistributedDataParallelKwargs(find_unused_parameters=True)])
+    acc = Accelerator(mixed_precision='bf16', dataloader_config=DataLoaderConfiguration(dispatch_batches=False), kwargs_handlers=[DistributedDataParallelKwargs(find_unused_parameters=training_requires_unused_parameter_detection(adapter))])
     assert acc.num_processes == preprocessing.WORLD
     architecture = Path(a.architecture_config).resolve() if a.architecture_config else None
     variant = 'architecture-' + preprocessing.hash_file(architecture)[:16] if architecture else None
@@ -203,7 +301,6 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
         out.mkdir(parents=True, exist_ok=True)
         preprocessing.write_json(out / 'config.json', rawcfg)
         preprocessing.write_json(out / 'hyperparameters.json', preprocessing.C)
-    collate = LMLMDataCollator(tok.pad_token_id, preprocessing.WINDOW, 128, pad_to_multiple_of=128, padding_free=True)
     start_step = state['step']
     start = time.time()
     prior_seconds = state['seconds']
@@ -262,24 +359,22 @@ Outputs: No return value; synchronize ranks and update checkpoint receipts."""
             capacity_indices = sorted(range(packs.ends[-1]), key=lambda i: (
                 len(packs.load_pack(i)['input_ids']) + len(packs.load_pack(i)['question_input_ids']),
                 len(packs.load_pack(i)['fact_positions'])), reverse=True)[:32]
-        for j, (lo, hi) in enumerate(preprocessing.get_distributed_step_ranges(seg['packs'], batch=preprocessing.C['global_batch'], world=preprocessing.WORLD)):
-            step = seg['start_step'] + j
-            if step < state['step']:
-                continue
-            assert step == state['step']
+        sample_indices = capacity_indices if capacity else list(range(packs.ends[-1])) if a.smoke else None
+        dataset = PackedTrainingBatches(seg, state['step'], rank, preprocessing.WORLD,
+                    preprocessing.C['global_batch'], preprocessing.C['per_device_batch'],
+                    tok.pad_token_id, preprocessing.WINDOW,
+                    validator=getattr(adapter, 'validate_training_sample', None),
+                    sample_indices=sample_indices)
+        loader = create_training_batch_loader(dataset, a.input_workers,
+                    preprocessing.C['seed'] + rank, pin_memory=True)
+        iterator = iter(loader)
+        for _ in range(len(dataset)):
             if capacity:
                 torch.cuda.synchronize()
             step_started = time.monotonic()
-            selected = [packs.load_pack(capacity_indices[i % len(capacity_indices)] if capacity else
-                        i % packs.ends[-1] if a.smoke else i) for i in range(lo + rank, hi, preprocessing.WORLD)]
-            if hasattr(adapter, 'validate_training_sample'):
-                for sample in selected:adapter.validate_training_sample(sample)
-            n_micro = math.ceil(math.ceil((hi - lo) / preprocessing.WORLD) / preprocessing.C['per_device_batch'])
-            batches = []
-            for i in range(n_micro):
-                group = selected[i * len(selected) // n_micro:(i + 1) * len(selected) // n_micro]
-                assert group
-                batches.append(send_to_device(collate([{k: v for k, v in r.items() if not k.startswith('_')} for r in group]), acc.device))
+            prepared = next(iterator)
+            assert prepared['step'] == state['step']
+            batches = send_to_device(prepared['batches'], acc.device, non_blocking=True)
             metrics = trainer._train_accumulation_window(batches)
             trainer.global_step += 1
             state['step'] += 1
@@ -293,13 +388,13 @@ Outputs: No return value; synchronize ranks and update checkpoint receipts."""
                 duration = torch.tensor(time.monotonic() - step_started, device=acc.device)
                 dist.all_reduce(duration, op=dist.ReduceOp.MAX)
                 capacity_measurements.append(dict(step=state['step'], seconds=float(duration),
-                    local_input_tokens=sum(len(r['input_ids']) for r in selected),
-                    local_question_tokens=sum(len(r['question_input_ids']) for r in selected),
-                    min_pack_tokens=min(len(r['input_ids']) for r in selected),
-                    max_pack_tokens=max(len(r['input_ids']) for r in selected)))
+                    local_input_tokens=prepared['local_input_tokens'],
+                    local_question_tokens=prepared['local_question_tokens'],
+                    min_pack_tokens=prepared['min_pack_tokens'],
+                    max_pack_tokens=prepared['max_pack_tokens']))
             state['healthy_training_seconds'] = state.get('healthy_training_seconds', 0.0) + time.monotonic() - step_started
             gate_due = not a.smoke and acc.is_main_process and (state['healthy_training_seconds'] >= 7200) and (not state.get('two_hour_checkpoint_verified'))
-            counts = torch.tensor([sum((r['_source_rows'] for r in selected)), sum((r['_source_tokens'] for r in selected)), sum((r['_training_tokens'] for r in selected)), int(not a.smoke and time.time() >= allocation_deadline), int(gate_due)], device=acc.device, dtype=torch.long)
+            counts = torch.tensor(prepared['counts'] + [int(not a.smoke and time.time() >= allocation_deadline), int(gate_due)], device=acc.device, dtype=torch.long)
             dist.all_reduce(counts)
             allocation_stop = bool(counts[3].item())
             gate_checkpoint = bool(counts[4].item())
@@ -332,7 +427,7 @@ Outputs: No return value; synchronize ranks and update checkpoint receipts."""
                     seconds = sum(row['seconds'] for row in measured)
                     tokens = sum(row['local_input_tokens'] for item in all_ranks for row in item['updates'][3:])
                     preprocessing.write_json(out / 'CAPACITY_READY.json', dict(passed=True,
-                        benchmark_only=True, batch_size=capacity, world_size=preprocessing.WORLD,
+                        benchmark_only=True, batch_size=capacity, world_size=preprocessing.WORLD, input_workers=a.input_workers,
                         warmup_updates=3, measured_updates=len(measured), seconds=seconds,
                         input_tokens=tokens, input_tokens_per_second=tokens / seconds,
                         ranks=all_ranks, code=preprocessing.get_training_code_identity(),
@@ -365,6 +460,8 @@ Outputs: No return value; run dependency preflight or smoke-gated distributed tr
     parser.add_argument('--smoke', '--pilot', dest='smoke', action='store_true')
     parser.add_argument('--stop-step', '--max-steps', dest='stop_step', type=int)
     parser.add_argument('--check-imports', action='store_true', help='CPU dependency/config preflight, not a GPU smoke')
+    parser.add_argument('--input-workers', type=int, choices=(0, 1), default=1,
+                        help='CPU prefetch workers per GPU; zero gives identical synchronous batches')
     parser.add_argument('--capacity-batch-size', type=int, help='Benchmark only: packs per GPU in one forward/backward update')
     parser.add_argument('--capacity-steps', type=int, default=10, help='Benchmark updates including three warmup updates')
     args = parser.parse_args()
