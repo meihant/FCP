@@ -71,7 +71,7 @@ records = [dict(
 )]
 with FCPPipeline.from_pretrained(
     "/path/to/FCP-360M", extractor_model="/path/to/Qwen3-8B",
-    engine="vllm", extraction_batch_size=64, batch_size=128,
+    engine="vllm", extraction_batch_size=2048, batch_size=128,
 ) as pipeline:
     answers = pipeline.generate_batch(records)
 ```
@@ -256,8 +256,8 @@ engine, with explicit request abort on cancellation. `batch_size` caps each
 answer batch. Benchmarks use `reuse_triples=False` and report generated answer
 tokens divided by the wall time of both overlapping stages.
 
-The two-stage answer worker coalesces ready records for at most 10 ms
-(`answer_batch_wait_ms=10`). A full batch or end-of-input flushes immediately;
+The two-stage answer worker coalesces ready records for at most 20 ms
+(`answer_batch_wait_ms=20`). A full batch or end-of-input flushes immediately;
 new arrivals do not reset the deadline. Set this option to zero to answer
 without an extra coalescing wait. Answer-only inference has no coalescing delay.
 
@@ -268,5 +268,37 @@ sampling and fallback rules are preserved. `extraction_max_num_batched_tokens`
 (default 8192) controls the extraction scheduler's per-iteration token budget;
 `extraction_batch_size` controls live requests. Tune these together with
 `batch_size`, `answer_batch_wait_ms`, and `extraction_memory_utilization` using
-measured end-to-end answer tokens/s. Published defaults are conservative; a
-benchmark's saved best configuration is specific to its hardware and workload.
+measured end-to-end answer tokens/s. Defaults are extraction concurrency 2048, answer batch 128, and a 20 ms
+coalescing window, selected on two GH200 GPUs with Qwen3-8B extraction and
+FCP-360M answering. Extraction prefill stays at 8192 tokens and each model uses
+90% of its own GPU. These settings are hardware/workload specific and remain
+configurable; maximum generation lengths are unchanged.
+
+
+### Cached and fresh FCP evaluation
+
+`eval/fcp_demo.ipynb` defaults to `reuse_triples=False` (fresh online extraction).
+`inference.py` defaults to `--reuse-triples`. Both call
+`eval/generation.py::FCPPipeline`; there is no separate `run_batch.py`.
+The benchmark loads an input-bound triple cache before loading models. A complete
+cache loads only the answer model on one GPU. Missing or partial caches load the
+extractor and answer model on two GPUs, extracting only missing records and saving
+the results for later architectures/runs. A cached empty string is a completed
+empty extraction and uses raw evidence fallback without retrying. A missing field
+or `None` is a cache miss. Cache keys include evidence, query and completion;
+reference answers and aliases are never used to build the cache.
+
+Use `--triple-cache /work/path/triples` to share a cache across output folders.
+The matrix keeps a separate cache per dataset. `--no-reuse-triples` ignores both
+supplied and disk triples and leaves shared caches unchanged. Completed evaluation
+runs still resume identically; use a new output directory for fresh speed timing.
+Run the same benchmark command with `--plan` before scheduling to inspect cache
+counts and required GPUs without loading either model. The CLI reports resource
+requirements; it does not itself submit or resize a Slurm allocation.
+
+For Python callers, first call `load_cached_triples` from `eval.triple_cache`, then
+pass the returned `records` to `FCPPipeline.from_pretrained(..., records=records,
+extractor_model=extractor_path, reuse_triples=True)`. The factory skips the extractor
+when all records are cached. `FCPPipeline.plan_resources(records)` exposes the same
+allocation decision. Use `save_cached_triples` on detailed results to persist newly
+extracted records. The notebook demonstrates this flow.

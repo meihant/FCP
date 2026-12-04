@@ -70,7 +70,7 @@ class AnswerBatching(unittest.IsolatedAsyncioTestCase):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'answer_batch_wait_ms'):
                 FCPPipeline.from_pretrained('/unused', answer_batch_wait_ms=value)
         pipe = FCPPipeline(None, Tokenizer(), {0}, backend='hf')
-        self.assertEqual(pipe.answer_batch_wait_ms, 10)
+        self.assertEqual(pipe.answer_batch_wait_ms, 20)
 
 
 if __name__ == '__main__':

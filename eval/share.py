@@ -65,7 +65,7 @@ def get_evaluation_code_identity():
 
 Inputs: No explicit arguments; use the configured runtime state.
 Outputs: Return the computed result; invalid inputs raise an exception."""
-    return {str(p.relative_to(SHARED_ROOT)): hash_file(p) for p in sorted(list(EVALUATION_ROOT.rglob('*.py')) + list((SHARED_ROOT / 'baseline').rglob('*.py')) + list((SHARED_ROOT / 'train').rglob('*.py')) + [EVALUATION_ROOT / 'factoid_qa_eval/protocol.json', EVALUATION_ROOT / 'factoid_qa_eval/defaults.json'])}
+    return {str(p.relative_to(SHARED_ROOT)): hash_file(p) for p in sorted(list(EVALUATION_ROOT.rglob('*.py')) + list((SHARED_ROOT / 'baseline').rglob('*.py')) + list((SHARED_ROOT / 'train').rglob('*.py')) + [SHARED_ROOT / 'inference.py', EVALUATION_ROOT / 'factoid_qa_eval/protocol.json', EVALUATION_ROOT / 'factoid_qa_eval/defaults.json'])}
 
 
 def read_json_lines(path):
@@ -134,6 +134,11 @@ Inputs: args, task, method
 Outputs: Return the computed result; invalid inputs raise an exception."""
     cp = args.checkpoint
     signature = dict(backend=getattr(args, 'backend', 'hf'), protocol='evidence20b_32_v1', task=task, method=method, checkpoint=str(cp), configuration={p.name: hash_file(p) for p in cp.glob('*.json')}, weights={p.name: [p.stat().st_size, p.stat().st_mtime_ns] for p in cp.glob('*.safetensors')}, data=hash_file(args.data), runtime=get_evaluation_code_identity(), batch=32, dtype='bfloat16', greedy=True, use_cache=True, answer_tokens=MAX_ANSWER_TOKENS, frozen_plan=hash_file(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json'))
+    if method == 'fcp' and hasattr(args, 'batch_size'):
+        signature['batch'] = args.batch_size
+        signature['reuse_triples'] = args.reuse_triples
+        signature['pipeline_options'] = {key: getattr(args, key) for key in ('extraction_batch_size', 'extraction_max_num_batched_tokens', 'answer_batch_wait_ms', 'extraction_memory_utilization')}
+        signature['extractor'] = str(args.extractor)
     if method == 'kllm':
         signature['anonymous_data'] = hash_file(args.anonymous_data)
     if method == 'colmlm':

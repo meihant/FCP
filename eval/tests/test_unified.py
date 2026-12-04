@@ -274,8 +274,9 @@ class SharedEvaluation(unittest.TestCase):
         """Check smoke invalidation coverage. Inputs: current tree; output: all runtime modules pinned."""
         from eval.share import get_evaluation_code_identity
         code=get_evaluation_code_identity()
+        self.assertIn('inference.py',code)
         for name in ['query_guided_triple_extraction_pipeline','prepare_evidence','generation','evaluation','share']:
             self.assertIn('eval/'+name+'.py',code)
-        self.assertEqual({p.name for p in ROOT.iterdir() if p.is_file()}, {'prepare_dataset.py','run_benchmark.py','protocol.json','defaults.json'})
+        self.assertEqual({p.name for p in ROOT.iterdir() if p.is_file()}, {'prepare_dataset.py','protocol.json','defaults.json'})
 
 if __name__=='__main__':unittest.main()

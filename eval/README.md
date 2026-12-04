@@ -44,8 +44,8 @@ requires its own GPU smoke and resume check. CPU regression checks:
 Run all six Groundedness datasets, four architectures and four methods with:
 
 ```bash
-python eval/factoid_qa_eval/run_benchmark.py --config "$FCP_WORK_DIR/assets.json" --out "$FCP_WORK_DIR/results"
-python eval/factoid_qa_eval/run_benchmark.py --config "$FCP_WORK_DIR/assets.json" --out "$FCP_WORK_DIR/results" --collect
+python inference.py --config "$FCP_WORK_DIR/assets.json" --out "$FCP_WORK_DIR/results"
+python inference.py --config "$FCP_WORK_DIR/assets.json" --out "$FCP_WORK_DIR/results" --collect
 ```
 
 `assets.json` supplies local `models[architecture][method]` checkpoint paths,

@@ -1,3 +1,10 @@
+# Root inference entrypoint (2026-12-04)
+
+The public batch evaluation entrypoint is root inference.py. The notebook and
+batch evaluation use eval/generation.py::FCPPipeline. Notebook defaults to fresh
+extraction; inference.py defaults to cache reuse and loads both models only when
+records are missing triples. Frozen historical runtimes remain unchanged.
+
 # Evaluation exact-duplicate merging and simple demo setup (2026-12-03)
 
 For evaluation only, merge triples in evidence order and keep the first occurrence
@@ -7,7 +14,7 @@ nonempty attempt; retain raw attempts. Do not change training's no-dedup policy.
 The notebook uses the same shared extractor. Its editable configuration needs
 only Hub IDs or local model directories, without manual revision SHA fields.
 Formal experiments still pin their source, model and data versions.
-The portable matrix scheduler belongs in eval/factoid_qa_eval/run_benchmark.py
+The portable matrix scheduler belongs in inference.py
 and delegates to the existing shared preparation, generation and scoring code.
 
 # Entry point names and shared extractor tokenizer (2026-12-03)

@@ -57,7 +57,7 @@ class EngineIsolation(unittest.TestCase):
             """Check extraction inherits the same process isolation and 90% memory budget."""
             self.assertEqual(os.environ['VLLM_ENABLE_V1_MULTIPROCESSING'], '1')
             self.assertEqual(fraction, 0.90)
-            self.assertEqual(pipe.extraction_batch_size, 64)
+            self.assertEqual(pipe.extraction_batch_size, 2048)
             self.assertEqual(device, 0)
             self.assertEqual(os.environ['CUDA_VISIBLE_DEVICES'], 'GPU-extract,GPU-answer')
             calls.append('extractor')
@@ -128,7 +128,7 @@ class StagePipeline(unittest.IsolatedAsyncioTestCase):
     async def test_overlap_order_and_batch_bounds(self):
         """Answer one extracted batch while extracting the next, without mixing IDs."""
         extractor = Extractor()
-        pipe = FCPPipeline(None, Tokenizer(), {0}, backend='hf', extractor=extractor)
+        pipe = FCPPipeline(None, Tokenizer(), {0}, backend='hf', extractor=extractor, extraction_batch_size=64)
         rows = [record(str(i)) for i in range(192)]
         for row in rows:
             del row['triples']

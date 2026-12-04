@@ -8,9 +8,10 @@ from pathlib import Path
 import subprocess
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from eval.share import EVALUATION_ROOT, get_evaluation_code_identity, hash_file, read_json, write_json
 from eval.factoid_qa_eval.prepare_dataset import add_hub_arguments, load_benchmark_arguments
+from eval.generation import add_fcp_arguments, fcp_pipeline_options
 
 ARCHITECTURES = ('smollm360m', 'smollm135m', 'smollm17b', 'gemma1b')
 METHODS = ('vanilla', 'kllm', 'colmlm', 'fcp')
@@ -72,8 +73,11 @@ def run_benchmark_dataset(args, config, dataset):
     public, receipt = load_benchmark_arguments(args, dataset)
     args.revision = receipt['revision']
     identity = dict(code=get_evaluation_code_identity(), config=config, data=receipt,
-                    architectures=args.architectures, methods=args.methods, max_answer_tokens=32,
+                    max_answer_tokens=32,
                     reuse_triples=getattr(args, 'reuse_triples', True))
+    identity['pipeline_options'] = fcp_pipeline_options(args)
+    identity['fcp_engine'] = args.engine
+    identity['triple_cache'] = str(args.triple_cache) if args.triple_cache else None
     folder = args.out / dataset
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / 'dataset.lock').open('a') as lock:
@@ -84,7 +88,11 @@ def run_benchmark_dataset(args, config, dataset):
         write_json(identity_file, identity)
         for method in args.methods:
             reuse = getattr(args, 'reuse_triples', True)
-            representations = prepare_shared_representations(args, config, dataset, method) if method == 'kllm' or (method == 'fcp' and reuse) else None
+            representations = prepare_shared_representations(args, config, dataset, method) if method == 'kllm' and not args.plan else None
+            if method == 'fcp' and reuse:
+                existing = args.out / 'representations' / dataset / method
+                if (existing / 'READY.json').is_file():
+                    representations = existing
             for architecture in args.architectures:
                 checkpoint = Path(config['models'][architecture][method]).resolve()
                 for name, expected in config.get('model_hashes', {}).get(architecture, {}).get(method, {}).items():
@@ -96,12 +104,20 @@ def run_benchmark_dataset(args, config, dataset):
                            '--out', str(output)] + hub_arguments(args)
                 if representations:
                     command += ['--representations', str(representations)]
-                if method == 'fcp' and not reuse:
-                    extractor = Path(config['extractor'])
-                    command += ['--no-reuse-triples', '--extractor', str(extractor),
-                                '--chunk-tokenizer', str(extractor / 'tokenizer.json')]
+                if method == 'fcp':
+                    cache = (args.triple_cache or args.out / 'triple_cache') / dataset
+                    command += ['--triple-cache', str(cache), '--engine', args.engine]
+                    if config.get('extractor'):
+                        command += ['--extractor', str(config['extractor'])]
+                    if not reuse:
+                        command += ['--no-reuse-triples']
+                    for name, value in fcp_pipeline_options(args).items():
+                        command += ['--' + name.replace('_', '-'), str(value)]
                 if method == 'colmlm':
                     command += ['--vendor-src', config['vendor_src'], '--annotator-model', config['annotator_model']]
+                if args.plan:
+                    subprocess.run(command + ['--plan'], check=True)
+                    continue
                 # Generation itself enforces actual GPU smoke, identical resume, then full decoding/scoring.
                 run_recorded_stage(command, output)
                 score = read_json(output / 'score.json')
@@ -160,6 +176,8 @@ def main(argv=None):
     parser.add_argument('--reuse-triples', action=argparse.BooleanOptionalAction, default=True,
                         help='Default: share cached FCP triples; disable only for fresh-extraction runs')
     parser.add_argument('--collect', action='store_true')
+    parser.add_argument('--engine', choices=['vllm', 'hf'], default='vllm', help='FCP answer engine')
+    add_fcp_arguments(parser)
     add_hub_arguments(parser)
     args = parser.parse_args(argv)
     for names in (args.datasets, args.architectures, args.methods):

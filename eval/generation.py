@@ -67,8 +67,8 @@ class FCPPipeline:
     """Generate FCP answers through one interface, using vLLM by default."""
 
     def __init__(self, model, tokenizer, eos_ids, *, backend='vllm', async_mode=False,
-                 batch_size=128, extractor=None, extraction_batch_size=64, reuse_triples=True,
-                 answer_batch_wait_ms=10, extraction_max_num_batched_tokens=8192):
+                 batch_size=128, extractor=None, extraction_batch_size=2048, reuse_triples=True,
+                 answer_batch_wait_ms=20, extraction_max_num_batched_tokens=8192):
         """Retain a loaded engine, tokenizer and EOS IDs; no model is loaded here."""
         if backend not in {'vllm', 'hf'} or (async_mode and backend != 'vllm'):
             raise ValueError('Async decoding requires the vLLM backend')
@@ -91,23 +91,33 @@ class FCPPipeline:
 
     @classmethod
     def from_pretrained(cls, checkpoint, *, engine='vllm', async_mode=False,
-                        batch_size=128, extractor_model=None, extraction_batch_size=64, reuse_triples=True,
+                        batch_size=128, extractor_model=None, extraction_batch_size=2048, reuse_triples=True,
                         extraction_memory_utilization=0.90, answer_device=None,
-                        extraction_device=None, answer_batch_wait_ms=10,
-                        extraction_max_num_batched_tokens=8192, **engine_options):
+                        extraction_device=None, answer_batch_wait_ms=20,
+                        extraction_max_num_batched_tokens=8192, records=None, **engine_options):
         """Load a local checkpoint with vLLM, or the explicit HF reference backend.
 
         Inputs: checkpoint directory; optional async vLLM mode and engine options
         such as gpu_memory_utilization, max_num_seqs or enforce_eager. reuse_triples
         defaults to True; False requires extractor_model and re-extracts every input.
-        answer_batch_wait_ms caps two-stage answer coalescing (10 ms by default,
+        answer_batch_wait_ms caps two-stage answer coalescing (20 ms by default,
         zero disables waiting). Full batches and end-of-input flush immediately.
+        Pass records after cache loading to omit the extractor when every record
+        has cached triples. plan_resources reports required GPUs before scheduling.
         Device indices
         select GPUs within the current CUDA_VISIBLE_DEVICES allocation. Resolve Hub
         IDs with eval.share.resolve_model_directory before calling this method.
         Outputs: a reusable pipeline. Greedy BF16 decoding, seed 42, original
         tokenizer and the 4096-token evaluation window are fixed across engines.
         """
+        if records is not None:
+            plan = cls.plan_resources(records, reuse_triples=reuse_triples)
+            if not plan['needs_extractor']:
+                extractor_model = None
+                if answer_device is None:
+                    answer_device = 0
+            elif extractor_model is None:
+                raise ValueError('Missing triples require extractor_model')
         if not isinstance(reuse_triples, bool):
             raise ValueError('reuse_triples must be a boolean')
         if not reuse_triples and extractor_model is None:
@@ -193,6 +203,20 @@ class FCPPipeline:
                            extraction_max_num_batched_tokens=extraction_max_num_batched_tokens)
         return pipeline._load_extractor(extractor_model, extraction_memory_utilization, extraction_device)
 
+    @staticmethod
+    def plan_resources(records, *, reuse_triples=True):
+        """Inspect loaded records before scheduling; return cached/missing counts and GPUs.
+
+        An explicit empty string is a completed extraction and uses raw fallback.
+        Missing/None triples need extraction. This function does not allocate GPUs.
+        """
+        if not isinstance(reuse_triples, bool):
+            raise ValueError('reuse_triples must be a boolean')
+        cached = sum(isinstance(row.get('triples'), str) for row in records) if reuse_triples else 0
+        missing = len(records) - cached
+        return dict(records=len(records), cached=cached, missing=missing,
+                    needs_extractor=bool(missing), required_gpus=2 if missing else 1)
+
     def _load_extractor(self, model, memory_fraction, device=None):
         """Attach the optional resident extractor; release the answer engine on failure."""
         if model is not None:
@@ -215,6 +239,10 @@ class FCPPipeline:
             raise ValueError('max_new_tokens must be a positive integer below 4096')
         if not self.reuse_triples and self.extractor is None:
             raise ValueError('reuse_triples=False requires an extractor')
+        records = [dict(row) for row in records]
+        for row in records:
+            if row.get('triples') is None:
+                row.pop('triples', None)
         rows = [dict(row, _pipeline_triples_reused=row.get('_pipeline_triples_reused',
                                                         self.reuse_triples and 'triples' in row))
                 for row in records]
@@ -270,8 +298,9 @@ class FCPPipeline:
                     max_answer_tokens=budget, backend=self.backend,
                       reuse_triples=self.reuse_triples,
                       reused_triples=row.get('_pipeline_triples_reused', False))
+        result['triples'] = row.get('triples', '')
         if '_pipeline_extraction' in row:
-            result.update(triples=row['triples'], extraction=row['_pipeline_extraction'],
+            result.update(extraction=row['_pipeline_extraction'],
                           extraction_recovered=row.get('extraction_recovered', False))
         return result
 
@@ -370,6 +399,8 @@ class FCPPipeline:
         self._prepare_rows([], budget)
         rows = [dict(row, _pipeline_position=i) for i, row in enumerate(records)]
         for row in rows:
+            if row.get('triples') is None:
+                row.pop('triples', None)
             if not self.reuse_triples:
                 for key in ('triples', 'fallback_to_raw', 'extraction_failed',
                             'extraction_recovered', 'extraction_failure_reasons',
@@ -749,6 +780,8 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         return (rows, None)
     reuse = args.method != 'fcp' or getattr(args, 'reuse_triples', True)
     folder = args.representations if reuse else None
+    if args.method == 'fcp' and folder is None:
+        return (rows, None)
     if folder is None:
         # No-reuse ignores external caches. This run's fresh results remain resumable.
         folder = out.parent / (out.name + '.representations') if reuse else out / 'fresh_representations'
@@ -785,16 +818,103 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     if len(values) != len({r['source_id'] for r in values}):
         raise ValueError('Duplicate representations')
     byid = {r['source_id']: r for r in values}
-    selected = [byid[r['source_id']] for r in rows]
+    selected = [byid.get(r['source_id'], r) if args.method == 'fcp' else byid[r['source_id']] for r in rows]
     if args.method == 'fcp':
         for row, rep in zip(rows, selected):
             for key in ('source_id', 'context', 'question', 'completion', 'target', 'answers', 'required_alias_groups'):
                 if row[key] != rep[key]:
                     raise ValueError('FCP input mismatch: ' + key)
-            if 'triples' not in rep:
-                raise ValueError('Missing FCP triples')
         return ([dict(rep, completion_version=receipt['completion_version']) for rep in selected], None)
     return (rows, selected)
+
+def add_fcp_arguments(parser):
+    """Expose pipeline tuning and cache options for generation and matrix CLIs."""
+    import inspect
+    defaults = inspect.signature(FCPPipeline.from_pretrained).parameters
+    for name, kind in (('batch_size', int), ('extraction_batch_size', int),
+                       ('extraction_max_num_batched_tokens', int),
+                       ('answer_batch_wait_ms', float), ('extraction_memory_utilization', float)):
+        parser.add_argument('--' + name.replace('_', '-'), type=kind, default=defaults[name].default)
+    parser.add_argument('--triple-cache', type=Path,
+                        help='Input-bound extraction cache; missing entries are extracted automatically')
+    parser.add_argument('--plan', action='store_true', help='Print required GPUs/cache counts without loading models')
+
+
+def fcp_pipeline_options(args):
+    """Return the same explicit options used by the CLI, resume identity and GPU runner."""
+    return {name: getattr(args, name) for name in ('batch_size', 'extraction_batch_size',
+            'extraction_max_num_batched_tokens', 'answer_batch_wait_ms', 'extraction_memory_utilization')}
+
+
+def generate_fcp_predictions(args, task, source_rows):
+    """Run the shared FCPPipeline, loading an extractor only for actual cache misses.
+
+    Full online runs submit all outstanding records to the continuous pipeline.
+    Cached runs retain the configured answer batching. The outer entrypoint gates
+    this function on actual GPU smoke and verifies an identical completed resume.
+    """
+    from eval.triple_cache import load_cached_triples, save_cached_triples
+    if validate_prediction_resume(args, task, 'fcp'):
+        return
+    rows = load_cached_triples(source_rows, args.triple_cache, extractor=args.extractor,
+                               reuse_triples=args.reuse_triples)
+    plan = FCPPipeline.plan_resources(rows, reuse_triples=args.reuse_triples)
+    write_json(args.out / 'RESOURCE_PLAN.json', plan)
+    if plan['needs_extractor'] and args.extractor is None:
+        raise ValueError('Missing triples require --extractor and two allocated GPUs; use --plan before scheduling')
+    with FCPPipeline.from_pretrained(args.checkpoint, engine=args.backend, records=rows,
+            extractor_model=args.extractor, reuse_triples=args.reuse_triples,
+            **fcp_pipeline_options(args)) as pipeline:
+        # Warm both real models on representative evidence before measuring.
+        ordered = sorted(rows, key=lambda row: len(row['context']))
+        count = min(32, len(rows))
+        stress = [ordered[round(i * (len(ordered)-1) / max(1, count-1))] for i in range(count)]
+        warm = pipeline.generate_batch(stress, max_new_tokens=32, return_details=True)
+        if len(warm) != len(stress) or not any(p['generated_text'].strip() for p in warm):
+            raise ValueError('FCP warmup produced no complete answers')
+        # Test deterministic answer decoding with the warmup's fixed triples, so
+        # stochastic extraction is not mistaken for a decoder parity failure.
+        fixed = [dict(row, triples=answer['triples']) for row, answer in zip(stress, warm)]
+        prepared = pipeline._prepare_rows(fixed, 32)
+        first = pipeline._generate_rows(prepared, 32)
+        second = pipeline._generate_rows(prepared, 32)
+        if [p['generated_token_ids'] for p in first] != [p['generated_token_ids'] for p in second]:
+            raise ValueError('FCP greedy answer repeat changed tokens')
+        write_json(args.out / 'preflight.json', dict(passed=True, backend=args.backend,
+                   batch=args.batch_size, resource_plan=plan, greedy_batch_repeat=True,
+                   software=get_runtime_versions(query_device=False)))
+        if args.backend == 'hf':
+            import torch
+            torch.cuda.synchronize()
+        start = time.perf_counter()
+        answers = pipeline.generate_batch(rows, max_new_tokens=32, return_details=True)
+        if args.backend == 'hf':
+            torch.cuda.synchronize()
+        seconds = time.perf_counter() - start
+        # Fresh timing never populates the shared cache implicitly.
+        if args.reuse_triples:
+            save_cached_triples(rows, answers, args.triple_cache, extractor=args.extractor)
+        predictions = []
+        for row, answer in zip(rows, answers):
+            item = dict(answer, source_id=row['source_id'])
+            item['match'] = score_dataset_prediction(task, item['generated_text'], row)
+            item['first_10_text'] = pipeline.tokenizer.decode(item['generated_token_ids'][:10],
+                    skip_special_tokens=True, clean_up_tokenization_spaces=False)
+            item['first_10_match'] = score_dataset_prediction(task, item['first_10_text'], row)
+            predictions.append(item)
+        write_json(args.out / 'pipeline_trace.json', pipeline.last_run_trace)
+    destination = args.out / 'predictions.jsonl'
+    temporary = destination.with_suffix('.tmp')
+    temporary.write_text(''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in predictions))
+    temporary.replace(destination)
+    tokens = sum(len(row['generated_token_ids']) for row in predictions)
+    write_json(args.out / 'completed.json', dict(passed=True, **rescore_predictions(task, predictions, source_rows),
+        method='fcp', backend=args.backend, predictions_sha256=hash_file(destination),
+        batch=args.batch_size, max_new_tokens=32, seconds=seconds, output_tokens=tokens,
+        answer_tokens_per_second=tokens/seconds, resource_plan=plan,
+        timing_scope='Online extraction plus overlapping answers' if plan['needs_extractor'] else 'Cached-triple answers only',
+        reuse_triples=args.reuse_triples, pipeline_options=fcp_pipeline_options(args)))
+
 
 def build_generation_parser():
     """Build generation parser.
@@ -818,6 +938,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     p.add_argument('--chunk-tokenizer', type=Path)
     p.add_argument('--ner-model')
     p.add_argument('--smoke', action='store_true', help='32 length-stratified real rows, same batch and runtime')
+    add_fcp_arguments(p)
     add_hub_arguments(p)
     return p
 
@@ -835,12 +956,31 @@ Outputs: No return value; apply the documented operation to the supplied state o
     if args.method == 'colmlm' and (not args.vendor_src or not args.annotator_model):
         raise ValueError('Co-LMLM requires --vendor-src and --annotator-model')
     public, receipt = load_benchmark_arguments(args, args.dataset)
+    if args.method == 'fcp':
+        from eval.triple_cache import load_cached_triples
+        if args.triple_cache is None:
+            args.triple_cache = args.out.parent / (args.out.name + '.triples')
+        if args.plan:
+            rows = build_runtime_records(public, receipt['completion_version'])
+            rows, _ = load_evidence_representations(args, rows, receipt, args.out)
+            rows = load_cached_triples(rows, args.triple_cache, extractor=args.extractor,
+                                       reuse_triples=args.reuse_triples)
+            print(json.dumps(FCPPipeline.plan_resources(rows, reuse_triples=args.reuse_triples)))
+            return
+    elif args.plan:
+        print(json.dumps(dict(required_gpus=1, method=args.method)))
+        return
     identity = dict(data=receipt, code=get_evaluation_code_identity(), checkpoint=get_model_identity(args.checkpoint), method=args.method, backend=args.backend, architecture=args.architecture, batch=32, max_answer_tokens=32, prompt_policy='context_completion_context_index_v1' if args.method == 'colmlm' else args.method)
     if args.method == 'colmlm':
         identity['annotator'] = get_model_identity(args.annotator_model)
         identity['vendor'] = {str(p.relative_to(args.vendor_src)): hash_file(p) for p in sorted(args.vendor_src.rglob('*.py'))}
     if args.method == 'fcp':
         identity['reuse_triples'] = args.reuse_triples
+        identity['batch'] = args.batch_size
+        identity['pipeline_options'] = fcp_pipeline_options(args)
+        identity['triple_cache'] = str(args.triple_cache.resolve())
+        if args.extractor is not None:
+            identity['extractor_model'] = get_model_identity(args.extractor)
     if args.representations and (args.method != 'fcp' or args.reuse_triples):
         identity['representations'] = hash_file(args.representations / 'READY.json')
     for key in ('extractor', 'chunk_tokenizer', 'ner_model'):
@@ -860,8 +1000,12 @@ Outputs: No return value; apply the documented operation to the supplied state o
                 value = getattr(args, key)
                 if value is not None:
                     cmd += ['--' + key.replace('_', '-'), str(value)]
-            if args.method == 'fcp' and not args.reuse_triples:
-                cmd += ['--no-reuse-triples']
+            if args.method == 'fcp':
+                cmd += ['--triple-cache', str(args.triple_cache)]
+                for name, value in fcp_pipeline_options(args).items():
+                    cmd += ['--' + name.replace('_', '-'), str(value)]
+                if not args.reuse_triples:
+                    cmd += ['--no-reuse-triples']
             cmd += ['--revision', receipt['revision'], '--out', str(smoke), '--smoke']
             if args.local_files_only:
                 cmd += ['--local-files-only']
@@ -898,6 +1042,9 @@ Outputs: No return value; apply the documented operation to the supplied state o
         sys.argv = [sys.argv[0]] + forwarded
         if args.method == 'colmlm':
             generate_colmlm_predictions(args.dataset)
+        elif args.method == 'fcp':
+            args.data = datafile
+            generate_fcp_predictions(args, args.dataset, rows)
         else:
             generate_baseline_predictions(args.dataset)
         command = [sys.executable, str(EVALUATION_ROOT / 'evaluation.py'), str(args.out / 'predictions.jsonl'), '--output', str(args.out / 'score.json')]
@@ -934,7 +1081,7 @@ Outputs: No return value; apply the documented operation to the supplied state o
             texts = [p['contextual']['answer'] if 'contextual' in p else p['generated_text'] for p in predictions]
             if not any((t.strip() for t in texts)):
                 raise ValueError('Smoke generated only empty answers')
-            write_json(args.out / 'SMOKE_PASSED.json', dict(passed=True, identity=identity, n=len(rows), predictions_sha256=score['predictions_sha256'], scope='Actual GPU annotation/representation and batch32 decoding/scoring; small subset'))
+            write_json(args.out / 'SMOKE_PASSED.json', dict(passed=True, identity=identity, n=len(rows), predictions_sha256=score['predictions_sha256'], scope='Actual GPU pipeline decoding/scoring and identical resume; small subset'))
         print('COMPLETE', args.dataset, args.method, score['alias_hit_percent'], flush=True)
 if __name__ == '__main__':
     generate_benchmark_answers()

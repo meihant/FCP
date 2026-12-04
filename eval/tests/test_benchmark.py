@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from eval.factoid_qa_eval import run_benchmark as benchmark
+import inference as benchmark
 from eval.share import write_json
 
 
@@ -13,7 +13,7 @@ class BenchmarkScheduling(unittest.TestCase):
         """Build portable test options. Inputs: temporary root. Outputs: CLI namespace."""
         return argparse.Namespace(out=folder, config=folder/'assets.json', datasets=list(benchmark.GROUNDEDNESS),
             architectures=list(benchmark.ARCHITECTURES), methods=list(benchmark.METHODS),
-            repo_id='owner/data', repo_type='model', revision='a'*40, prefix='release', cache_dir=None, local_files_only=True)
+            repo_id='owner/data', repo_type='model', revision='a'*40, prefix='release', cache_dir=None, local_files_only=True, plan=False, engine='vllm', triple_cache=None, batch_size=128, extraction_batch_size=64, extraction_max_num_batched_tokens=8192, answer_batch_wait_ms=10, extraction_memory_utilization=.9)
 
     def test_full_matrix_has_96_unique_cells(self):
         """Check default coverage. Inputs: public defaults. Outputs: all required cells exactly once."""
@@ -24,7 +24,7 @@ class BenchmarkScheduling(unittest.TestCase):
     def test_preparation_failure_prevents_generation(self):
         """Reject failed extraction smoke. Inputs: failing preparation stage. Outputs: no generation call."""
         with tempfile.TemporaryDirectory() as directory:
-            args=self.options(Path(directory));args.methods=['fcp']
+            args=self.options(Path(directory));args.methods=['kllm']
             with patch.object(benchmark,'load_benchmark_arguments',return_value=([{}],{'revision':'a'*40})), patch.object(benchmark,'prepare_shared_representations',side_effect=RuntimeError('GPU smoke failed')), patch.object(benchmark,'run_recorded_stage') as run:
                 with self.assertRaisesRegex(RuntimeError,'smoke failed'):
                     benchmark.run_benchmark_dataset(args,{},'nq')

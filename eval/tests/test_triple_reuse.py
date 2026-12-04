@@ -11,7 +11,7 @@ from eval.share import read_json, write_json, hash_file, EVALUATION_ROOT
 from test_fcp_stages import Extractor
 from test_fcp_vllm import Tokenizer, record
 import test_benchmark
-from eval.factoid_qa_eval import run_benchmark as benchmark
+import inference as benchmark
 
 
 def decode(group, budget):
@@ -89,15 +89,10 @@ class ReuseCLI(unittest.TestCase):
                 selected, _ = load_evidence_representations(args, [row], receipt, out)
                 self.assertEqual(selected[0]['triples'], 'OLD');run.assert_not_called()
             args.reuse_triples=False
-            def prepare(command, **kwargs):
-                """Produce fresh triples only in the newly selected run directory."""
-                folder = Path(command[command.index('--out')+1])
-                self.assertEqual(folder, out/'fresh_representations');save(folder, 'NEW')
-            with patch('eval.generation.subprocess.run', side_effect=prepare) as run:
+            with patch('eval.generation.subprocess.run') as run:
                 selected, _ = load_evidence_representations(args, [row], receipt, out)
-                self.assertEqual(selected[0]['triples'], 'NEW')
-                load_evidence_representations(args, [row], receipt, out)
-                self.assertEqual(run.call_count, 1)
+                self.assertNotIn('triples', selected[0])
+                run.assert_not_called()  # The resident FCPPipeline now owns extraction.
             self.assertEqual(read_json(external/'rows.json')[0]['triples'], 'OLD')
 
     def test_matrix_disabled_reuse_skips_shared_cache(self):
