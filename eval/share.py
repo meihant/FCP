@@ -229,15 +229,22 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     assert all(stops)
     return [dict(generated_token_ids=g, generated_text=decode(tok, g), first_token_id=g[0], first_token=decode(tok, g[:1]), scored_token_id=g[-1], scored_token=decode(tok, g[-1:]), stop=s, skipped_whitespace_tokens=len(g) if s == 'whitespace_budget_exhausted' else len(g) - 1) for g, s in zip(generated, stops)]
 
-def get_runtime_versions():
-    """Get runtime versions.
+def get_runtime_versions(*, query_device=True):
+    """Record runtime versions, optionally inspecting the current CUDA device.
 
-Inputs: No explicit arguments; use the configured runtime state.
-Outputs: Return the computed result; invalid inputs raise an exception."""
+    Inputs: query_device=False avoids creating a parent CUDA context when vLLM
+    owns the GPU in a child process. Outputs: version and optional device metadata.
+    """
     import torch
-    result = dict(python=platform.python_version(), torch=torch.__version__, cuda=torch.version.cuda, gpu=torch.cuda.get_device_name(), total_device_bytes=torch.cuda.get_device_properties(0).total_memory)
-    for name in ['transformers', 'tokenizers', 'flash-attn', 'safetensors']:
-        result[name] = importlib.metadata.version(name)
+    result = dict(python=platform.python_version(), torch=torch.__version__, cuda=torch.version.cuda)
+    if query_device:
+        result.update(gpu=torch.cuda.get_device_name(),
+                      total_device_bytes=torch.cuda.get_device_properties(0).total_memory)
+    for name in ['transformers', 'tokenizers', 'flash-attn', 'safetensors', 'vllm']:
+        try:
+            result[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            result[name] = None
     return result
 
 def load_generation_model(path):

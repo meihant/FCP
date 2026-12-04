@@ -107,10 +107,11 @@ class FCPPipeline:
 
     def _sampling_params(self, budget):
         """Return deterministic vLLM sampling settings with the evaluated EOS/budget."""
-        from vllm import SamplingParams
+        from vllm.sampling_params import SamplingParams, RequestOutputKind
         return SamplingParams(temperature=0, top_p=1, max_tokens=budget,
                               stop_token_ids=sorted(self.eos_ids),
-                              repetition_penalty=1.0, detokenize=False)
+                              repetition_penalty=1.0, detokenize=False,
+                              output_kind=RequestOutputKind.FINAL_ONLY)
 
     def _decode_output(self, output, row, budget):
         """Validate one finished vLLM response and return the shared prediction schema."""
@@ -323,7 +324,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
                          eos_and_budget_checked=True)
         gpu = 'vLLM CUDA engine'
     write_json(a.out / 'preflight.json', dict(passed=True, batch=32, backend=a.backend,
-               **diagnostic, **preflight, software=get_runtime_versions()))
+               **diagnostic, **preflight, software=get_runtime_versions(query_device=a.backend == 'hf')))
     result = []
     seconds = 0.0
     for off in range(0, len(rows), 32):

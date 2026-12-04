@@ -7,8 +7,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from eval.generation import FCPPipeline
-from eval.share import get_evaluation_code_identity, hash_file, write_json
+from eval.generation import FCPPipeline, generate_baseline_predictions
+from eval.share import get_evaluation_code_identity, hash_file, write_json, read_json, read_json_lines
 
 
 def build_smoke_records():
@@ -63,34 +63,68 @@ async def check_async(pipeline, rows):
     return answers, elapsed
 
 
+def check_batch_entrypoint(args, rows):
+    """Run the actual batch evaluator twice; require exact resume and backend isolation."""
+    folder = args.out.parent / 'batch'
+    data = folder / 'input.json'
+    labeled = [dict(row, target=row['context'].split()[-1].rstrip('.'),
+                    answers=[row['context'].split()[-1].rstrip('.')]) for row in rows]
+    write_json(data, labeled)
+    argv = [sys.argv[0], '--method', 'fcp', '--checkpoint', str(args.checkpoint),
+            '--out', str(folder), '--data', str(data)]
+    sys.argv = argv
+    start = time.perf_counter()
+    generate_baseline_predictions('nq')
+    elapsed = time.perf_counter() - start
+    prediction_hash = hash_file(folder / 'predictions.jsonl')
+    generate_baseline_predictions('nq')
+    assert hash_file(folder / 'predictions.jsonl') == prediction_hash
+    assert read_json(folder / 'completed.json')['backend'] == 'vllm'
+    assert read_json(folder / 'preflight.json')['passed']
+    sys.argv = argv + ['--backend', 'hf']
+    try:
+        generate_baseline_predictions('nq')
+    except AssertionError as error:
+        assert 'signature changed' in str(error)
+    else:
+        raise AssertionError('A different backend was allowed to resume the same run')
+    answers = read_json_lines(folder / 'predictions.jsonl')
+    assert len(answers) == 32 and any(a['generated_text'].strip() for a in answers)
+    assert all(0 < len(a['generated_token_ids']) <= 32 for a in answers)
+    return answers, elapsed
+
+
 def main():
     """Load one actual engine, run smoke checks and write a source-bound success receipt."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkpoint', type=Path, required=True)
-    parser.add_argument('--mode', choices=['sync', 'async'], required=True)
+    parser.add_argument('--mode', choices=['sync', 'async', 'batch'], required=True)
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     rows = build_smoke_records()
-    pipeline = FCPPipeline.from_pretrained(args.checkpoint, async_mode=args.mode == 'async',
-                                          gpu_memory_utilization=0.3, max_num_seqs=32)
-    if args.mode == 'async':
-        answers, elapsed = asyncio.run(check_async(pipeline, rows))
+    if args.mode == 'batch':
+        answers, elapsed = check_batch_entrypoint(args, rows)
     else:
-        with pipeline:
+        pipeline = FCPPipeline.from_pretrained(args.checkpoint, async_mode=args.mode == 'async',
+                                              gpu_memory_utilization=0.3, max_num_seqs=32)
+        if args.mode == 'async':
+            answers, elapsed = asyncio.run(check_async(pipeline, rows))
+        else:
+            with pipeline:
+                pipeline(rows[0])
+                start = time.perf_counter()
+                answers = pipeline.generate_batch(rows, return_details=True)
+                elapsed = time.perf_counter() - start
+                repeated = pipeline.generate_batch(rows, return_details=True)
+                assert answers == repeated
+        check_answers(rows, answers)
+        pipeline.close()
+        try:
             pipeline(rows[0])
-            start = time.perf_counter()
-            answers = pipeline.generate_batch(rows, return_details=True)
-            elapsed = time.perf_counter() - start
-            repeated = pipeline.generate_batch(rows, return_details=True)
-            assert answers == repeated
-    check_answers(rows, answers)
-    pipeline.close()
-    try:
-        pipeline(rows[0])
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError('Closed pipeline accepted a request')
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError('Closed pipeline accepted a request')
     write_json(args.out, dict(passed=True, mode=args.mode, n=len(rows),
                checkpoint=str(args.checkpoint),
                model_hashes={p.name: hash_file(p) for p in args.checkpoint.iterdir()

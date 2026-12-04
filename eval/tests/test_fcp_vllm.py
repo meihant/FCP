@@ -48,8 +48,9 @@ class SyncPipeline(unittest.TestCase):
         """Require token-space inputs, all EOS IDs, greedy settings and raw fallback flags."""
         engine = SyncEngine()
         pipe = FCPPipeline(engine, Tokenizer(), {0, 255})
-        fake = types.SimpleNamespace(SamplingParams=lambda **kw: types.SimpleNamespace(**kw))
-        with patch.dict(sys.modules, vllm=fake):
+        fake = types.SimpleNamespace(SamplingParams=lambda **kw: types.SimpleNamespace(**kw),
+                                     RequestOutputKind=types.SimpleNamespace(FINAL_ONLY='final'))
+        with patch.dict(sys.modules, {'vllm': fake, 'vllm.sampling_params': fake}):
             result = pipe.generate_batch([record(), record('two', triples='')], return_details=True)
             self.assertEqual([r['generated_text'] for r in result], ['A', 'A'])
             self.assertFalse(result[0]['fallback_to_raw'])
@@ -57,6 +58,7 @@ class SyncPipeline(unittest.TestCase):
             self.assertEqual(engine.params.stop_token_ids, [0, 255])
             self.assertEqual(engine.params.max_tokens, 32)
             self.assertEqual(engine.params.temperature, 0)
+            self.assertEqual(engine.params.output_kind, 'final')
             self.assertNotIn('prompt', engine.prompts[0])
             overflow = pipe(record(triples='x' * 5000), return_details=True)
             self.assertTrue(overflow['input_overflow_fallback'])
