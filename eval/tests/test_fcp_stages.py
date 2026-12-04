@@ -101,6 +101,27 @@ class EngineIsolation(unittest.TestCase):
                                             answer_device=0, extraction_device=0)
 
 
+class PlacementAudit(unittest.TestCase):
+    """Check the actual smoke's process-to-GPU validation without CUDA or RPC."""
+
+    def test_nvml_matches_expected_engine_process(self):
+        """Accept the engine manager PID only when NVML observes it on the selected GPU."""
+        from smoke_fcp_stages import verify_engine_placement
+        fake_nvml = types.SimpleNamespace(
+            nvmlDeviceGetComputeRunningProcesses=lambda h: [types.SimpleNamespace(pid=42, usedGpuMemory=1024)],
+            nvmlDeviceGetUUID=lambda h: 'GPU-test')
+        engine = types.SimpleNamespace(llm_engine=types.SimpleNamespace(
+            engine_core=types.SimpleNamespace(resources=types.SimpleNamespace(
+                engine_manager=types.SimpleNamespace(processes=[types.SimpleNamespace(pid=42)])))))
+        with patch.dict(sys.modules, {'pynvml': fake_nvml}):
+            result = verify_engine_placement(engine, '1', object())
+            self.assertEqual(result[0]['pid'], 42)
+            self.assertEqual(result[0]['uuid'], 'GPU-test')
+            engine.llm_engine.engine_core.resources.engine_manager.processes[0].pid = 43
+            with self.assertRaises(AssertionError):
+                verify_engine_placement(engine, '1', object())
+
+
 class StagePipeline(unittest.IsolatedAsyncioTestCase):
     """Check the producer/consumer workflow independently of vLLM scheduling."""
 

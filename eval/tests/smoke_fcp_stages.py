@@ -14,12 +14,26 @@ from eval.generation import FCPPipeline
 from eval.share import get_evaluation_code_identity, hash_file, read_json, write_json
 
 
-def inspect_worker_device(worker):
-    """Return device visibility from inside a real vLLM GPU worker, without model data."""
-    import torch
-    return dict(pid=os.getpid(), visible_devices=os.environ.get('CUDA_VISIBLE_DEVICES'),
-                device_name=torch.cuda.get_device_name(),
-                uuid=str(getattr(torch.cuda.get_device_properties(0), 'uuid', '')))
+def verify_engine_placement(engine, device, handle):
+    """Verify local engine PIDs on the assigned GPU using NVML, without callable RPC.
+
+    Inputs: the loaded vLLM engine, or None for the in-process HF model, plus its
+    assigned device and NVML handle. Outputs: verified process/device records.
+    An absent or misplaced worker fails the smoke before any full inference.
+    """
+    import pynvml
+    if engine is None:
+        expected = {os.getpid()}
+    else:
+        manager = engine.llm_engine.engine_core.resources.engine_manager
+        expected = {process.pid for process in manager.processes}
+    observed = {process.pid: process.usedGpuMemory
+                for process in pynvml.nvmlDeviceGetComputeRunningProcesses(handle)}
+    if len(expected) != 1 or not expected.issubset(observed):
+        raise AssertionError(dict(device=device, expected_pids=sorted(expected),
+                                  observed_pids=sorted(observed)))
+    return [dict(pid=pid, device=device, uuid=pynvml.nvmlDeviceGetUUID(handle),
+                 used_memory=observed[pid]) for pid in sorted(expected)]
 
 
 def main():
@@ -68,16 +82,16 @@ def main():
             answer_device=args.answer_device, extraction_device=args.extraction_device,
             extraction_memory_utilization=0.90,
             **({'gpu_memory_utilization': 0.90} if args.engine == 'vllm' else {})) as pipeline:
-        placement = dict(extraction=pipeline.extractor.engine.collective_rpc(inspect_worker_device))
-        if args.engine == 'vllm':
-            placement['answer'] = pipeline.model.collective_rpc(inspect_worker_device)
-        else:
-            placement['answer'] = [dict(pid=os.getpid(), backend='hf', device=str(pipeline.model.device))]
-        for stage, device in (('extraction', args.extraction_device), ('answer', args.answer_device)):
-            if stage == 'extraction' or args.engine == 'vllm':
-                assert all(worker['visible_devices'] == visible[device] for worker in placement[stage]), placement
+        placement = dict(
+            extraction=verify_engine_placement(pipeline.extractor.engine, *handles[args.extraction_device]),
+            answer=verify_engine_placement(pipeline.model if args.engine == 'vllm' else None,
+                                           *handles[args.answer_device]))
         assert args.answer_device != args.extraction_device
+        assert placement['answer'][0]['pid'] != placement['extraction'][0]['pid']
         record_memory()
+        write_json(args.out.with_name('initialization_' + args.engine + '.json'),
+                   dict(initialization_passed=True, inference_passed=False,
+                        placement=placement, memory=list(memory)))
         monitor = threading.Thread(target=sample_memory, daemon=True)
         monitor.start()
         start = time.perf_counter()
