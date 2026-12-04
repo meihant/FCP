@@ -32,10 +32,13 @@ class FCPPipeline:
     """Generate FCP answers through one interface, using vLLM by default."""
 
     def __init__(self, model, tokenizer, eos_ids, *, backend='vllm', async_mode=False,
-                 batch_size=128, extractor=None, extraction_batch_size=64):
+                 batch_size=128, extractor=None, extraction_batch_size=64, reuse_triples=True):
         """Retain a loaded engine, tokenizer and EOS IDs; no model is loaded here."""
         if backend not in {'vllm', 'hf'} or (async_mode and backend != 'vllm'):
             raise ValueError('Async decoding requires the vLLM backend')
+        if not isinstance(reuse_triples, bool):
+            raise ValueError('reuse_triples must be a boolean')
+        self.reuse_triples = reuse_triples
         self.model = model
         self.tokenizer = tokenizer
         self.eos_ids = set(eos_ids)
@@ -50,18 +53,24 @@ class FCPPipeline:
 
     @classmethod
     def from_pretrained(cls, checkpoint, *, engine='vllm', async_mode=False,
-                        batch_size=128, extractor_model=None, extraction_batch_size=64,
+                        batch_size=128, extractor_model=None, extraction_batch_size=64, reuse_triples=True,
                         extraction_memory_utilization=0.90, answer_device=None,
                         extraction_device=None, **engine_options):
         """Load a local checkpoint with vLLM, or the explicit HF reference backend.
 
         Inputs: checkpoint directory; optional async vLLM mode and engine options
-        such as gpu_memory_utilization, max_num_seqs or enforce_eager. Device indices
+        such as gpu_memory_utilization, max_num_seqs or enforce_eager. reuse_triples
+        defaults to True; False requires extractor_model and re-extracts every input.
+        Device indices
         select GPUs within the current CUDA_VISIBLE_DEVICES allocation. Resolve Hub
         IDs with eval.share.resolve_model_directory before calling this method.
         Outputs: a reusable pipeline. Greedy BF16 decoding, seed 42, original
         tokenizer and the 4096-token evaluation window are fixed across engines.
         """
+        if not isinstance(reuse_triples, bool):
+            raise ValueError('reuse_triples must be a boolean')
+        if not reuse_triples and extractor_model is None:
+            raise ValueError('reuse_triples=False requires extractor_model')
         backend = engine
         for value in (batch_size, extraction_batch_size):
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -101,7 +110,7 @@ class FCPPipeline:
             with select_cuda_device(answer_device):
                 model, tokenizer, eos_ids, _ = load_generation_model(checkpoint)
             pipeline = cls(model, tokenizer, eos_ids, backend=backend, batch_size=batch_size,
-                           extraction_batch_size=extraction_batch_size)
+                           extraction_batch_size=extraction_batch_size, reuse_triples=reuse_triples)
             return pipeline._load_extractor(extractor_model, extraction_memory_utilization, extraction_device)
         fixed = dict(model=str(checkpoint), tokenizer=str(checkpoint),
                      dtype='bfloat16', seed=42, max_model_len=4096,
@@ -135,7 +144,7 @@ class FCPPipeline:
                 from vllm import LLM
                 model = LLM(**options)
         pipeline = cls(model, tokenizer, eos_ids, backend=backend, async_mode=async_mode,
-                       batch_size=batch_size, extraction_batch_size=extraction_batch_size)
+                       batch_size=batch_size, extraction_batch_size=extraction_batch_size, reuse_triples=reuse_triples)
         return pipeline._load_extractor(extractor_model, extraction_memory_utilization, extraction_device)
 
     def _load_extractor(self, model, memory_fraction, device=None):
@@ -157,7 +166,12 @@ class FCPPipeline:
             raise RuntimeError('Pipeline is closed')
         if isinstance(budget, bool) or not isinstance(budget, int) or not 0 < budget < 4096:
             raise ValueError('max_new_tokens must be a positive integer below 4096')
-        return prepare_generation_inputs('fcp', records, self.tokenizer, budget=budget)
+        if not self.reuse_triples and self.extractor is None:
+            raise ValueError('reuse_triples=False requires an extractor')
+        rows = [dict(row, _pipeline_triples_reused=row.get('_pipeline_triples_reused',
+                                                        self.reuse_triples and 'triples' in row))
+                for row in records]
+        return prepare_generation_inputs('fcp', rows, self.tokenizer, budget=budget)
 
     def _sampling_params(self, budget):
         """Return deterministic vLLM sampling settings with the evaluated EOS/budget."""
@@ -206,7 +220,9 @@ class FCPPipeline:
         result = dict(**prediction, fallback_to_raw=row.get('fallback_to_raw', False)
                     or not row.get('triples', '').strip(),
                     input_overflow_fallback=row['input_overflow_fallback'],
-                    max_answer_tokens=budget, backend=self.backend)
+                    max_answer_tokens=budget, backend=self.backend,
+                      reuse_triples=self.reuse_triples,
+                      reused_triples=row.get('_pipeline_triples_reused', False))
         if '_pipeline_extraction' in row:
             result.update(triples=row['triples'], extraction=row['_pipeline_extraction'],
                           extraction_recovered=row.get('extraction_recovered', False))
@@ -306,6 +322,14 @@ class FCPPipeline:
             raise RuntimeError('Pipeline is closed or already processing a batch')
         self._prepare_rows([], budget)
         rows = [dict(row, _pipeline_position=i) for i, row in enumerate(records)]
+        for row in rows:
+            if not self.reuse_triples:
+                for key in ('triples', 'fallback_to_raw', 'extraction_failed',
+                            'extraction_recovered', 'extraction_failure_reasons',
+                            'output_exhausted', '_pipeline_extraction'):
+                    row.pop(key, None)
+            # An explicitly cached empty result is a hit: use raw fallback without retry.
+            row['_pipeline_triples_reused'] = self.reuse_triples and 'triples' in row
         if len({row['source_id'] for row in rows}) != len(rows):
             raise ValueError('Each evidence record must have a unique source_id')
         if not rows:
@@ -635,9 +659,11 @@ Inputs: args, rows, receipt, out
 Outputs: Return the computed result; invalid inputs raise an exception."""
     if args.method not in ('fcp', 'kllm'):
         return (rows, None)
-    folder = args.representations
+    reuse = args.method != 'fcp' or getattr(args, 'reuse_triples', True)
+    folder = args.representations if reuse else None
     if folder is None:
-        folder = out.parent / (out.name + '.representations')
+        # No-reuse ignores external caches. This run's fresh results remain resumable.
+        folder = out.parent / (out.name + '.representations') if reuse else out / 'fresh_representations'
         cmd = [sys.executable, str(EVALUATION_ROOT / 'factoid_qa_eval/prepare_dataset.py'), 'representations', '--dataset', args.dataset, '--method', args.method, '--out', str(folder)]
         for name in ('repo_id', 'repo_type', 'prefix'):
             cmd += ['--' + name.replace('_', '-'), getattr(args, name)]
@@ -698,6 +724,8 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     p.add_argument('--vendor-src', type=Path)
     p.add_argument('--annotator-model', type=Path)
     p.add_argument('--representations', type=Path)
+    p.add_argument('--reuse-triples', action=argparse.BooleanOptionalAction, default=True,
+                   help='Reuse checked FCP representations by default; --no-reuse-triples builds fresh representations for this run')
     p.add_argument('--extractor', type=Path)
     p.add_argument('--chunk-tokenizer', type=Path)
     p.add_argument('--ner-model')
@@ -723,7 +751,9 @@ Outputs: No return value; apply the documented operation to the supplied state o
     if args.method == 'colmlm':
         identity['annotator'] = get_model_identity(args.annotator_model)
         identity['vendor'] = {str(p.relative_to(args.vendor_src)): hash_file(p) for p in sorted(args.vendor_src.rglob('*.py'))}
-    if args.representations:
+    if args.method == 'fcp':
+        identity['reuse_triples'] = args.reuse_triples
+    if args.representations and (args.method != 'fcp' or args.reuse_triples):
         identity['representations'] = hash_file(args.representations / 'READY.json')
     for key in ('extractor', 'chunk_tokenizer', 'ner_model'):
         if getattr(args, key) is not None:
@@ -742,6 +772,8 @@ Outputs: No return value; apply the documented operation to the supplied state o
                 value = getattr(args, key)
                 if value is not None:
                     cmd += ['--' + key.replace('_', '-'), str(value)]
+            if args.method == 'fcp' and not args.reuse_triples:
+                cmd += ['--no-reuse-triples']
             cmd += ['--revision', receipt['revision'], '--out', str(smoke), '--smoke']
             if args.local_files_only:
                 cmd += ['--local-files-only']

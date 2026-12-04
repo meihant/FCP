@@ -72,7 +72,8 @@ def run_benchmark_dataset(args, config, dataset):
     public, receipt = load_benchmark_arguments(args, dataset)
     args.revision = receipt['revision']
     identity = dict(code=get_evaluation_code_identity(), config=config, data=receipt,
-                    architectures=args.architectures, methods=args.methods, max_answer_tokens=32)
+                    architectures=args.architectures, methods=args.methods, max_answer_tokens=32,
+                    reuse_triples=getattr(args, 'reuse_triples', True))
     folder = args.out / dataset
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / 'dataset.lock').open('a') as lock:
@@ -82,7 +83,8 @@ def run_benchmark_dataset(args, config, dataset):
             raise ValueError('Dataset run configuration changed; choose a new output directory')
         write_json(identity_file, identity)
         for method in args.methods:
-            representations = prepare_shared_representations(args, config, dataset, method) if method in ('fcp', 'kllm') else None
+            reuse = getattr(args, 'reuse_triples', True)
+            representations = prepare_shared_representations(args, config, dataset, method) if method == 'kllm' or (method == 'fcp' and reuse) else None
             for architecture in args.architectures:
                 checkpoint = Path(config['models'][architecture][method]).resolve()
                 for name, expected in config.get('model_hashes', {}).get(architecture, {}).get(method, {}).items():
@@ -94,6 +96,10 @@ def run_benchmark_dataset(args, config, dataset):
                            '--out', str(output)] + hub_arguments(args)
                 if representations:
                     command += ['--representations', str(representations)]
+                if method == 'fcp' and not reuse:
+                    extractor = Path(config['extractor'])
+                    command += ['--no-reuse-triples', '--extractor', str(extractor),
+                                '--chunk-tokenizer', str(extractor / 'tokenizer.json')]
                 if method == 'colmlm':
                     command += ['--vendor-src', config['vendor_src'], '--annotator-model', config['annotator_model']]
                 # Generation itself enforces actual GPU smoke, identical resume, then full decoding/scoring.
@@ -151,6 +157,8 @@ def main(argv=None):
     parser.add_argument('--datasets', nargs='+', choices=GROUNDEDNESS, default=list(GROUNDEDNESS))
     parser.add_argument('--architectures', nargs='+', choices=ARCHITECTURES, default=list(ARCHITECTURES))
     parser.add_argument('--methods', nargs='+', choices=METHODS, default=list(METHODS))
+    parser.add_argument('--reuse-triples', action=argparse.BooleanOptionalAction, default=True,
+                        help='Default: share cached FCP triples; disable only for fresh-extraction runs')
     parser.add_argument('--collect', action='store_true')
     add_hub_arguments(parser)
     args = parser.parse_args(argv)

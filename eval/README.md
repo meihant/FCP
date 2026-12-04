@@ -88,3 +88,21 @@ backend requires a new output directory. Frozen experiments remain unchanged.
 Extraction follows the [Qwen3 non-thinking decoding recommendations](https://huggingface.co/Qwen/Qwen3-8B#best-practices): temperature 0.7, top-p 0.8, top-k 20, min-p 0, and seed 42. Answer decoding remains greedy. Sampling reduces the observed greedy repetition failure; it does not guarantee perfect extraction.
 
 Triple parsing tolerates wrappers, marker spacing/case, recoverable missing end markers, JSON and tuple/list/table forms. It keeps recoverable triples and skips individual unparseable entries without inventing fields. Canonical blocks retain their exact bytes; raw output and parser repair counts remain available for audit. Length exhaustion and repetition retain all parseable triples with ordered exact deduplication. Empty chunks contribute no triples; raw fallback applies only when no triples remain or decoding aborts. No extraction retries are made.
+
+
+Triple reuse defaults to `True`: `FCPPipeline.from_pretrained(..., reuse_triples=True)`
+uses the `triples` field supplied in each record, including cached empty results.
+Missing triples are extracted when an extractor is attached. Load validated local
+representation records before passing them to the pipeline; this flag does not
+search arbitrary local files. With all representations available, omit
+`extractor_model` to load only the answer model.
+
+For online extraction timing, use `reuse_triples=False` with `extractor_model`.
+This ignores supplied triples and old fallback flags and extracts every record
+again. Detailed outputs record `reuse_triples` and per-record `reused_triples`.
+The dataset generation and matrix CLIs expose `--reuse-triples` (default) and
+`--no-reuse-triples`. The latter ignores shared/external representation caches and
+builds fresh representations inside the run directory; resumes within that same
+run reuse its completed work. Use a fresh output directory for each timing run.
+Dataset answer timing remains answer-only; use the two-stage pipeline timer to
+measure extraction plus answering. Report their answer tokens/s separately.

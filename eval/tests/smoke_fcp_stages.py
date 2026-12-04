@@ -88,6 +88,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--answer-device', type=int, default=1)
     parser.add_argument('--extraction-device', type=int, default=0)
+    parser.add_argument('--reuse-triples', action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument('--warmup', action='store_true')
     parser.add_argument('--repeats', type=int, default=1)
     parser.add_argument('--check-repetition', action='store_true')
@@ -129,6 +130,7 @@ def main():
 
     with FCPPipeline.from_pretrained(args.checkpoint, engine=args.engine,
             extractor_model=args.extractor, extraction_batch_size=64, batch_size=128,
+            reuse_triples=args.reuse_triples,
             answer_device=args.answer_device, extraction_device=args.extraction_device,
             extraction_memory_utilization=0.90,
             **({'gpu_memory_utilization': 0.90} if args.engine == 'vllm' else {})) as pipeline:
@@ -185,12 +187,14 @@ def main():
                 attempt['finish_reason'] == 'stop' and attempt['failure_reason'] is None
                 for items in bad['extraction']['attempts'].values() for attempt in items)
         assert not pipeline._active
-        # A supplied representation must bypass extraction on pipeline reuse.
+        # Supplied representations follow the selected reuse policy.
         provided = dict(rows[0], triples=answers[0]['triples'],
                         fallback_to_raw=answers[0]['fallback_to_raw'])
-        assert pipeline(provided, return_details=True)['generated_token_ids']
+        provided_answer = pipeline(provided, return_details=True)
+        assert provided_answer['generated_token_ids']
+        assert provided_answer['reused_triples'] == args.reuse_triples
     write_json(args.out, dict(passed=True, n=len(rows), engine=args.engine,
-        extraction_batch_size=64, answer_batch_size=128,
+        extraction_batch_size=64, answer_batch_size=128, reuse_triples=args.reuse_triples,
         extraction_memory_utilization=0.90, answer_memory_utilization=0.90 if args.engine == 'vllm' else None,
         extraction_budgets=[2048], answer_budget=32,
         repetition_regression_checked=args.check_repetition,
