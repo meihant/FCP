@@ -68,7 +68,7 @@ class FCPPipeline:
 
     def __init__(self, model, tokenizer, eos_ids, *, backend='vllm', async_mode=False,
                  batch_size=128, extractor=None, extraction_batch_size=64, reuse_triples=True,
-                 answer_batch_wait_ms=10):
+                 answer_batch_wait_ms=10, extraction_max_num_batched_tokens=8192):
         """Retain a loaded engine, tokenizer and EOS IDs; no model is loaded here."""
         if backend not in {'vllm', 'hf'} or (async_mode and backend != 'vllm'):
             raise ValueError('Async decoding requires the vLLM backend')
@@ -86,13 +86,15 @@ class FCPPipeline:
         self.batch_size = batch_size
         self.extractor = extractor
         self.extraction_batch_size = extraction_batch_size
+        self.extraction_max_num_batched_tokens = extraction_max_num_batched_tokens
         self.last_run_trace = []
 
     @classmethod
     def from_pretrained(cls, checkpoint, *, engine='vllm', async_mode=False,
                         batch_size=128, extractor_model=None, extraction_batch_size=64, reuse_triples=True,
                         extraction_memory_utilization=0.90, answer_device=None,
-                        extraction_device=None, answer_batch_wait_ms=10, **engine_options):
+                        extraction_device=None, answer_batch_wait_ms=10,
+                        extraction_max_num_batched_tokens=8192, **engine_options):
         """Load a local checkpoint with vLLM, or the explicit HF reference backend.
 
         Inputs: checkpoint directory; optional async vLLM mode and engine options
@@ -112,7 +114,7 @@ class FCPPipeline:
             raise ValueError('reuse_triples=False requires extractor_model')
         answer_batch_wait_ms = _validate_answer_batch_wait(answer_batch_wait_ms)
         backend = engine
-        for value in (batch_size, extraction_batch_size):
+        for value in (batch_size, extraction_batch_size, extraction_max_num_batched_tokens):
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError('Batch sizes must be positive integers')
         if extractor_model is not None and async_mode:
@@ -151,7 +153,8 @@ class FCPPipeline:
                 model, tokenizer, eos_ids, _ = load_generation_model(checkpoint)
             pipeline = cls(model, tokenizer, eos_ids, backend=backend, batch_size=batch_size,
                            extraction_batch_size=extraction_batch_size, reuse_triples=reuse_triples,
-                           answer_batch_wait_ms=answer_batch_wait_ms)
+                           answer_batch_wait_ms=answer_batch_wait_ms,
+                           extraction_max_num_batched_tokens=extraction_max_num_batched_tokens)
             return pipeline._load_extractor(extractor_model, extraction_memory_utilization, extraction_device)
         fixed = dict(model=str(checkpoint), tokenizer=str(checkpoint),
                      dtype='bfloat16', seed=42, max_model_len=4096,
@@ -186,7 +189,8 @@ class FCPPipeline:
                 model = LLM(**options)
         pipeline = cls(model, tokenizer, eos_ids, backend=backend, async_mode=async_mode,
                        batch_size=batch_size, extraction_batch_size=extraction_batch_size, reuse_triples=reuse_triples,
-                           answer_batch_wait_ms=answer_batch_wait_ms)
+                           answer_batch_wait_ms=answer_batch_wait_ms,
+                           extraction_max_num_batched_tokens=extraction_max_num_batched_tokens)
         return pipeline._load_extractor(extractor_model, extraction_memory_utilization, extraction_device)
 
     def _load_extractor(self, model, memory_fraction, device=None):
@@ -196,6 +200,7 @@ class FCPPipeline:
             try:
                 self.extractor = QueryGuidedTripleExtractor(model).load_resident(
                     batch_size=self.extraction_batch_size, gpu_memory_utilization=memory_fraction,
+                    max_num_batched_tokens=self.extraction_max_num_batched_tokens,
                     device=device)
             except BaseException:
                 self.close()
@@ -376,7 +381,7 @@ class FCPPipeline:
             raise ValueError('Each evidence record must have a unique source_id')
         if not rows:
             return []
-        queue = asyncio.Queue(maxsize=2 * self.batch_size)
+        queue = asyncio.Queue(maxsize=2)
         import threading
         from concurrent.futures import TimeoutError as FutureTimeout
         stop_extraction = threading.Event()
@@ -409,41 +414,51 @@ class FCPPipeline:
             """Decode ready records through the same FCP preparation and backend helpers."""
             start = time.perf_counter()
             prepared = self._prepare_rows(group, budget)
+            encoded = time.perf_counter()
             predictions = self._generate_rows(prepared, budget)
+            decoded = time.perf_counter()
             values = [self._format_result(p, r, budget, details)
                       for p, r in zip(predictions, prepared)]
             self.last_run_trace.append(dict(stage='answer', start=start,
-                                            end=time.perf_counter(), n=len(group)))
+                                            end=time.perf_counter(), n=len(group),
+                                            prepare_seconds=encoded-start,
+                                            decode_seconds=decoded-encoded))
             return values
 
         def stream_extraction(pending):
             """Own the extraction engine on one thread and apply bounded backpressure."""
-            stream = self.extractor.extract_stream(pending, stop_event=stop_extraction,
-                                                   trace=self.last_run_trace)
+            grouped = hasattr(self.extractor, 'extract_ready_groups')
+            method = self.extractor.extract_ready_groups if grouped else self.extractor.extract_stream
+            stream = method(pending, stop_event=stop_extraction, trace=self.last_run_trace)
             try:
-                for row in stream:
+                for item in stream:
                     if stop_extraction.is_set():
                         break
-                    delivery = asyncio.run_coroutine_threadsafe(queue.put([row]), loop)
-                    try:
-                        while not stop_extraction.is_set():
-                            try:
-                                delivery.result(timeout=0.05)
-                                break
-                            except FutureTimeout:
-                                continue
-                    finally:
-                        if not delivery.done():
-                            delivery.cancel()
+                    group = item if grouped else [item]
+                    for offset in range(0, len(group), self.batch_size):
+                        if stop_extraction.is_set():
+                            break
+                        delivery = asyncio.run_coroutine_threadsafe(
+                            queue.put(group[offset:offset + self.batch_size]), loop)
+                        try:
+                            while not stop_extraction.is_set():
+                                try:
+                                    delivery.result(timeout=0.05)
+                                    break
+                                except FutureTimeout:
+                                    continue
+                        finally:
+                            if not delivery.done():
+                                delivery.cancel()
             finally:
                 stream.close()
 
         async def produce():
             """Stream ready records; retain batch support for external custom extractors."""
             if hasattr(self.extractor, 'extract_stream'):
-                for row in rows:
-                    if 'triples' in row:
-                        await queue.put([row])
+                cached = [row for row in rows if 'triples' in row]
+                for offset in range(0, len(cached), self.batch_size):
+                    await queue.put(cached[offset:offset + self.batch_size])
                 pending = [row for row in rows if 'triples' not in row]
                 if pending:
                     await loop.run_in_executor(extraction_pool, partial(stream_extraction, pending))
@@ -451,7 +466,8 @@ class FCPPipeline:
                 for offset in range(0, len(rows), self.extraction_batch_size):
                     group = rows[offset:offset + self.extraction_batch_size]
                     ready = await loop.run_in_executor(extraction_pool, partial(extract_batch, group))
-                    await queue.put(ready)
+                    for part in range(0, len(ready), self.batch_size):
+                        await queue.put(ready[part:part + self.batch_size])
             await queue.put(None)
 
         async def consume():

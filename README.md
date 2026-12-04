@@ -260,3 +260,13 @@ The two-stage answer worker coalesces ready records for at most 10 ms
 (`answer_batch_wait_ms=10`). A full batch or end-of-input flushes immediately;
 new arrivals do not reset the deadline. Set this option to zero to answer
 without an extra coalescing wait. Answer-only inference has no coalescing delay.
+
+Extraction prefetches native prompt IDs in bounded CPU batches of 32 while the
+GPU decodes, and hands off records completed in the same engine step together.
+The answer queue holds at most two answer-sized groups. Prompt text, token IDs,
+sampling and fallback rules are preserved. `extraction_max_num_batched_tokens`
+(default 8192) controls the extraction scheduler's per-iteration token budget;
+`extraction_batch_size` controls live requests. Tune these together with
+`batch_size`, `answer_batch_wait_ms`, and `extraction_memory_utilization` using
+measured end-to-end answer tokens/s. Published defaults are conservative; a
+benchmark's saved best configuration is specific to its hardware and workload.

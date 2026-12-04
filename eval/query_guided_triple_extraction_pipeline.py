@@ -163,6 +163,60 @@ def extract_query_guided_records(rows, model, chunk_tokenizer, *, engine=None,
         r.update(finalize_extraction_record(r, ids, records))
     return (rows, records, mapping, seconds)
 
+def render_extraction_prompt(tokenizer, payload):
+    """Render the unchanged registered extraction prompt without adding token IDs."""
+    return tokenizer.apply_chat_template([
+        dict(role='system', content=QUERY_EXTRACTION_SYSTEM),
+        dict(role='user', content=QUERY_EXTRACTION_TEMPLATE.format(TEXT=payload))],
+        tokenize=False, add_generation_prompt=True, enable_thinking=False)
+
+
+def iter_tokenized_extraction_requests(requests, tokenizer, batch_size=32, trace=None):
+    """Prefetch one bounded batch of exact prompt IDs while the engine decodes.
+
+    Inputs: ordered unique payloads, the native tokenizer and CPU batch size.
+    Outputs: ordered (chunk ID, token IDs) pairs. Only one tokenizer thread is
+    used, with no padding or truncation; closing joins any in-flight CPU work.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from itertools import islice
+    if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+        raise ValueError('Prompt batch_size must be a positive integer')
+    keys = iter(requests)
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='fcp-tokenize')
+    future = None
+
+    def prepare(batch):
+        """Batch-tokenize unchanged rendered prompts and validate context budgets."""
+        started = time.perf_counter()
+        texts = [render_extraction_prompt(tokenizer, requests[key]) for key in batch]
+        ids = tokenizer(texts, add_special_tokens=False, padding=False,
+                        truncation=False, return_attention_mask=False,
+                        return_token_type_ids=False)['input_ids']
+        if len(ids) != len(batch):
+            raise RuntimeError('Tokenizer returned the wrong number of prompts')
+        if any(not tokens or len(tokens) + 2048 > 8192 for tokens in ids):
+            raise ValueError('Extraction prompt exceeds the registered context budget')
+        if trace is not None:
+            trace.append(dict(stage='prompt_encoding', start=started,
+                              end=time.perf_counter(), n=len(batch)))
+        return list(zip(batch, ids))
+
+    try:
+        batch = list(islice(keys, batch_size))
+        if batch:
+            future = pool.submit(prepare, batch)
+        while future is not None:
+            ready = future.result()
+            batch = list(islice(keys, batch_size))
+            future = pool.submit(prepare, batch) if batch else None
+            yield from ready
+    finally:
+        if future is not None:
+            future.cancel()
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
 class QueryGuidedTripleExtractor:
     """Extract question-relevant facts in an isolated GPU process."""
 
@@ -181,7 +235,8 @@ class QueryGuidedTripleExtractor:
         if hashlib.sha256(self.chunk_tokenizer.read_bytes()).hexdigest() != expected:
             raise ValueError('Extractor tokenizer does not match the registered Qwen3-8B chunk policy')
 
-    def load_resident(self, *, batch_size=64, gpu_memory_utilization=0.90, device=None):
+    def load_resident(self, *, batch_size=64, gpu_memory_utilization=0.90, device=None,
+                      max_num_batched_tokens=8192):
         """Load one reusable extraction engine for the FCPPipeline worker.
 
         Inputs: maximum batch, memory fraction, and optional index within visible GPUs.
@@ -199,7 +254,7 @@ class QueryGuidedTripleExtractor:
         with select_cuda_device(device):
             self.engine = LLM(model=str(self.model), dtype='bfloat16', seed=42,
                               max_model_len=8192, max_num_seqs=batch_size,
-                              max_num_batched_tokens=8192,
+                              max_num_batched_tokens=max_num_batched_tokens,
                               gpu_memory_utilization=gpu_memory_utilization,
                               enable_prefix_caching=True, enable_chunked_prefill=True)
         return self
@@ -212,7 +267,11 @@ class QueryGuidedTripleExtractor:
                                             engine=self.engine, tokenizer=self.tokenizer,
                                             chunker=self.chunker, batch_size=self.batch_size)
 
-    def extract_stream(self, rows, *, stop_event, trace):
+    def extract_ready_groups(self, rows, *, stop_event, trace):
+        """Yield all records completed in one engine step for a single handoff."""
+        return self.extract_stream(rows, stop_event=stop_event, trace=trace, grouped=True)
+
+    def extract_stream(self, rows, *, stop_event, trace, grouped=False):
         """Yield complete evidence records while continuously refilling chunk slots.
 
         One worker owns add_request/step/abort; no concurrent engine calls occur.
@@ -220,7 +279,7 @@ class QueryGuidedTripleExtractor:
         The caller bounds the ready-record queue and signals cancellation with an
         event. Every admitted request is aborted on failure or early iterator close.
         """
-        from collections import defaultdict, deque
+        from collections import defaultdict
         import uuid
         from vllm import SamplingParams
         from vllm.sampling_params import RequestOutputKind
@@ -234,7 +293,8 @@ class QueryGuidedTripleExtractor:
             remaining[sid] = set(mapping[sid])
             for key in remaining[sid]:
                 waiting[key].append(sid)
-        pending = deque(requests)
+        pending = True
+        prompts = iter_tokenized_extraction_requests(requests, self.tokenizer, trace=trace)
         active = {}
         attempts = {}
         ready = []
@@ -249,23 +309,23 @@ class QueryGuidedTripleExtractor:
                 while pending and len(active) < self.batch_size:
                     if stop_event.is_set():
                         return
-                    key = pending.popleft()
-                    text = self.tokenizer.apply_chat_template([
-                        dict(role='system', content=QUERY_EXTRACTION_SYSTEM),
-                        dict(role='user', content=QUERY_EXTRACTION_TEMPLATE.format(TEXT=requests[key]))],
-                        tokenize=False, add_generation_prompt=True, enable_thinking=False)
-                    ids = self.tokenizer.encode(text, add_special_tokens=False)
-                    if len(ids) + 2048 > 8192:
-                        raise ValueError('Extraction prompt exceeds the registered context budget')
+                    try:
+                        key, ids = next(prompts)
+                    except StopIteration:
+                        pending = False
+                        break
                     rid = prefix + key
                     # Track before admission so even a partly failed add is aborted.
                     active[rid] = (key, time.perf_counter())
                     engine.add_request(rid, dict(prompt_token_ids=ids), params)
                 # Refill before handing results to the bounded answer queue.
-                for row in ready:
-                    if stop_event.is_set():
-                        return
-                    yield row
+                if grouped and ready:
+                    yield ready
+                else:
+                    for row in ready:
+                        if stop_event.is_set():
+                            return
+                        yield row
                 ready = []
                 if not active:
                     continue
@@ -291,8 +351,11 @@ class QueryGuidedTripleExtractor:
                                 attempts={chunk: attempts[chunk] for chunk in keys})
                             ready.append(row)
         finally:
-            if active:
-                engine.abort_request(list(active))
+            try:
+                if active:
+                    engine.abort_request(list(active))
+            finally:
+                prompts.close()
 
     def close(self):
         """Release the resident extraction engine after its worker has stopped."""

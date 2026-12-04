@@ -54,7 +54,7 @@ def select_stress_rows(original, limit):
     return rows
 
 
-def validate_stage_outputs(rows, answers, trace, extraction_batch_size=64):
+def validate_stage_outputs(rows, answers, trace, extraction_batch_size=64, answer_batch_size=128):
     """Gate full stress on real complete answers, single attempts, fallback and stage overlap."""
     assert len(answers) == len(rows)
     assert all(0 < len(answer['generated_token_ids']) <= 32 for answer in answers)
@@ -70,7 +70,7 @@ def validate_stage_outputs(rows, answers, trace, extraction_batch_size=64):
         else:
             assert answer['triples'] == expected['triples']
             assert not answer['fallback_to_raw']
-    assert all(event['n'] <= (extraction_batch_size if event['stage'] == 'extraction' else 128) for event in trace)
+    assert all(event['n'] <= (extraction_batch_size if event['stage'] == 'extraction' else answer_batch_size) for event in trace if event['stage'] in ('extraction', 'answer'))
     extraction = [event for event in trace if event['stage'] == 'extraction']
     generation = [event for event in trace if event['stage'] == 'answer']
     overlaps = [(e, a) for e in extraction for a in generation
@@ -84,6 +84,9 @@ def main():
     """Run gated continuous extraction and answer128 with NVML and answer-token throughput."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--extraction-batch-size', type=int, default=64)
+    parser.add_argument('--answer-batch-size', type=int, default=128)
+    parser.add_argument('--extraction-max-num-batched-tokens', type=int, default=8192)
+    parser.add_argument('--extraction-memory-utilization', type=float, default=0.90)
     parser.add_argument('--answer-batch-wait-ms', type=float, default=10)
     parser.add_argument('--checkpoint', type=Path, required=True)
     parser.add_argument('--extractor', type=Path, required=True)
@@ -135,10 +138,11 @@ def main():
             monitor_errors.append(repr(exc))
 
     with FCPPipeline.from_pretrained(args.checkpoint, engine=args.engine,
-            extractor_model=args.extractor, extraction_batch_size=args.extraction_batch_size, batch_size=128,
+            extractor_model=args.extractor, extraction_batch_size=args.extraction_batch_size, batch_size=args.answer_batch_size,
+            extraction_max_num_batched_tokens=args.extraction_max_num_batched_tokens,
             reuse_triples=args.reuse_triples, answer_batch_wait_ms=args.answer_batch_wait_ms,
             answer_device=args.answer_device, extraction_device=args.extraction_device,
-            extraction_memory_utilization=0.90,
+            extraction_memory_utilization=args.extraction_memory_utilization,
             **({'gpu_memory_utilization': 0.90} if args.engine == 'vllm' else {})) as pipeline:
         placement = dict(
             extraction=verify_engine_placement(pipeline.extractor.engine, *handles[args.extraction_device]),
@@ -150,6 +154,15 @@ def main():
         write_json(args.out.with_name('initialization_' + args.engine + '.json'),
                    dict(initialization_passed=True, inference_passed=False,
                         placement=placement, memory=list(memory)))
+        from eval.query_guided_triple_extraction_pipeline import (
+            build_query_extraction_requests, iter_tokenized_extraction_requests, render_extraction_prompt)
+        requests, _ = build_query_extraction_requests(rows[:8], pipeline.extractor.chunker)
+        batched = dict(iter_tokenized_extraction_requests(requests, pipeline.extractor.tokenizer))
+        for key, payload in requests.items():
+            reference = pipeline.extractor.tokenizer.encode(
+                render_extraction_prompt(pipeline.extractor.tokenizer, payload), add_special_tokens=False)
+            assert batched[key] == reference, 'Batched prompt token IDs changed'
+        write_json(args.out.with_name('TOKENIZER_PARITY.json'), dict(passed=True, chunks=len(requests)))
         # Exercise a real multi-chunk record before any full-data measurement.
         multi = dict(rows[0], source_id='multi-chunk-smoke', context=(rows[0]['context'] + '\n') * 16)
         multi_answer = pipeline(multi, return_details=True)
@@ -166,7 +179,7 @@ def main():
             warmup_rows = select_stress_rows(original, args.warmup_rows)
             warmup_answers = asyncio.run(pipeline.agenerate_batch(warmup_rows, return_details=True))
             warmup_trace = list(pipeline.last_run_trace)
-            validate_stage_outputs(warmup_rows, warmup_answers, warmup_trace, args.extraction_batch_size)
+            validate_stage_outputs(warmup_rows, warmup_answers, warmup_trace, args.extraction_batch_size, args.answer_batch_size)
             assert not pipeline._active
             write_json(args.out.with_name('WARMUP_SMOKE_' + args.engine + '.json'),
                        dict(passed=True, n=len(warmup_rows), trace=warmup_trace,
@@ -187,7 +200,7 @@ def main():
                 answers = asyncio.run(pipeline.agenerate_batch(rows, return_details=True))
                 measured_seconds.append(time.perf_counter() - start)
                 measured_answer_tokens.append(sum(len(a["generated_token_ids"]) for a in answers))
-                validate_stage_outputs(rows, answers, pipeline.last_run_trace, args.extraction_batch_size)
+                validate_stage_outputs(rows, answers, pipeline.last_run_trace, args.extraction_batch_size, args.answer_batch_size)
                 print('MEASURED_PASS_COMPLETE', len(rows), measured_seconds[-1], flush=True)
                 if previous_answers is not None:
                     measured_outputs_equal &= answers == previous_answers
@@ -198,7 +211,7 @@ def main():
         elapsed = sum(measured_seconds) / len(measured_seconds)
         assert not monitor_errors, monitor_errors
         trace = list(pipeline.last_run_trace)
-        overlaps = validate_stage_outputs(rows, answers, trace, args.extraction_batch_size)
+        overlaps = validate_stage_outputs(rows, answers, trace, args.extraction_batch_size, args.answer_batch_size)
         if args.check_repetition:
             bad = answers[[row['source_id'] for row in rows].index('-3089533754017582743')]
             assert not bad['fallback_to_raw'], 'Known looping example still fails extraction'
@@ -213,9 +226,10 @@ def main():
         assert provided_answer['generated_token_ids']
         assert provided_answer['reused_triples'] == args.reuse_triples
     write_json(args.out, dict(passed=True, n=len(rows), engine=args.engine,
-        extraction_batch_size=args.extraction_batch_size, answer_batch_size=128, reuse_triples=args.reuse_triples,
+        extraction_batch_size=args.extraction_batch_size, answer_batch_size=args.answer_batch_size, reuse_triples=args.reuse_triples,
         extraction_mode="continuous", answer_batch_wait_ms=args.answer_batch_wait_ms,
-        extraction_memory_utilization=0.90, answer_memory_utilization=0.90 if args.engine == 'vllm' else None,
+        extraction_memory_utilization=args.extraction_memory_utilization,
+        extraction_max_num_batched_tokens=args.extraction_max_num_batched_tokens, answer_memory_utilization=0.90 if args.engine == 'vllm' else None,
         extraction_budgets=[2048], answer_budget=32,
         repetition_regression_checked=args.check_repetition,
         extraction_warning_rows=sum(any(items[-1]['failure_reason'] for items in a['extraction']['attempts'].values()) for a in answers),
@@ -236,6 +250,11 @@ def main():
 
         fallback_rows=sum(answer["fallback_to_raw"] for answer in answers),
         overlapping_intervals=len(overlaps), trace=trace,
+        prompt_encoding_seconds=sum(e['end']-e['start'] for e in trace if e['stage']=='prompt_encoding'),
+        answer_prepare_seconds=sum(e.get('prepare_seconds', 0) for e in trace if e['stage']=='answer'),
+        answer_decode_seconds=sum(e.get('decode_seconds', 0) for e in trace if e['stage']=='answer'),
+        answer_batch_histogram={str(n): sum(e['n']==n for e in trace if e['stage']=='answer')
+                                for n in sorted({e['n'] for e in trace if e['stage']=='answer'})},
         answer_device=args.answer_device, extraction_device=args.extraction_device, placement=placement,
         memory_by_device={device: dict(peak_used_gib=max(s["used"] for s in memory if s["device"] == device) / 2**30,
                                       min_free_gib=min(s["free"] for s in memory if s["device"] == device) / 2**30,

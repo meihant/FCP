@@ -54,6 +54,7 @@ def extractor(engine):
     obj.tokenizer = Mock()
     obj.tokenizer.apply_chat_template.return_value = 'prompt'
     obj.tokenizer.encode.return_value = [1, 2]
+    obj.tokenizer.side_effect = lambda texts, **kw: {"input_ids": [[1, 2] for _ in texts]}
     return obj
 
 
@@ -84,7 +85,7 @@ class RollingExtraction(unittest.TestCase):
         self.assertEqual(sum(e == ('add', 'b') for e in engine.events), 1)
         self.assertEqual(out[-1]['_pipeline_extraction']['chunk_ids'], ['a', 'b'])
         self.assertTrue(out[-1]['triples'].startswith('[Start]a'))
-        self.assertEqual(len(trace), 3)
+        self.assertEqual(len([e for e in trace if e['stage'] == 'extraction']), 3)
         self.assertFalse(engine.active)
         self.assertFalse(engine.aborted)
 
