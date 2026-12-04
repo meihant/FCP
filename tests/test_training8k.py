@@ -6,6 +6,24 @@ from train.preprocessing import *
 from baseline.colmlm.prepare_corpus import restore_colmlm, FACT
 from baseline.kllm.prepare_corpus import restore_kllm, recover_kllm_spans
 
+class CapacityProbeTests(unittest.TestCase):
+    def test_capacity_settings_do_not_mutate_training_protocol(self):
+        """Check probe isolation and rank workloads. Inputs: powers-of-two batches. Outputs: unchanged training defaults."""
+        from train.train import configure_capacity_probe
+        from train import preprocessing
+        original = dict(preprocessing.C)
+        for batch in [2, 4, 8, 16, 32, 64, 128]:
+            settings = configure_capacity_probe(batch, 10)
+            self.assertEqual(settings['global_batch'], 8 * batch)
+            self.assertEqual(settings['gradient_accumulation'], 1)
+            ranges = get_distributed_step_ranges(10 * 8 * batch, batch=settings['global_batch'])
+            self.assertEqual(len(ranges), 10)
+            self.assertTrue(all(len(range(lo + rank, hi, 8)) == batch for lo, hi in ranges for rank in range(8)))
+        self.assertEqual(preprocessing.C, original)
+        for batch, steps in [(0, 10), (-1, 10), (2, 3)]:
+            with self.assertRaises(ValueError):configure_capacity_probe(batch, steps)
+
+
 class StructuralTokenizerTests(unittest.TestCase):
     def make_training_tokenizer(self):
         """Create a local tokenizer fixture. Inputs: none. Outputs: fast tokenizer with existing IDs."""

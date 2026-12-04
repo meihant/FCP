@@ -97,6 +97,18 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     cfg['full_eval_during_training'] = dict(enabled=False)
     return (pyrallis.decode(LMLMConfig, cfg), cfg)
 
+def configure_capacity_probe(batch_size, steps):
+    """Build benchmark-only batch settings without changing the training protocol.
+
+    Inputs: positive per-device pack count and at least four measured updates.
+    Outputs: independent batch overrides for one microbatch per optimizer update.
+    """
+    if batch_size < 1 or steps < 4:
+        raise ValueError('Capacity probes require positive batch size and at least four updates')
+    return dict(per_device_batch=batch_size, gradient_accumulation=1,
+                global_batch=batch_size * preprocessing.WORLD)
+
+
 def train_distributed_model(a, adapter=None):
     """Train on packed documents with exact checkpoint recovery and a smoke gate.
 
@@ -114,6 +126,10 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
     from lmlm.colmlm.trainer import LMLMTrainer
     from lmlm.colmlm.dataset import LMLMDataCollator
     adapter = adapter or sys.modules[__name__]
+    capacity = getattr(a, 'capacity_batch_size', None)
+    if capacity:
+        preprocessing.C.update(configure_capacity_probe(capacity, a.capacity_steps))
+        a.smoke = True
     acc = Accelerator(mixed_precision='bf16', dataloader_config=DataLoaderConfiguration(dispatch_batches=False), kwargs_handlers=[DistributedDataParallelKwargs(find_unused_parameters=True)])
     assert acc.num_processes == preprocessing.WORLD
     architecture = Path(a.architecture_config).resolve() if a.architecture_config else None
@@ -129,6 +145,13 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
         assert meta['passed'] and meta['code'] == preprocessing.get_preprocessing_code_identity()
         data = dict(total_steps=3, segments=[dict(segment=0, start_step=0, end_step=3, packs=265, chunks=meta['chunks'][a.method])])
         out = smoke_root / a.method
+        if capacity:
+            data = dict(total_steps=a.capacity_steps, segments=[dict(segment=0, start_step=0,
+                        end_step=a.capacity_steps, packs=a.capacity_steps * capacity * preprocessing.WORLD,
+                        chunks=meta['chunks'][a.method])])
+            out = smoke_root / 'capacity' / a.method / f'batch-{capacity}'
+            if (out / 'CAPACITY_READY.json').exists():
+                raise FileExistsError('Use a fresh capacity output or reuse its validated receipt: ' + str(out))
     else:
         gate = preprocessing.read_json(smoke_root / a.method / 'recovery/READY.json')
         assert gate['passed'] and gate['final'] and gate.get('resume_verified') and (gate['code'] == preprocessing.get_training_code_identity()) and (gate['hyperparameters'] == preprocessing.C)
@@ -223,17 +246,29 @@ Outputs: No return value; synchronize ranks and update checkpoint receipts."""
             preprocessing.write_json(out / 'progress.json', state)
         acc.wait_for_everyone()
     trainer.model.train()
+    capacity_measurements = []
+    if capacity:
+        torch.cuda.synchronize()
+        torch.cuda.reset_peak_memory_stats()
     for seg in data['segments']:
         if seg['end_step'] <= state['step']:
             continue
         packs = PackedShardReader(seg['chunks'])
-        for j, (lo, hi) in enumerate(preprocessing.get_distributed_step_ranges(seg['packs'])):
+        if capacity:
+            # Reuse real dense packs; never substitute synthetic text or remove annotations.
+            capacity_indices = sorted(range(packs.ends[-1]), key=lambda i: (
+                len(packs.load_pack(i)['input_ids']) + len(packs.load_pack(i)['question_input_ids']),
+                len(packs.load_pack(i)['fact_positions'])), reverse=True)[:32]
+        for j, (lo, hi) in enumerate(preprocessing.get_distributed_step_ranges(seg['packs'], batch=preprocessing.C['global_batch'], world=preprocessing.WORLD)):
             step = seg['start_step'] + j
             if step < state['step']:
                 continue
             assert step == state['step']
+            if capacity:
+                torch.cuda.synchronize()
             step_started = time.monotonic()
-            selected = [packs.load_pack(i % packs.ends[-1] if a.smoke else i) for i in range(lo + rank, hi, preprocessing.WORLD)]
+            selected = [packs.load_pack(capacity_indices[i % len(capacity_indices)] if capacity else
+                        i % packs.ends[-1] if a.smoke else i) for i in range(lo + rank, hi, preprocessing.WORLD)]
             if hasattr(adapter, 'validate_training_sample'):
                 for sample in selected:adapter.validate_training_sample(sample)
             n_micro = math.ceil(math.ceil((hi - lo) / preprocessing.WORLD) / preprocessing.C['per_device_batch'])
@@ -250,6 +285,15 @@ Outputs: No return value; synchronize ranks and update checkpoint receipts."""
             params = {str(p.dtype) for p in base.parameters() if p.requires_grad}
             moments = {str(v.dtype) for s in trainer.optimizer.state.values() for k, v in s.items() if k in ('exp_avg', 'exp_avg_sq')}
             assert params == moments == {'torch.bfloat16'}, (params, moments)
+            if capacity:
+                torch.cuda.synchronize()
+                duration = torch.tensor(time.monotonic() - step_started, device=acc.device)
+                dist.all_reduce(duration, op=dist.ReduceOp.MAX)
+                capacity_measurements.append(dict(step=state['step'], seconds=float(duration),
+                    local_input_tokens=sum(len(r['input_ids']) for r in selected),
+                    local_question_tokens=sum(len(r['question_input_ids']) for r in selected),
+                    min_pack_tokens=min(len(r['input_ids']) for r in selected),
+                    max_pack_tokens=max(len(r['input_ids']) for r in selected)))
             state['healthy_training_seconds'] = state.get('healthy_training_seconds', 0.0) + time.monotonic() - step_started
             gate_due = not a.smoke and acc.is_main_process and (state['healthy_training_seconds'] >= 7200) and (not state.get('two_hour_checkpoint_verified'))
             counts = torch.tensor([sum((r['_source_rows'] for r in selected)), sum((r['_source_tokens'] for r in selected)), sum((r['_training_tokens'] for r in selected)), int(not a.smoke and time.time() >= allocation_deadline), int(gate_due)], device=acc.device, dtype=torch.long)
@@ -272,7 +316,30 @@ Outputs: No return value; synchronize ranks and update checkpoint receipts."""
                 with (out / 'metrics.jsonl').open('a') as f:
                     f.write(json.dumps(telemetry) + '\n')
                 print('TRAIN', a.method, telemetry, flush=True)
-            if boundary or state['step'] % preprocessing.C['save_steps'] == 0 or state['step'] >= stop or gate_checkpoint or allocation_stop:
+            if capacity and state['step'] >= stop:
+                free, total_memory = torch.cuda.mem_get_info()
+                local = dict(rank=rank, gpu=torch.cuda.get_device_name(),
+                             peak_allocated_bytes=torch.cuda.max_memory_allocated(),
+                             peak_reserved_bytes=torch.cuda.max_memory_reserved(),
+                             free_bytes=free, total_bytes=total_memory, updates=capacity_measurements)
+                all_ranks = [None] * preprocessing.WORLD
+                dist.all_gather_object(all_ranks, local)
+                if acc.is_main_process:
+                    measured = capacity_measurements[3:]
+                    seconds = sum(row['seconds'] for row in measured)
+                    tokens = sum(row['local_input_tokens'] for item in all_ranks for row in item['updates'][3:])
+                    preprocessing.write_json(out / 'CAPACITY_READY.json', dict(passed=True,
+                        benchmark_only=True, batch_size=capacity, world_size=preprocessing.WORLD,
+                        warmup_updates=3, measured_updates=len(measured), seconds=seconds,
+                        input_tokens=tokens, input_tokens_per_second=tokens / seconds,
+                        ranks=all_ranks, code=preprocessing.get_training_code_identity(),
+                        tokenizer=preprocessing.get_tokenizer_identity(), method=a.method,
+                        architecture_sha256=preprocessing.hash_file(architecture or preprocessing.ROOT / 'architecture/config.json'),
+                        sample_policy='32 densest real pilot packs by input and question token count, cycled across ranks'))
+                acc.wait_for_everyone()
+                dist.destroy_process_group()
+                return
+            if not capacity and (boundary or state['step'] % preprocessing.C['save_steps'] == 0 or state['step'] >= stop or gate_checkpoint or allocation_stop):
                 state['allocation_stop'] = allocation_stop
                 save_training_checkpoint(permanent=boundary)
             if not a.smoke and acc.is_main_process and (time.time() - last_health >= 60 or gate_checkpoint or allocation_stop or (state['step'] >= stop)):
@@ -295,7 +362,13 @@ Outputs: No return value; run dependency preflight or smoke-gated distributed tr
     parser.add_argument('--smoke', '--pilot', dest='smoke', action='store_true')
     parser.add_argument('--stop-step', '--max-steps', dest='stop_step', type=int)
     parser.add_argument('--check-imports', action='store_true', help='CPU dependency/config preflight, not a GPU smoke')
+    parser.add_argument('--capacity-batch-size', type=int, help='Benchmark only: packs per GPU in one forward/backward update')
+    parser.add_argument('--capacity-steps', type=int, default=10, help='Benchmark updates including three warmup updates')
     args = parser.parse_args()
+    if args.capacity_batch_size is not None:
+        configure_capacity_probe(args.capacity_batch_size, args.capacity_steps)
+        if args.stop_step or args.smoke or args.check_imports:
+            parser.error('Capacity probes cannot be mixed with training, smoke, or import-check modes')
     if args.runtime_config:
         preprocessing.verify_pinned_runtime(args.runtime_config)
     else:
