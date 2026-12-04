@@ -34,7 +34,7 @@ def check_model(repo, device):
     """Compare answer NLL with masked model loss and exercise downstream prompt paths."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
-    from fcp_inference import FCPPipeline
+    from eval.generation import FCPPipeline
     from evaluation.nll import apply_facts_text_template, candidate_continuation, compute_conditional_token_nlls
     from evaluation.parametric_knowledge_probing.rank import rank_record, validate_pools
     from evaluation.context_faithfulness.evaluate import score_rows
@@ -87,9 +87,14 @@ def check_model(repo, device):
         ['The author writes a book.', 'The author write a book.'], model.device, 128)
     if not all(math.isfinite(score) for score in scores):
         raise ValueError('Linguistic likelihood smoke check failed')
-    pipeline = FCPPipeline(model, tokenizer)
-    answer = pipeline([{'role': 'user', 'content': 'Who wrote Nineteen Eighty-Four?'}],
-        triples='[Start]Nineteen Eighty-Four[Mid-SR]written_by[Mid-RO]George Orwell[End]',
+    eos_ids = set()
+    for value in (tokenizer.eos_token_id, model.config.eos_token_id, model.generation_config.eos_token_id):
+        if value is not None:
+            eos_ids.update(value if isinstance(value, list) else [value])
+    pipeline = FCPPipeline(model, tokenizer, eos_ids, backend='hf')
+    answer = pipeline(dict(source_id='smoke', context='Nineteen Eighty-Four was written by George Orwell.',
+        completion='Nineteen Eighty-Four was written by',
+        triples='[Start]Nineteen Eighty-Four[Mid-SR]written_by[Mid-RO]George Orwell[End]'),
         max_new_tokens=16)
     if not isinstance(answer, str):
         raise ValueError('Generation returned an invalid type')

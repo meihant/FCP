@@ -9,11 +9,12 @@ description = "Anonymous research code for factual reconstruction pretraining an
 requires-python = ">=3.11"
 
 [tool.setuptools]
-py-modules = ["fcp_inference", "fcp_resources", "triple_extraction", "generate"]
+py-modules = ["fcp_resources", "triple_extraction"]
 
 [tool.setuptools.packages.find]
-include = ["train*", "evaluation*", "triples_extraction_pipeline*", "triple_quality_human_verification*"]
+include = ["eval*", "baseline*", "train*", "evaluation*", "triples_extraction_pipeline*", "triple_quality_human_verification*"]
 exclude = ["evaluation.parametric_knowledge_probing.factscore.vendor*"]
 
 [tool.setuptools.package-data]
+eval = ["factoid_qa_eval/*.json"]
 triple_quality_human_verification = ["data/README.md", "data/manifest.json", "data/annotations/*.tsv", "data/gold/*.tsv", "data/texts/*.txt"]

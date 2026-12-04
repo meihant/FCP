@@ -218,7 +218,7 @@ class SharedEvaluation(unittest.TestCase):
         row=dict(source_id='one',context='Evidence',completion='The city is',triples='',fallback_to_raw=True)
         output=dict(generated_text='Paris',generated_token_ids=[1],stop='eos')
         with patch('eval.generation.generate_cached_answers',return_value=[output]) as decode:
-            pipeline=FCPPipeline(model,tok,eos)
+            pipeline=FCPPipeline(model,tok,eos,backend='hf')
             self.assertEqual(pipeline(row,max_new_tokens=32),'Paris')
             details=pipeline(row,max_new_tokens=32,return_details=True)
             self.assertTrue(details['fallback_to_raw'])

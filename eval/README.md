@@ -2,7 +2,7 @@
 
 Open [fcp_demo.ipynb](fcp_demo.ipynb), edit `evidence`, `query` and `completion`,
 then run all cells on one CUDA GPU. It uses the anonymous FCP-360M checkpoint and the shared extraction, fallback
-and 32-token cached decoder. Formal 20B runs record their own checkpoint identity.
+and 32-token vLLM decoder. Formal 20B runs record their own checkpoint identity.
 Model downloads and outputs default to `fcp-work` beside the clone.
 
 From the repository root, with conda installed:
@@ -16,7 +16,7 @@ mkdir -p "$TMPDIR"
 conda create --prefix "$FCP_WORK_DIR/envs/eval" python=3.12 -y
 conda activate "$FCP_WORK_DIR/envs/eval"
 python -m pip install vllm accelerate jupyterlab
-python -m pip install flash-attn --no-build-isolation
+python -m pip install -e . --no-deps
 jupyter lab eval/fcp_demo.ipynb
 ```
 
@@ -58,3 +58,19 @@ and KLLM anonymization run once per dataset and are shared across architectures.
 Existing preparation and generation entry points enforce real runtime smoke;
 generation also checks resume before full evaluation. The collector reports
 macro means only for complete six-dataset comparisons from the same release.
+
+`FCPPipeline` in `eval/generation.py` is the only FCP inference interface. Both the
+notebook and batch evaluator use it. Synchronous calls default to vLLM with
+asynchronous engine scheduling, BF16 greedy decoding, and disabled prefix caching.
+`from_pretrained(path, async_mode=True)` enables `agenerate(record)` and
+`agenerate_batch(records, max_concurrency=32)` for concurrent callers; use these
+within one event loop and close the pipeline after requests finish. Engine options
+such as `gpu_memory_utilization`, `max_num_seqs` and `enforce_eager` are accepted.
+The original tokenizer, seed, window and greedy answer policy cannot be overridden.
+
+For the HF reference path, explicitly select `backend="hf"` in Python or
+`--backend hf` in batch evaluation, and install `flash-attn --no-build-isolation`.
+Other methods retain their existing decoders. Backend identity is included in
+smoke and resume records; changing backend requires a new output directory.
+Historical frozen experiments are unchanged. Async throughput and serial batch=1
+latency are different measurements; an async API alone does not establish a speedup.

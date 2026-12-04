@@ -14,7 +14,7 @@ def main():
     import transformers
     from transformers import GPT2Config, GPT2LMHeadModel, TrainingArguments
     from transformers import Trainer
-    modules=['fcp_inference','triple_extraction',
+    modules=['eval.generation','triple_extraction',
         'evaluation.linguistic_competence.lingprobe.generate_predictions',
         'evaluation.linguistic_competence.lingprobe.obtain_eval_data',
         'evaluation.linguistic_competence.lingprobe.evaluate',

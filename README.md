@@ -25,9 +25,8 @@ an LLM's ability to faithfully follow the external knowledge, minimizing halluci
 
 The models are the final pretraining checkpoints at step 97,560. The corpus
 contains 49,946,998 passage/triple pairs in 98 compressed JSONL shards (about
-54 GB). All four repositories are public. The generation CLI and evaluation
-entry points pin these releases to the revisions recorded in
-[fcp_resources.py](fcp_resources.py); use `--revision` for an explicit override.
+54 GB). All four repositories are public. The demo accepts Hub IDs or local model directories. Formal evaluations pin
+checkpoint, dataset and code identities separately.
 
 ## Layout
 
@@ -46,145 +45,54 @@ evaluation/                         Paper experiments
   multi_hop_reasoning/              HotpotQA, 2WikiMultiHopQA, BaRDa
 triples_extraction_pipeline/        Qwen3-8B corpus/test-context extraction
 triple_quality_human_verification/  extraction models, final consensus, fuzzy/LLM scoring
-generate.py                        free generation from a Hugging Face FCP model
-fcp_inference.py                    reusable FCPPipeline interface
+eval/generation.py                 the single FCPPipeline inference interface
+eval/fcp_demo.ipynb                 evidence, query and completion to answer
 ```
 
-## Environment for generation testing
+## Inference
 
-Use Python 3.11 for `generate.py` and `FCPPipeline`. For eight-GPU training, use
-the separate [shared training environment and commands](TRAINING.md).
-Each evaluation directory documents its own additional environment.
+Use the [evaluation setup and demo](eval/README.md) on one CUDA GPU. Model files,
+caches and outputs live in a separate work directory. Training has its own
+[environment](TRAINING.md); do not install its pinned dependencies over vLLM.
 
-```bash
-export FCP_WORK_DIR=/path/to/work
-export CONDA_PKGS_DIRS="$FCP_WORK_DIR/cache/conda"
-export PIP_CACHE_DIR="$FCP_WORK_DIR/cache/pip"
-export HF_HOME="$FCP_WORK_DIR/cache/huggingface"
-export TMPDIR="$FCP_WORK_DIR/tmp"
-mkdir -p "$TMPDIR"
-conda create -p "$FCP_WORK_DIR/envs/fcp-inference" python=3.11 -y
-conda activate "$FCP_WORK_DIR/envs/fcp-inference"
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python -m pip install -e .
-```
-
-For the CUDA 12.8 PyTorch build used in validation, install it before the other
-requirements (inside the activated environment):
-
-```bash
-python -m pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cu128
-python -m pip install -r requirements.txt
-```
-
-Core versions are PyTorch 2.9.1 and Transformers 5.6.0. Install a PyTorch build
-compatible with your accelerator driver; the validation environment uses CUDA
-12.8. A GPU is recommended for generation. CPU generation is available with `--device-map cpu`, subject
-to available RAM. CUDA drivers are installed outside the Python environment.
-
-Check the installation before downloading a large checkpoint:
-
-```bash
-python -c "import torch, transformers; print('torch', torch.__version__); print('transformers', transformers.__version__); print('CUDA available:', torch.cuda.is_available()); print('CUDA build:', torch.version.cuda)"
-python generate.py --help
-python train/train.py --help
-```
-
-Configure a local download cache if desired:
-
-```bash
-export HF_HOME="$FCP_WORK_DIR/cache/huggingface"
-export TOKENIZERS_PARALLELISM=false
-```
-
-Public models do not need a token. For gated/private checkpoints, authenticate
-locally with `hf auth login`; never add tokens or credential files to the
-repository. Once all required model/tokenizer files are downloaded, use local
-model directories and optionally `HF_HUB_OFFLINE=1` on an offline machine.
-
-The Qwen3-8B extractor used by `generate.py --context-file` shares this inference
-environment. Corpus extraction has its own
-[environment instructions](triples_extraction_pipeline/README.md). Evaluation
-setup belongs to each evaluation README linked below.
-
-## Generate with a trained FCP model
-
-The primary way to use FCP is **evidence-conditioned generation**: provide a
-passage containing the relevant facts and a question. The pipeline extracts
-factual triples from the passage with **Qwen/Qwen3-8B**, then conditions FCP on
-those triples to generate an answer.
-
-Choose one of the released checkpoints, or use a downloaded model directory:
-
-```bash
-export FCP_MODEL=anonymous-review-0/FCP-135M
-```
-
-Replace `FCP-135M` with `FCP-360M` or `FCP-1.7B` to use another scale.
-
-### Primary usage: evidence-conditioned generation
-
-Create a plain-text file named `passage.txt`, for example:
-
-```text
-Nineteen Eighty-Four is a novel written by George Orwell. It was published in 1949.
-The novel depicts a society under constant surveillance by a totalitarian state.
-```
-
-Ask a question using that passage as evidence:
-
-```bash
-python generate.py --model "$FCP_MODEL" \
-  --prompt "Who wrote Nineteen Eighty-Four?" --context-file passage.txt
-```
-
-The evidence supports the answer **George Orwell**. Triple extraction is included
-in this command; no separate preprocessing step is required. Qwen3-8B loads as a
-separate model, so budget its memory in addition to the FCP model.
-
-Python interface:
+`eval/generation.py` provides the only `FCPPipeline`. It defaults to vLLM greedy
+BF16 decoding, with at most 32 answer tokens. The shared query-guided extractor
+uses Qwen3-8B and releases its GPU before the answer model loads.
 
 ```python
-from pathlib import Path
-from fcp_inference import FCPPipeline
-from fcp_resources import model_revision
+from eval.generation import FCPPipeline
+from eval.query_guided_triple_extraction_pipeline import QueryGuidedTripleExtractor
 
-model_id = "anonymous-review-0/FCP-135M"
-pipe = FCPPipeline.from_pretrained(
-    model_id, revision=model_revision(model_id), device_map="auto", torch_dtype="auto"
+extractor = QueryGuidedTripleExtractor("/path/to/Qwen3-8B")
+record = extractor(
+    evidence="Marie Curie was born in Warsaw. She later moved to Paris.",
+    query="Where was Marie Curie born?",
+    completion="Marie Curie was born in",
+    output_dir="/path/to/work/extraction",
 )
-answer = pipe(
-    [{"role": "user", "content": "Who wrote Nineteen Eighty-Four?"}],
-    context=Path("passage.txt").read_text(encoding="utf-8"),
-)
-print(answer)
+with FCPPipeline.from_pretrained("/path/to/FCP-360M") as pipeline:
+    print(pipeline(record))
 ```
 
-### Variant: no context
+For existing triples, supply a record with `source_id`, `context`, `completion`
+and `triples` (serialized `[Start]…[Mid-SR]…[Mid-RO]…[End]` blocks).
+Empty or overlong triples use the evaluated raw-evidence fallback. Inputs that
+still exceed the 4096-token window are rejected rather than truncated.
+`pipeline.generate_batch(records)` returns answers in input order.
 
-Omit the evidence arguments to generate from the question alone. This variant
-does not extract triples or provide external facts.
+For concurrent requests, use the same class with its asynchronous engine:
 
-```bash
-python generate.py --model "$FCP_MODEL" --prompt "Who wrote Nineteen Eighty-Four?"
+```python
+async with FCPPipeline.from_pretrained("/path/to/FCP-360M", async_mode=True) as pipeline:
+    answers = await pipeline.agenerate_batch(records, max_concurrency=32)
 ```
 
-### Variant: direct triple context
-
-If you already have factual triples, save them in `triples.txt`, one per line:
-
-```text
-[Start]Nineteen Eighty-Four[Mid-SR]written_by[Mid-RO]George Orwell[End]
-[Start]Nineteen Eighty-Four[Mid-SR]published_in[Mid-RO]1949[End]
-```
-
-Supply them directly to FCP, skipping extraction and loading only the FCP model:
-
-```bash
-python generate.py --model "$FCP_MODEL" \
-  --prompt "Who wrote Nineteen Eighty-Four?" --triples-file triples.txt
-```
+This example uses notebook top-level `await`; in a script, put it in an async
+function and call `asyncio.run`. Individual callers can use `await
+pipeline.agenerate(record)`. Async requests share vLLM continuous batching;
+cancelling a request aborts only that request. A batch failure cancels its pending
+peers. Async mode improves concurrency, not necessarily batch=1 latency.
+Use `backend="hf"` explicitly for the shared HF reference decoder.
 
 ## Extract triples and construct training data
 

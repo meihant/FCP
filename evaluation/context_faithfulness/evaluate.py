@@ -116,9 +116,9 @@ def main():
             if record['prefix'] != source['query_stem']:
                 parser.error('Vanilla selection prefix is not exactly the context-free query')
         if fcp is not None:
-            from fcp_inference import facts_user_content
+            from train.preprocessing import build_reconstruction_prompt
             for source, record in zip(rows, fcp):
-                expected = '<|im_start|>user\n' + facts_user_content('') + '<|im_end|>\n<|im_start|>assistant\n' + source['query_stem']
+                expected = build_reconstruction_prompt('') + source['query_stem']
                 if record['prefix'] != expected:
                     parser.error('FCP selection prefix must contain only the empty facts template and query')
         selected = set(selected_ids(vanilla, fcp))

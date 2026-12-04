@@ -24,48 +24,228 @@ import argparse
 import json
 import time
 
+import asyncio
+import uuid
+
 class FCPPipeline:
-    """Generate FCP answers with the same input and decoding policy as evaluation."""
+    """Generate FCP answers through one interface, using vLLM by default."""
 
-    def __init__(self, model, tokenizer, eos_ids):
-        """Retain an evaluation model and its tokenization state.
-
-        Inputs: loaded model, tokenizer and evaluated end-of-sequence IDs.
-        Outputs: an FCP pipeline ready for question records.
-        """
+    def __init__(self, model, tokenizer, eos_ids, *, backend='vllm', async_mode=False):
+        """Retain a loaded engine, tokenizer and EOS IDs; no model is loaded here."""
+        if backend not in {'vllm', 'hf'} or (async_mode and backend != 'vllm'):
+            raise ValueError('Async decoding requires the vLLM backend')
         self.model = model
         self.tokenizer = tokenizer
-        self.eos_ids = eos_ids
+        self.eos_ids = set(eos_ids)
+        self.backend = backend
+        self.async_mode = async_mode
+        self._closed = False
+        self._active = set()
 
     @classmethod
-    def from_pretrained(cls, checkpoint):
-        """Load the BF16 evaluation model with its registered attention backend.
+    def from_pretrained(cls, checkpoint, *, backend='vllm', async_mode=False,
+                        **engine_options):
+        """Load a local checkpoint with vLLM, or the explicit HF reference backend.
 
-        Inputs: local checkpoint directory, downloaded separately if needed.
-        Outputs: an FCP pipeline using the benchmark loader and seed.
+        Inputs: checkpoint directory; optional async vLLM mode and engine options
+        such as gpu_memory_utilization, max_num_seqs or enforce_eager. Resolve Hub
+        IDs with eval.share.resolve_model_directory before calling this method.
+        Outputs: a reusable pipeline. Greedy BF16 decoding, seed 42, original
+        tokenizer and the 4096-token evaluation window are fixed across engines.
         """
-        import torch
-        torch.manual_seed(42)
-        model, tokenizer, eos_ids, _ = load_generation_model(checkpoint)
-        return cls(model, tokenizer, eos_ids)
+        if backend not in {'vllm', 'hf'} or (async_mode and backend != 'vllm'):
+            raise ValueError('Choose vllm or hf; async_mode requires vllm')
+        checkpoint = Path(checkpoint).expanduser().resolve()
+        if not checkpoint.is_dir():
+            raise ValueError('Resolve the checkpoint to a local model directory first')
+        if backend == 'hf':
+            if engine_options:
+                raise ValueError('Engine options apply only to vLLM')
+            import torch
+            torch.manual_seed(42)
+            model, tokenizer, eos_ids, _ = load_generation_model(checkpoint)
+            return cls(model, tokenizer, eos_ids, backend=backend)
+        fixed = dict(model=str(checkpoint), tokenizer=str(checkpoint),
+                     dtype='bfloat16', seed=42, max_model_len=4096,
+                     generation_config='vllm', trust_remote_code=False)
+        reserved = set(fixed) | {'tokenizer_revision', 'revision', 'skip_tokenizer_init',
+                                 'hf_overrides', 'override_generation_config'}
+        if reserved.intersection(engine_options):
+            raise ValueError('Cannot override the checkpoint or evaluation decoding policy')
+        from transformers import AutoConfig, AutoTokenizer
+        tokenizer = AutoTokenizer.from_pretrained(checkpoint, local_files_only=True,
+                                                  padding_side='left')
+        config = AutoConfig.from_pretrained(checkpoint, local_files_only=True)
+        generation_config = checkpoint / 'generation_config.json'
+        extra_eos = read_json(generation_config).get('eos_token_id') if generation_config.exists() else None
+        eos_ids = set()
+        for value in (tokenizer.eos_token_id, config.eos_token_id, extra_eos):
+            if value is not None:
+                eos_ids.update(value if isinstance(value, list) else [value])
+        if not eos_ids:
+            raise ValueError('Checkpoint has no EOS token')
+        options = dict(gpu_memory_utilization=0.8, max_num_seqs=32,
+                       enable_prefix_caching=False, async_scheduling=True)
+        options.update(engine_options)
+        options.update(fixed)
+        if async_mode:
+            from vllm.engine.arg_utils import AsyncEngineArgs
+            from vllm.v1.engine.async_llm import AsyncLLM
+            model = AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
+        else:
+            from vllm import LLM
+            model = LLM(**options)
+        return cls(model, tokenizer, eos_ids, backend=backend, async_mode=async_mode)
+
+    def _prepare_rows(self, records, budget):
+        """Encode records using the shared FCP prompt/fallback policy; reject overflow."""
+        if self._closed:
+            raise RuntimeError('Pipeline is closed')
+        if isinstance(budget, bool) or not isinstance(budget, int) or not 0 < budget < 4096:
+            raise ValueError('max_new_tokens must be a positive integer below 4096')
+        return prepare_generation_inputs('fcp', records, self.tokenizer, budget=budget)
+
+    def _sampling_params(self, budget):
+        """Return deterministic vLLM sampling settings with the evaluated EOS/budget."""
+        from vllm import SamplingParams
+        return SamplingParams(temperature=0, top_p=1, max_tokens=budget,
+                              stop_token_ids=sorted(self.eos_ids),
+                              repetition_penalty=1.0, detokenize=False)
+
+    def _decode_output(self, output, row, budget):
+        """Validate one finished vLLM response and return the shared prediction schema."""
+        if not output.finished or len(output.outputs) != 1:
+            raise RuntimeError('vLLM did not return one completed answer')
+        if list(output.prompt_token_ids) != row['ids']:
+            raise RuntimeError('vLLM changed the prepared input tokens')
+        answer = output.outputs[0]
+        tokens = list(answer.token_ids)
+        if not 0 < len(tokens) <= budget or any(t in self.eos_ids for t in tokens[:-1]):
+            raise RuntimeError('vLLM violated the answer budget or EOS boundary')
+        if answer.finish_reason not in {'stop', 'length'}:
+            raise RuntimeError(f'Unexpected vLLM finish reason: {answer.finish_reason}')
+        return dict(generated_token_ids=tokens,
+                    generated_text=self.tokenizer.decode(tokens, skip_special_tokens=True,
+                                                         clean_up_tokenization_spaces=False),
+                    stop='eos' if tokens[-1] in self.eos_ids else 'max_new_tokens')
+
+    def _generate_rows(self, rows, budget):
+        """Decode already-prepared rows for the pipeline and batch evaluator."""
+        if self.async_mode:
+            raise RuntimeError('Use await pipeline.agenerate(...) with async_mode=True')
+        if not rows:
+            return []
+        if self.backend == 'hf':
+            return generate_cached_answers(self.model, self.tokenizer, self.eos_ids,
+                                           rows, budget=budget)
+        outputs = self.model.generate([dict(prompt_token_ids=r['ids']) for r in rows],
+                                      self._sampling_params(budget), use_tqdm=False)
+        if len(outputs) != len(rows):
+            raise RuntimeError('vLLM returned the wrong number of answers')
+        return [self._decode_output(out, row, budget) for out, row in zip(outputs, rows)]
+
+    def _format_result(self, prediction, row, budget, details):
+        """Return answer text or prediction details with fallback and backend provenance."""
+        if not details:
+            return prediction['generated_text']
+        return dict(**prediction, fallback_to_raw=row.get('fallback_to_raw', False)
+                    or not row.get('triples', '').strip(),
+                    input_overflow_fallback=row['input_overflow_fallback'],
+                    max_answer_tokens=budget, backend=self.backend)
 
     def __call__(self, record, *, max_new_tokens=32, return_details=False):
-        """Generate an answer from a question-guided extraction result.
+        """Generate one answer from an extraction record; return text or optional details."""
+        return self.generate_batch([record], max_new_tokens=max_new_tokens,
+                                   return_details=return_details)[0]
 
-        Inputs: one record with source_id/context/completion/triples and fallback
-        flags, a positive answer-token budget, and an optional detail flag.
-        Outputs: answer text, or the decoder result plus evaluated fallback flags.
+    def generate_batch(self, records, *, max_new_tokens=32, return_details=False):
+        """Generate a synchronous batch and return answers in input order."""
+        rows = self._prepare_rows(records, max_new_tokens)
+        predictions = self._generate_rows(rows, max_new_tokens)
+        return [self._format_result(p, r, max_new_tokens, return_details)
+                for p, r in zip(predictions, rows)]
+
+    async def agenerate(self, record, *, max_new_tokens=32, return_details=False):
+        """Submit one request to AsyncLLM; cancellation aborts this request only.
+
+        Inputs: an extraction record and answer budget. Outputs: text or details.
+        Call concurrently on one event loop to allow vLLM continuous batching.
+        Requires from_pretrained(..., async_mode=True).
         """
-        if not isinstance(max_new_tokens, int) or not 0 < max_new_tokens < 4096:
-            raise ValueError('max_new_tokens must be a positive integer below 4096')
-        rows = prepare_generation_inputs('fcp', [record], self.tokenizer, budget=max_new_tokens)
-        prediction = generate_cached_answers(self.model, self.tokenizer, self.eos_ids,
-                                             rows, budget=max_new_tokens)[0]
-        if return_details:
-            return dict(**prediction, fallback_to_raw=rows[0].get('fallback_to_raw', False),
-                        input_overflow_fallback=rows[0]['input_overflow_fallback'],
-                        max_answer_tokens=max_new_tokens)
-        return prediction['generated_text']
+        if not self.async_mode:
+            raise RuntimeError('Create the pipeline with async_mode=True first')
+        row = self._prepare_rows([record], max_new_tokens)[0]
+        request_id = uuid.uuid4().hex
+        self._active.add(request_id)
+        try:
+            final = None
+            async for output in self.model.generate(dict(prompt_token_ids=row['ids']),
+                                                    self._sampling_params(max_new_tokens),
+                                                    request_id=request_id):
+                final = output
+            if final is None:
+                raise RuntimeError('vLLM returned no answer')
+            prediction = self._decode_output(final, row, max_new_tokens)
+            return self._format_result(prediction, row, max_new_tokens, return_details)
+        except BaseException as error:
+            try:
+                await self.model.abort(request_id)
+            except Exception as abort_error:
+                error.add_note(f'Failed to abort request {request_id}: {abort_error}')
+            raise
+        finally:
+            self._active.discard(request_id)
+
+    async def agenerate_batch(self, records, *, max_new_tokens=32, return_details=False,
+                              max_concurrency=32):
+        """Decode records concurrently, preserving order; cancel peers on batch failure."""
+        if isinstance(max_concurrency, bool) or not isinstance(max_concurrency, int) or max_concurrency < 1:
+            raise ValueError('max_concurrency must be a positive integer')
+        if not self.async_mode:
+            raise RuntimeError('Create the pipeline with async_mode=True first')
+        semaphore = asyncio.Semaphore(max_concurrency)
+
+        async def decode_record(record):
+            """Decode one record while holding a slot in the bounded request queue."""
+            async with semaphore:
+                return await self.agenerate(record, max_new_tokens=max_new_tokens,
+                                            return_details=return_details)
+
+        tasks = [asyncio.create_task(decode_record(record)) for record in records]
+        try:
+            return await asyncio.gather(*tasks)
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    def close(self):
+        """Release the engine after all requests finish; repeated calls do nothing."""
+        if self._active:
+            raise RuntimeError('Await or cancel active requests before closing the pipeline')
+        if not self._closed:
+            if self.backend == 'vllm':
+                engine = self.model if self.async_mode else self.model.llm_engine.engine_core
+                engine.shutdown()
+            self.model = None
+            self._closed = True
+
+    def __enter__(self):
+        """Return this pipeline for use in a synchronous context manager."""
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        """Close the pipeline on context exit without suppressing exceptions."""
+        self.close()
+
+    async def __aenter__(self):
+        """Return this pipeline for use in an asynchronous context manager."""
+        return self
+
+    async def __aexit__(self, exc_type, exc_value, traceback):
+        """Close the asynchronous engine after the caller has awaited its requests."""
+        self.close()
 
 
 def generate_baseline_predictions(task):
@@ -79,7 +259,11 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--data', type=Path, required=True)
     p.add_argument('--anonymous-data', type=Path)
+    p.add_argument('--backend', choices=['vllm', 'hf'])
     a = p.parse_args()
+    a.backend = a.backend or ('vllm' if a.method == 'fcp' else 'hf')
+    if a.backend == 'vllm' and a.method != 'fcp':
+        raise ValueError('This vLLM entrypoint currently supports FCP only')
     if validate_prediction_resume(a, task, a.method):
         return
     import torch
@@ -96,8 +280,14 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         if a.anonymous_data:
             proof = read_json(ap.with_suffix('.READY.json'))
             assert proof['passed'] and proof['data_sha256'] == hash_file(a.data) and (proof['sha256'] == hash_file(ap))
-    model, tok, eos, _ = load_generation_model(a.checkpoint)
-    model.config.use_cache = True
+    pipeline = None
+    if a.method == 'fcp':
+        pipeline = FCPPipeline.from_pretrained(a.checkpoint, backend=a.backend)
+        model, tok, eos = pipeline.model, pipeline.tokenizer, pipeline.eos_ids
+    else:
+        model, tok, eos, _ = load_generation_model(a.checkpoint)
+    if a.backend == 'hf':
+        model.config.use_cache = True
     rows = prepare_generation_inputs(a.method, rows, tok, anon, budget=MAX_ANSWER_TOKENS)
 
     def decode(group):
@@ -105,7 +295,8 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
 
 Inputs: group
 Outputs: Return the computed result; invalid inputs raise an exception."""
-        pp = generate_cached_answers(model, tok, eos, group, budget=MAX_ANSWER_TOKENS)
+        pp = (pipeline._generate_rows(group, MAX_ANSWER_TOKENS) if pipeline is not None
+              else generate_cached_answers(model, tok, eos, group, budget=MAX_ANSWER_TOKENS))
         if a.method == 'kllm':
             for r, out in zip(group, pp):
                 raw = tok.decode([t for t in out['generated_token_ids'] if t not in eos], skip_special_tokens=False, clean_up_tokenization_spaces=False)
@@ -118,10 +309,21 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     parity = single[0]['generated_token_ids'] == batch[0]['generated_token_ids']
     diagnostic = dict(singleton_parity=parity, batch32_tokens=batch[0]['generated_token_ids'], batch1_tokens=single[0]['generated_token_ids'], source_id=stress[0]['source_id'])
     write_json(a.out / 'bf16_batch_diagnostic.json', diagnostic)
-    reference = verify_cached_generation(model, tok, eos, stress)
-    free, total = torch.cuda.mem_get_info()
-    assert free / total >= 0.1
-    write_json(a.out / 'preflight.json', dict(passed=True, batch=32, **diagnostic, fp32_cache_reference=reference, software=get_runtime_versions(), free_fraction=free / total))
+    if a.backend == 'hf':
+        reference = verify_cached_generation(model, tok, eos, stress)
+        free, total = torch.cuda.mem_get_info()
+        assert free / total >= 0.1
+        preflight = dict(fp32_cache_reference=reference, free_fraction=free / total)
+        gpu = torch.cuda.get_device_name()
+    else:
+        repeated = decode(stress)
+        if [p['generated_token_ids'] for p in repeated] != [p['generated_token_ids'] for p in batch]:
+            raise RuntimeError('vLLM greedy batch repeat changed output tokens')
+        preflight = dict(greedy_batch_repeat=True, input_token_identity=True,
+                         eos_and_budget_checked=True)
+        gpu = 'vLLM CUDA engine'
+    write_json(a.out / 'preflight.json', dict(passed=True, batch=32, backend=a.backend,
+               **diagnostic, **preflight, software=get_runtime_versions()))
     result = []
     seconds = 0.0
     for off in range(0, len(rows), 32):
@@ -131,10 +333,12 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
             result += existing['predictions']
             seconds += existing['timing']['seconds']
             continue
-        torch.cuda.synchronize()
+        if a.backend == 'hf':
+            torch.cuda.synchronize()
         start = time.perf_counter()
         pp = decode(group)
-        torch.cuda.synchronize()
+        if a.backend == 'hf':
+            torch.cuda.synchronize()
         elapsed = time.perf_counter() - start
         batch_rows = [dict(source_id=r['source_id'], match=score_dataset_prediction(task, out['generated_text'], r), fallback_to_raw=r.get('fallback_to_raw', False) if a.method == 'fcp' else False, **out) for r, out in zip(group, pp)]
         for r, item in zip(group, batch_rows):
@@ -149,7 +353,9 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         print('EVAL', task, a.method, min(off + 32, len(rows)), len(rows), flush=True)
     dest = a.out / 'predictions.jsonl'
     dest.write_text(''.join((json.dumps(r, ensure_ascii=False) + '\n' for r in result)))
-    write_json(a.out / 'completed.json', dict(passed=True, **rescore_predictions(task, result, rows), method=a.method, protocol='evidence20b_32_v1', checkpoint=str(a.checkpoint), checkpoint_config_sha256=hash_file(a.checkpoint / 'config.json'), tokenizer_sha256=hash_file(a.checkpoint / 'tokenizer.json'), input_sha256=hash_file(a.data), predictions_sha256=hash_file(dest), batch=32, dtype='bfloat16', greedy=True, use_cache=True, max_new_tokens=MAX_ANSWER_TOKENS, seconds=seconds, gpu=torch.cuda.get_device_name(), warmup_calls=2, measured_repeats=1, output_tokens=sum((len(p['generated_token_ids']) for p in result)), timing_scope='Generate including prefill; KLLM restoration included; extraction and NER excluded. Not end-to-end latency.'))
+    write_json(a.out / 'completed.json', dict(passed=True, **rescore_predictions(task, result, rows), method=a.method, backend=a.backend, protocol='evidence20b_32_v1', checkpoint=str(a.checkpoint), checkpoint_config_sha256=hash_file(a.checkpoint / 'config.json'), tokenizer_sha256=hash_file(a.checkpoint / 'tokenizer.json'), input_sha256=hash_file(a.data), predictions_sha256=hash_file(dest), batch=32, dtype='bfloat16', greedy=True, use_cache=True, max_new_tokens=MAX_ANSWER_TOKENS, seconds=seconds, gpu=gpu, warmup_calls=3 if a.backend == 'vllm' else 2, measured_repeats=1, output_tokens=sum((len(p['generated_token_ids']) for p in result)), timing_scope='Generate including prefill; KLLM restoration included; extraction and NER excluded. Not end-to-end latency.'))
+    if pipeline is not None:
+        pipeline.close()
 import copy
 import os
 
@@ -311,6 +517,8 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     p.add_argument('--dataset', choices=TASKS, required=True)
     p.add_argument('--method', choices=['vanilla', 'fcp', 'kllm', 'colmlm'], required=True)
     p.add_argument('--architecture', choices=['smollm135m', 'smollm360m', 'smollm17b', 'gemma1b'], required=True)
+    p.add_argument('--backend', choices=['vllm', 'hf'],
+                   help='FCP defaults to vllm; other methods retain their HF decoders')
     p.add_argument('--checkpoint', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--vendor-src', type=Path)
@@ -329,12 +537,15 @@ def generate_benchmark_answers(argv=None):
 Inputs: argv
 Outputs: No return value; apply the documented operation to the supplied state or output files."""
     args = build_generation_parser().parse_args(argv)
+    args.backend = args.backend or ('vllm' if args.method == 'fcp' else 'hf')
+    if args.backend == 'vllm' and args.method != 'fcp':
+        raise ValueError('--backend vllm currently applies to FCP only')
     if args.dataset in TASKS[6:] and args.architecture != 'smollm360m':
         raise ValueError('The registered Faithfulness protocol uses 360M only')
     if args.method == 'colmlm' and (not args.vendor_src or not args.annotator_model):
         raise ValueError('Co-LMLM requires --vendor-src and --annotator-model')
     public, receipt = load_benchmark_arguments(args, args.dataset)
-    identity = dict(data=receipt, code=get_evaluation_code_identity(), checkpoint=get_model_identity(args.checkpoint), method=args.method, architecture=args.architecture, batch=32, max_answer_tokens=32, prompt_policy='context_completion_context_index_v1' if args.method == 'colmlm' else args.method)
+    identity = dict(data=receipt, code=get_evaluation_code_identity(), checkpoint=get_model_identity(args.checkpoint), method=args.method, backend=args.backend, architecture=args.architecture, batch=32, max_answer_tokens=32, prompt_policy='context_completion_context_index_v1' if args.method == 'colmlm' else args.method)
     if args.method == 'colmlm':
         identity['annotator'] = get_model_identity(args.annotator_model)
         identity['vendor'] = {str(p.relative_to(args.vendor_src)): hash_file(p) for p in sorted(args.vendor_src.rglob('*.py'))}
@@ -353,7 +564,7 @@ Outputs: No return value; apply the documented operation to the supplied state o
         if not args.smoke:
             smoke = args.out / 'smoke'
             cmd = [sys.executable, str(Path(__file__).resolve())]
-            for key in ('dataset', 'method', 'architecture', 'checkpoint', 'vendor_src', 'annotator_model', 'representations', 'extractor', 'chunk_tokenizer', 'ner_model', 'repo_id', 'repo_type', 'prefix', 'cache_dir'):
+            for key in ('dataset', 'method', 'backend', 'architecture', 'checkpoint', 'vendor_src', 'annotator_model', 'representations', 'extractor', 'chunk_tokenizer', 'ner_model', 'repo_id', 'repo_type', 'prefix', 'cache_dir'):
                 value = getattr(args, key)
                 if value is not None:
                     cmd += ['--' + key.replace('_', '-'), str(value)]
@@ -384,7 +595,7 @@ Outputs: No return value; apply the documented operation to the supplied state o
         if args.method == 'colmlm':
             forwarded += ['--vendor-src', str(args.vendor_src), '--annotator-model', str(args.annotator_model)]
         else:
-            forwarded += ['--method', args.method]
+            forwarded += ['--method', args.method, '--backend', args.backend]
             if anonymous is not None:
                 ap = args.out / 'anonymous.json'
                 write_json(ap, anonymous)
