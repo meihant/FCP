@@ -212,6 +212,88 @@ class QueryGuidedTripleExtractor:
                                             engine=self.engine, tokenizer=self.tokenizer,
                                             chunker=self.chunker, batch_size=self.batch_size)
 
+    def extract_stream(self, rows, *, stop_event, trace):
+        """Yield complete evidence records while continuously refilling chunk slots.
+
+        One worker owns add_request/step/abort; no concurrent engine calls occur.
+        Requests are deduplicated across records, but chunks merge in evidence order.
+        The caller bounds the ready-record queue and signals cancellation with an
+        event. Every admitted request is aborted on failure or early iterator close.
+        """
+        from collections import defaultdict, deque
+        import uuid
+        from vllm import SamplingParams
+        from vllm.sampling_params import RequestOutputKind
+        rows = list(rows)
+        requests, mapping = build_query_extraction_requests(rows, self.chunker)
+        waiting = defaultdict(list)
+        remaining = {}
+        by_id = {row['source_id']: row for row in rows}
+        for row in rows:
+            sid = row['source_id']
+            remaining[sid] = set(mapping[sid])
+            for key in remaining[sid]:
+                waiting[key].append(sid)
+        pending = deque(requests)
+        active = {}
+        attempts = {}
+        ready = []
+        engine = self.engine.llm_engine
+        prefix = uuid.uuid4().hex + '-'
+        params = SamplingParams(max_tokens=2048, output_kind=RequestOutputKind.FINAL_ONLY,
+                                **EXTRACTION_SAMPLING)
+        try:
+            while pending or active or ready:
+                if stop_event.is_set():
+                    return
+                while pending and len(active) < self.batch_size:
+                    if stop_event.is_set():
+                        return
+                    key = pending.popleft()
+                    text = self.tokenizer.apply_chat_template([
+                        dict(role='system', content=QUERY_EXTRACTION_SYSTEM),
+                        dict(role='user', content=QUERY_EXTRACTION_TEMPLATE.format(TEXT=requests[key]))],
+                        tokenize=False, add_generation_prompt=True, enable_thinking=False)
+                    ids = self.tokenizer.encode(text, add_special_tokens=False)
+                    if len(ids) + 2048 > 8192:
+                        raise ValueError('Extraction prompt exceeds the registered context budget')
+                    rid = prefix + key
+                    # Track before admission so even a partly failed add is aborted.
+                    active[rid] = (key, time.perf_counter())
+                    engine.add_request(rid, dict(prompt_token_ids=ids), params)
+                # Refill before handing results to the bounded answer queue.
+                for row in ready:
+                    if stop_event.is_set():
+                        return
+                    yield row
+                ready = []
+                if not active:
+                    continue
+                for pred in engine.step():
+                    if not pred.finished:
+                        continue
+                    key, started = active.pop(pred.request_id)
+                    output = pred.outputs[0]
+                    blocks, audit = parse_triples_with_audit(output.text)
+                    attempts[key] = [dict(raw_output=output.text,
+                        finish_reason=output.finish_reason, budget=2048, blocks=blocks,
+                        failure_reason=extraction_failure_reason(blocks, output.finish_reason),
+                        parse_audit=audit)]
+                    trace.append(dict(stage='extraction', start=started,
+                                      end=time.perf_counter(), n=1, chunk_id=key,
+                                      mode='continuous', in_flight=len(active)))
+                    for sid in waiting.pop(key):
+                        remaining[sid].remove(key)
+                        if not remaining[sid]:
+                            keys = mapping[sid]
+                            row = finalize_extraction_record(by_id[sid], keys, attempts)
+                            row['_pipeline_extraction'] = dict(chunk_ids=keys,
+                                attempts={chunk: attempts[chunk] for chunk in keys})
+                            ready.append(row)
+        finally:
+            if active:
+                engine.abort_request(list(active))
+
     def close(self):
         """Release the resident extraction engine after its worker has stopped."""
         if hasattr(self, 'engine'):

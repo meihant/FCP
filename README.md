@@ -247,3 +247,11 @@ builds fresh representations inside the run directory; resumes within that same
 run reuse its completed work. Use a fresh output directory for each timing run.
 Dataset answer timing remains answer-only; use the two-stage pipeline timer to
 measure extraction plus answering. Report their answer tokens/s separately.
+
+Extraction uses a continuously refilled request window: `extraction_batch_size`
+is the maximum number of live chunk requests, not a barrier between batches.
+A record enters the bounded answer queue as soon as all its chunks finish;
+answers are returned in input order. One extraction thread owns the vLLM
+engine, with explicit request abort on cancellation. `batch_size` caps each
+answer batch. Benchmarks use `reuse_triples=False` and report generated answer
+tokens divided by the wall time of both overlapping stages.

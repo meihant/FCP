@@ -334,7 +334,10 @@ class FCPPipeline:
             raise ValueError('Each evidence record must have a unique source_id')
         if not rows:
             return []
-        queue = asyncio.Queue(maxsize=2)
+        queue = asyncio.Queue(maxsize=2 * self.batch_size)
+        import threading
+        from concurrent.futures import TimeoutError as FutureTimeout
+        stop_extraction = threading.Event()
         loop = asyncio.get_running_loop()
         extraction_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='fcp-extract')
         answer_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='fcp-answer')
@@ -371,12 +374,42 @@ class FCPPipeline:
                                             end=time.perf_counter(), n=len(group)))
             return values
 
+        def stream_extraction(pending):
+            """Own the extraction engine on one thread and apply bounded backpressure."""
+            stream = self.extractor.extract_stream(pending, stop_event=stop_extraction,
+                                                   trace=self.last_run_trace)
+            try:
+                for row in stream:
+                    if stop_extraction.is_set():
+                        break
+                    delivery = asyncio.run_coroutine_threadsafe(queue.put([row]), loop)
+                    try:
+                        while not stop_extraction.is_set():
+                            try:
+                                delivery.result(timeout=0.05)
+                                break
+                            except FutureTimeout:
+                                continue
+                    finally:
+                        if not delivery.done():
+                            delivery.cancel()
+            finally:
+                stream.close()
+
         async def produce():
-            """Extract successive evidence batches and enqueue them without unbounded buffering."""
-            for offset in range(0, len(rows), self.extraction_batch_size):
-                group = rows[offset:offset + self.extraction_batch_size]
-                ready = await loop.run_in_executor(extraction_pool, partial(extract_batch, group))
-                await queue.put(ready)
+            """Stream ready records; retain batch support for external custom extractors."""
+            if hasattr(self.extractor, 'extract_stream'):
+                for row in rows:
+                    if 'triples' in row:
+                        await queue.put([row])
+                pending = [row for row in rows if 'triples' not in row]
+                if pending:
+                    await loop.run_in_executor(extraction_pool, partial(stream_extraction, pending))
+            else:
+                for offset in range(0, len(rows), self.extraction_batch_size):
+                    group = rows[offset:offset + self.extraction_batch_size]
+                    ready = await loop.run_in_executor(extraction_pool, partial(extract_batch, group))
+                    await queue.put(ready)
             await queue.put(None)
 
         async def consume():
@@ -405,6 +438,7 @@ class FCPPipeline:
                 raise RuntimeError('The evidence pipeline dropped an answer')
             return result
         finally:
+            stop_extraction.set()
             for task in tasks:
                 if not task.done():
                     task.cancel()
