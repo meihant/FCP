@@ -5,12 +5,13 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 if str(Path(__file__).resolve().parent) in sys.path:
     sys.path.remove(str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPOSITORY))
-from train.common import corpus_preparation as shared
+from train import preprocessing as shared
+from baseline.common.corpus_preparation import preprocess_baseline_corpus, download_annotation_shard
 from train.preprocessing import iter_source_chunks as iter_fcp_source_chunks
 import re
-from train.common.corpus_preparation import map_normalized_boundaries
-from train.common.corpus_preparation import strip_whitespace
-from train.common.corpus_preparation import transfer_annotation_spans
+from train.preprocessing import map_normalized_boundaries
+from train.preprocessing import strip_whitespace
+from train.preprocessing import transfer_annotation_spans
 FACT = re.compile('<FACT(?:\\s+q="(.*?)")?(?:\\s+a="(.*?)")?\\s*>(.*?)</FACT>', re.S)
 
 def restore_colmlm(original, annotated, raw, audit=None):
@@ -104,6 +105,10 @@ def iter_ordered_annotation_file(path):
     yield from shared.iter_json_lines(path if receipt['ordered'] else sorted_path)
 
 
+def download_source_annotations(index):
+    """Fetch this method's aligned annotations. Inputs: source shard index. Outputs: verified local archive files."""
+    download_annotation_shard(index, 'colmlm')
+
 def iter_source_chunks(shard_index, native_tokenizer):
     """Read archived source chunks and attach this method's matching annotations.
 
@@ -130,7 +135,7 @@ Inputs: chunks, audit
 Outputs: No return value; apply the documented operation to the supplied state or output files."""
     for chunk in chunks:
         chunk['col_text'] = restore_colmlm(chunk['original'], chunk['annotated'], chunk['text'], audit) if chunk['annotated'] is not None else chunk['text']
-        audit['colmlm_plain_fallback_rows'] += int(chunk['annotated'] is None)
+        audit['colmlm_plain_fallback_rows'] = audit.get('colmlm_plain_fallback_rows', 0) + int(chunk['annotated'] is None)
 
 def encode_document_fragment(chunks, tokenizer, document_end):
     """Encode the method-specific representation of an aligned document fragment.
@@ -171,6 +176,6 @@ def preprocess_colmlm_corpus():
 
 Inputs: No explicit arguments; use the configured runtime state.
 Outputs: No return value; apply the documented operation to the supplied state or output files."""
-    shared.preprocess_training_corpus('colmlm')
+    preprocess_baseline_corpus('colmlm')
 if __name__ == '__main__':
     preprocess_colmlm_corpus()

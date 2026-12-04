@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import unittest
-from train.common.corpus_preparation import *
+from train.preprocessing import *
 from baseline.colmlm.prepare_corpus import restore_colmlm, FACT
 from baseline.kllm.prepare_corpus import restore_kllm, recover_kllm_spans
 
@@ -16,6 +16,29 @@ class StructuralTokenizerTests(unittest.TestCase):
         backend = Tokenizer(WordLevel({'[UNK]': 0, 'Alice': 1, 'Paris': 2}, unk_token='[UNK]'))
         backend.pre_tokenizer = Whitespace()
         return PreTrainedTokenizerFast(tokenizer_object=backend, unk_token='[UNK]')
+
+    def test_method_tokenizers_register_only_their_own_markers(self):
+        """Check independent vocabularies. Inputs: four native fixtures. Outputs: only each method's required additions."""
+        import os
+        from unittest.mock import patch
+        from baseline.common.corpus_preparation import configure_baseline_environment, get_baseline_special_tokens
+        from train.preprocessing import FCP_SPECIAL_TOKENS
+        for method in ['fcp', 'vanilla', 'colmlm', 'kllm']:
+            with patch.dict(os.environ):
+                os.environ.pop('FCP_STRUCTURAL_TOKENS', None)
+                if method != 'fcp':
+                    configure_baseline_environment(method)
+                tok = self.make_training_tokenizer()
+                before = set(tok.get_vocab())
+                markers = get_training_special_tokens()
+                register_training_special_tokens(tok)
+                self.assertEqual(set(tok.get_vocab()) - before, set(markers) - before)
+                if method != 'fcp':
+                    self.assertEqual(markers, get_baseline_special_tokens(method))
+                    self.assertTrue(all(marker not in tok.get_vocab() for marker in FCP_SPECIAL_TOKENS))
+                if method in ['fcp', 'vanilla']:
+                    self.assertNotIn('<FACT>', tok.get_vocab())
+                    self.assertNotIn('<PERSON>', tok.get_vocab())
 
     def test_missing_structural_markers_fail_closed(self):
         """Reject legacy assets. Inputs: tokenizer without FCP markers. Outputs: actionable failure."""
@@ -158,23 +181,42 @@ class ProtocolTests(unittest.TestCase):
 
 
 class PublicEntrypointTests(unittest.TestCase):
-    def test_training_common_contains_only_training_modules(self):
-        root=Path(__file__).resolve().parents[1]
-        self.assertFalse((root/'_training').exists())
-        self.assertFalse((root/'share').exists())
-        self.assertEqual({p.name for p in (root/'train/common').glob('*.py')},{'corpus_preparation.py','distributed_training.py'})
-        for stage in ['preprocessing','train']:
-            text=(root/'train'/(stage+'.py')).read_text()
-            self.assertNotIn('baseline.',text)
-            self.assertIn('train.common',text)
-        for method in ['vanilla','colmlm','kllm']:
-            for stage in ['prepare_corpus','train_model']:
-                self.assertTrue((root/'baseline'/method/(stage+'.py')).is_file())
+    def test_fcp_entrypoints_are_complete_without_baseline_imports(self):
+        """Check the ownership boundary. Inputs: public source tree. Outputs: complete FCP and separate baseline adapters."""
+        root = Path(__file__).resolve().parents[1]
+        self.assertFalse((root / 'train/common').exists())
+        self.assertEqual({p.name for p in (root / 'baseline/common').glob('*.py')},
+                         {'corpus_preparation.py', 'distributed_training.py'})
+        for stage in ['preprocessing', 'train']:
+            text = (root / 'train' / (stage + '.py')).read_text()
+            self.assertNotIn('baseline.', text)
+            self.assertNotIn('train.common', text)
+        self.assertIn('def prepare_training_shard(', (root/'train/preprocessing.py').read_text())
+        self.assertIn('def train_distributed_model(', (root/'train/train.py').read_text())
+
+    def test_standalone_fcp_import_rejects_all_baseline_access(self):
+        """Import FCP with baseline imports blocked. Inputs: isolated subprocess. Outputs: successful native FCP registration setup."""
+        import subprocess
+        script = """import sys,importlib.abc,os
+class BlockBaselines(importlib.abc.MetaPathFinder):
+    def find_spec(self,fullname,path=None,target=None):
+        if fullname == 'baseline' or fullname.startswith('baseline.'):
+            raise RuntimeError('FCP accessed a baseline module')
+sys.meta_path.insert(0,BlockBaselines())
+for key in ['FCP_CORPUS_ADAPTER','FCP_STRUCTURAL_TOKENS','FCP_EXTRA_CODE_PATHS']:
+    os.environ.pop(key,None)
+from train import preprocessing,train
+assert set(preprocessing.FCP_SPECIAL_TOKENS).issubset(preprocessing.get_training_special_tokens())
+assert preprocessing.load_preprocessing_adapter('fcp') is preprocessing
+assert callable(train.train_distributed_model)
+"""
+        subprocess.run([sys.executable, '-B', '-c', script], cwd=Path(__file__).resolve().parents[1], check=True)
 
     def test_published_runtime_rejects_changed_source(self):
+        """Check immutable runtime binding. Inputs: a modified pinned file. Outputs: rejection."""
         import json,tempfile
         from unittest.mock import patch
-        from train.common import corpus_preparation as entrypoints
+        from train import preprocessing as entrypoints
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve();code=root/'train.py';code.write_text('original')
             manifest=root/'runtime.json'

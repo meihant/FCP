@@ -5,7 +5,8 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 if str(Path(__file__).resolve().parent) in sys.path:
     sys.path.remove(str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPOSITORY))
-from train.common import corpus_preparation as shared
+from train import preprocessing as shared
+from baseline.common.corpus_preparation import preprocess_baseline_corpus, download_annotation_shard
 from train.preprocessing import iter_source_chunks as iter_fcp_source_chunks
 
 def iter_source_chunks(shard_index, native_tokenizer):
@@ -31,6 +32,6 @@ def preprocess_vanilla_corpus():
 
 Inputs: No explicit arguments; use the configured runtime state.
 Outputs: No return value; apply the documented operation to the supplied state or output files."""
-    shared.preprocess_training_corpus('vanilla')
+    preprocess_baseline_corpus('vanilla')
 if __name__ == '__main__':
     preprocess_vanilla_corpus()

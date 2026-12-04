@@ -223,8 +223,10 @@ see [the extraction instructions](triples_extraction_pipeline/README.md).
 
 The [shared 8k training guide](TRAINING.md) covers download, original-document
 restoration, tokenization, packing, eight-GPU save/resume smoke and full training.
-Use `train/preprocessing.py` and `train/train.py` for FCP. Vanilla, Co-LMLM and KLLM
-use the same filenames in `baseline/vanilla/`, `baseline/colmlm/` and `baseline/kllm/`.
+Use the complete, standalone `train/preprocessing.py` and `train/train.py` workflows for FCP.
+Baseline-only adapters live in `baseline/common/` and reuse these FCP implementations. Vanilla, Co-LMLM and KLLM
+use `prepare_corpus.py` and `train_model.py` in their own method folders.
+Each method has its own tokenizer and packed corpus.
 FCP's two files contain the shared implementation; baseline entrypoints import
 them, so preprocessing and training logic is maintained once. The four methods use the same hyperparameters and source selection, with
 method-specific representations and Co-LMLM's additional contrastive objective.

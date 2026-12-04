@@ -9,10 +9,13 @@ Training entrypoints:
 | Co-LMLM | `baseline/colmlm/prepare_corpus.py` | `baseline/colmlm/train_model.py` |
 | KLLM | `baseline/kllm/prepare_corpus.py` | `baseline/kllm/train_model.py` |
 
-FCP workflows live in `train/preprocessing.py` and `train/train.py`. Training-only
-common functions live in `train/common/corpus_preparation.py` and
-`train/common/distributed_training.py`; each baseline owns its representation
-and objective. Co-LMLM is referenced as a pinned external dependency.
+FCP's complete workflows live in `train/preprocessing.py` and `train/train.py`,
+without importing `baseline/`. Baseline-only adapters in `baseline/common/` reuse
+those functions. Each method owns its tokenizer and corpus directory: FCP registers
+its four triple markers plus `<end>`, Vanilla adds `<end>`, and Co-LMLM/KLLM add
+only their own structural markers. Within one method, SmolLM2 model sizes reuse
+its exact tokenizer and packs; Gemma uses a separate native tokenizer.
+The training backend is referenced as a pinned external dependency.
 
 Use Python 3.12, a CUDA-compatible PyTorch/FlashAttention build, and conda:
 
@@ -36,7 +39,7 @@ export FCP_COLMLM_SRC="$FCP_WORK_DIR/dependencies/Co-LMLM/src"
 From the repository root, choose the entrypoint for your method:
 
 ```bash
-python train/preprocessing.py --output-dir "$FCP_WORK_DIR/fcp" --shards 0,1 --limit 10000 --workers 2
+python train/preprocessing.py --output-dir "$FCP_WORK_DIR/fcp" --limit 64 --workers 96
 # Eight GPU processes; first save, then resume the smoke checkpoint.
 torchrun --standalone --nproc_per_node=8 train/train.py --data-dir "$FCP_WORK_DIR/fcp" --checkpoint-root "$FCP_WORK_DIR/checkpoints" --smoke --stop-step 1
 torchrun --standalone --nproc_per_node=8 train/train.py --data-dir "$FCP_WORK_DIR/fcp" --checkpoint-root "$FCP_WORK_DIR/checkpoints" --smoke
@@ -48,7 +51,7 @@ For two four-GPU nodes use torchrun `--nnodes=2 --nproc_per_node=4` and matching
 rendezvous settings. Full training is blocked until the same eight-GPU entrypoint
 passes save/resume smoke. `--check-imports` is only CPU preflight, not GPU smoke.
 `--architecture-config /models/SmolLM2-135M/config.json` selects a different model
-size while reusing the exact tokenizer and packs. Existing shared matched corpora
+size while reusing that method's exact tokenizer and packs. Existing matched corpora
 can supply a JSON `--runtime-config`: data/checkpoint roots, common hyperparameters,
 expected data/training identities and pinned public file hashes. Changed public
 code is rejected before training. Cluster schedulers only launch these entrypoints;
