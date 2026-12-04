@@ -165,3 +165,21 @@ and file I/O. FCP includes fresh extraction; Co-LMLM includes fresh index
 construction and native Hugging Face lookup decoding. The other answer models
 use vLLM. KLLM and FCP use separate GPUs for preprocessing and answers; Vanilla
 and Co-LMLM use one GPU. These backend/resource differences are recorded.
+
+To evaluate FCP-360M on the four Faithfulness datasets through the same interface:
+
+```bash
+python inference.py --config assets.json --out faithfulness_results \
+  --datasets counterfact zsre nq_swap faithfulnessqa \
+  --methods fcp --architectures smollm360m --revision <published-data-commit>
+```
+
+Use the same selection with `--collect` to report the four dataset scores and
+`faithfulness_macro_percent`. A partial group never receives a group macro score.
+The default selection remains the six Groundedness datasets.
+
+For an explicitly approved rerun of the unchanged FCP pipeline, `--skip-smoke`
+skips the repeated GPU smoke, resume probe, warmup and greedy-repeat preflight.
+Data/model identity checks, generation output validation and scoring remain active.
+The receipt records `smoke_skipped: true` and `smoke_passed: false`; this is not
+a new GPU validation result. Other runs keep their existing smoke checks.

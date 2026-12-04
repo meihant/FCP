@@ -1,4 +1,4 @@
-"""Run shared preparation, generation and scoring for the Groundedness matrix."""
+"""Run shared preparation, generation and scoring for Groundedness and Faithfulness evaluations."""
 from __future__ import annotations
 
 import argparse
@@ -10,12 +10,13 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from eval.share import EVALUATION_ROOT, get_evaluation_code_identity, hash_file, read_json, write_json
-from eval.factoid_qa_eval.prepare_dataset import add_hub_arguments, load_benchmark_arguments
+from eval.factoid_qa_eval.prepare_dataset import add_hub_arguments, load_benchmark_arguments, TASKS
 from eval.generation import add_fcp_arguments, fcp_pipeline_options
 
 ARCHITECTURES = ('smollm360m', 'smollm135m', 'smollm17b', 'gemma1b')
 METHODS = ('vanilla', 'kllm', 'colmlm', 'fcp')
 GROUNDEDNESS = tuple(read_json(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json')['groundedness'])
+FAITHFULNESS = tuple(read_json(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json')['faithfulness'])
 
 
 def benchmark_cells(datasets=GROUNDEDNESS, architectures=ARCHITECTURES, methods=METHODS):
@@ -75,6 +76,8 @@ def run_benchmark_dataset(args, config, dataset):
     identity = dict(code=get_evaluation_code_identity(), config=config, data=receipt,
                     max_answer_tokens=32,
                     reuse_triples=getattr(args, 'reuse_triples', True))
+    if getattr(args, 'skip_smoke', False):
+        identity['smoke_policy'] = 'skipped_by_request'
     identity['pipeline_options'] = fcp_pipeline_options(args)
     identity['fcp_engine'] = args.engine
     identity['triple_cache'] = str(args.triple_cache) if args.triple_cache else None
@@ -115,21 +118,25 @@ def run_benchmark_dataset(args, config, dataset):
                         command += ['--' + name.replace('_', '-'), str(value)]
                 if method == 'colmlm':
                     command += ['--vendor-src', config['vendor_src'], '--annotator-model', config['annotator_model']]
+                if getattr(args, 'skip_smoke', False):
+                    command += ['--skip-smoke']
                 if args.plan:
                     subprocess.run(command + ['--plan'], check=True)
                     continue
-                # Generation itself enforces actual GPU smoke, identical resume, then full decoding/scoring.
                 run_recorded_stage(command, output)
                 score = read_json(output / 'score.json')
-                smoke = read_json(output / 'smoke/SMOKE_PASSED.json')
-                if not smoke['passed'] or smoke['identity'] != read_json(output / 'run_identity.json'):
-                    raise ValueError('Missing matching GPU smoke')
+                skipped = getattr(args, 'skip_smoke', False)
+                gate_path = output / ('SMOKE_SKIPPED.json' if skipped else 'smoke/SMOKE_PASSED.json')
+                gate = read_json(gate_path)
+                valid_gate = gate.get('skipped') is True if skipped else gate.get('passed') is True
+                if not valid_gate or gate['identity'] != read_json(output / 'run_identity.json'):
+                    raise ValueError('Missing matching smoke policy receipt')
                 if score['smoke'] or score['n'] != len(public) or score['data'] != receipt:
                     raise ValueError('Scored a different benchmark population')
                 if score['predictions_sha256'] != hash_file(output / 'predictions.jsonl'):
                     raise ValueError('Prediction checksum mismatch')
                 write_json(output / 'CELL_COMPLETE.json', dict(passed=True, dataset=dataset, architecture=architecture,
-                           method=method, score=score, identity=identity, smoke_passed=True))
+                           method=method, score=score, identity=identity, smoke_passed=not skipped, smoke_skipped=skipped))
 
 
 def collect_benchmark_scores(args):
@@ -150,17 +157,23 @@ def collect_benchmark_scores(args):
         if item['score']['predictions_sha256'] != hash_file(output / 'predictions.jsonl'):
             raise ValueError('Predictions changed after scoring')
         cells.append(item)
-    means = {}
-    if not missing and set(args.datasets) == set(GROUNDEDNESS):
+    means = {'groundedness': {}, 'faithfulness': {}}
+    if not missing:
         sources = {(x['score']['data']['repo_id'], x['score']['data']['revision'], x['score']['data']['prefix']) for x in cells}
         if len(sources) != 1:
             raise ValueError('Mixed benchmark releases')
-        for architecture in args.architectures:
-            means[architecture] = {method: sum(x['score']['alias_hit_percent'] for x in cells
-                                      if x['architecture'] == architecture and x['method'] == method) / len(GROUNDEDNESS)
-                                   for method in args.methods}
+        for group, datasets in (('groundedness', GROUNDEDNESS), ('faithfulness', FAITHFULNESS)):
+            if not set(datasets).issubset(args.datasets):
+                continue
+            for architecture in args.architectures:
+                means[group][architecture] = {
+                    method: sum(x['score']['alias_hit_percent'] for x in cells
+                                if x['dataset'] in datasets and x['architecture'] == architecture
+                                and x['method'] == method) / len(datasets)
+                    for method in args.methods}
     summary = dict(complete=not missing, completed=len(cells), expected=len(cells)+len(missing),
-                   groundedness_macro_percent=means, cells=cells, missing=missing)
+                   groundedness_macro_percent=means['groundedness'],
+                   faithfulness_macro_percent=means['faithfulness'], cells=cells, missing=missing)
     write_json(args.out / 'summary.json', summary)
     return summary
 
@@ -170,12 +183,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, required=True, help='JSON: models[architecture][method], extractor, ner_model, vendor_src, annotator_model')
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--datasets', nargs='+', choices=GROUNDEDNESS, default=list(GROUNDEDNESS))
+    parser.add_argument('--datasets', nargs='+', choices=TASKS, default=list(GROUNDEDNESS))
     parser.add_argument('--architectures', nargs='+', choices=ARCHITECTURES, default=list(ARCHITECTURES))
     parser.add_argument('--methods', nargs='+', choices=METHODS, default=list(METHODS))
     parser.add_argument('--reuse-triples', action=argparse.BooleanOptionalAction, default=True,
                         help='Default: share cached FCP triples; disable only for fresh-extraction runs')
     parser.add_argument('--collect', action='store_true')
+    parser.add_argument('--skip-smoke', action='store_true', help='Explicitly skip repeated FCP GPU smoke and preflight; record the skip without claiming a pass')
     parser.add_argument('--speed', action='store_true', help='Serial batch-one end-to-end full-NQ timing; requires no-reuse-triples')
     parser.add_argument('--engine', choices=['vllm', 'hf'], default='vllm', help='FCP answer engine')
     add_fcp_arguments(parser)
@@ -184,6 +198,8 @@ def main(argv=None):
     for names in (args.datasets, args.architectures, args.methods):
         if len(names) != len(set(names)):
             parser.error('Duplicate matrix entries')
+    if args.skip_smoke and (args.methods != ['fcp'] or args.speed):
+        parser.error('--skip-smoke currently applies to FCP evaluation only')
     if args.speed:
         from eval.speed_benchmark import run_speed
         run_speed(args)

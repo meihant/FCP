@@ -851,7 +851,7 @@ def generate_fcp_predictions(args, task, source_rows):
 
     Full online runs submit all outstanding records to the continuous pipeline.
     Cached runs retain the configured answer batching. The outer entrypoint gates
-    this function on actual GPU smoke and verifies an identical completed resume.
+    this function on actual GPU smoke unless explicitly skipped by the caller.
     """
     from eval.triple_cache import load_cached_triples, save_cached_triples
     if validate_prediction_resume(args, task, 'fcp'):
@@ -866,23 +866,26 @@ def generate_fcp_predictions(args, task, source_rows):
             extractor_model=args.extractor, reuse_triples=args.reuse_triples,
             **fcp_pipeline_options(args)) as pipeline:
         # Warm both real models on representative evidence before measuring.
-        ordered = sorted(rows, key=lambda row: len(row['context']))
-        count = min(32, len(rows))
-        stress = [ordered[round(i * (len(ordered)-1) / max(1, count-1))] for i in range(count)]
-        warm = pipeline.generate_batch(stress, max_new_tokens=32, return_details=True)
-        if len(warm) != len(stress) or not any(p['generated_text'].strip() for p in warm):
-            raise ValueError('FCP warmup produced no complete answers')
-        # Test deterministic answer decoding with the warmup's fixed triples, so
-        # stochastic extraction is not mistaken for a decoder parity failure.
-        fixed = [dict(row, triples=answer['triples']) for row, answer in zip(stress, warm)]
-        prepared = pipeline._prepare_rows(fixed, 32)
-        first = pipeline._generate_rows(prepared, 32)
-        second = pipeline._generate_rows(prepared, 32)
-        if [p['generated_token_ids'] for p in first] != [p['generated_token_ids'] for p in second]:
-            raise ValueError('FCP greedy answer repeat changed tokens')
-        write_json(args.out / 'preflight.json', dict(passed=True, backend=args.backend,
-                   batch=args.batch_size, resource_plan=plan, greedy_batch_repeat=True,
-                   software=get_runtime_versions(query_device=False)))
+        if not getattr(args, 'skip_smoke', False):
+            ordered = sorted(rows, key=lambda row: len(row['context']))
+            count = min(32, len(rows))
+            stress = [ordered[round(i * (len(ordered)-1) / max(1, count-1))] for i in range(count)]
+            warm = pipeline.generate_batch(stress, max_new_tokens=32, return_details=True)
+            if len(warm) != len(stress) or not any(p['generated_text'].strip() for p in warm):
+                raise ValueError('FCP warmup produced no complete answers')
+            # Test deterministic answer decoding with the warmup's fixed triples, so
+            # stochastic extraction is not mistaken for a decoder parity failure.
+            fixed = [dict(row, triples=answer['triples']) for row, answer in zip(stress, warm)]
+            prepared = pipeline._prepare_rows(fixed, 32)
+            first = pipeline._generate_rows(prepared, 32)
+            second = pipeline._generate_rows(prepared, 32)
+            if [p['generated_token_ids'] for p in first] != [p['generated_token_ids'] for p in second]:
+                raise ValueError('FCP greedy answer repeat changed tokens')
+            write_json(args.out / 'preflight.json', dict(passed=True, backend=args.backend,
+                       batch=args.batch_size, resource_plan=plan, greedy_batch_repeat=True,
+                       software=get_runtime_versions(query_device=False)))
+        else:
+            write_json(args.out / 'preflight.json', dict(skipped=True, reason='explicit --skip-smoke', backend=args.backend, resource_plan=plan))
         if args.backend == 'hf':
             import torch
             torch.cuda.synchronize()
@@ -937,6 +940,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     p.add_argument('--extractor', type=Path)
     p.add_argument('--chunk-tokenizer', type=Path)
     p.add_argument('--ner-model')
+    p.add_argument('--skip-smoke', action='store_true', help='Explicitly skip repeated FCP GPU smoke/preflight; input validation and scoring remain enabled')
     p.add_argument('--smoke', action='store_true', help='32 length-stratified real rows, same batch and runtime')
     add_fcp_arguments(p)
     add_hub_arguments(p)
@@ -948,6 +952,8 @@ def generate_benchmark_answers(argv=None):
 Inputs: argv
 Outputs: No return value; apply the documented operation to the supplied state or output files."""
     args = build_generation_parser().parse_args(argv)
+    if args.skip_smoke and (args.smoke or args.method != 'fcp'):
+        raise ValueError('--skip-smoke applies to full FCP evaluation only')
     args.backend = args.backend or ('vllm' if args.method == 'fcp' else 'hf')
     if args.backend == 'vllm' and args.method != 'fcp':
         raise ValueError('--backend vllm currently applies to FCP only')
@@ -971,6 +977,8 @@ Outputs: No return value; apply the documented operation to the supplied state o
         print(json.dumps(dict(required_gpus=1, method=args.method)))
         return
     identity = dict(data=receipt, code=get_evaluation_code_identity(), checkpoint=get_model_identity(args.checkpoint), method=args.method, backend=args.backend, architecture=args.architecture, batch=32, max_answer_tokens=32, prompt_policy='context_completion_context_index_v1' if args.method == 'colmlm' else args.method)
+    if args.skip_smoke:
+        identity['smoke_policy'] = 'skipped_by_request'
     if args.method == 'colmlm':
         identity['annotator'] = get_model_identity(args.annotator_model)
         identity['vendor'] = {str(p.relative_to(args.vendor_src)): hash_file(p) for p in sorted(args.vendor_src.rglob('*.py'))}
@@ -993,7 +1001,9 @@ Outputs: No return value; apply the documented operation to the supplied state o
         if identity_file.exists() and read_json(identity_file) != identity:
             raise ValueError('Inputs, code or model changed: use a new output directory')
         write_json(identity_file, identity)
-        if not args.smoke:
+        if args.skip_smoke:
+            write_json(args.out / 'SMOKE_SKIPPED.json', dict(skipped=True, reason='explicit --skip-smoke', identity=identity))
+        if not args.smoke and not args.skip_smoke:
             smoke = args.out / 'smoke'
             cmd = [sys.executable, str(Path(__file__).resolve())]
             for key in ('dataset', 'method', 'backend', 'architecture', 'checkpoint', 'vendor_src', 'annotator_model', 'representations', 'extractor', 'chunk_tokenizer', 'ner_model', 'repo_id', 'repo_type', 'prefix', 'cache_dir'):
