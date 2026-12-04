@@ -137,10 +137,10 @@ class QueryGuidedTripleExtractor:
         if hashlib.sha256(self.chunk_tokenizer.read_bytes()).hexdigest() != expected:
             raise ValueError('Extractor tokenizer does not match the registered Qwen3-8B chunk policy')
 
-    def load_resident(self, *, batch_size=64, gpu_memory_utilization=0.60):
+    def load_resident(self, *, batch_size=64, gpu_memory_utilization=0.90, device=None):
         """Load one reusable extraction engine for the FCPPipeline worker.
 
-        Inputs: maximum extraction batch and fraction of total GPU memory.
+        Inputs: maximum batch, memory fraction, and optional index within visible GPUs.
         Outputs: this extractor with a resident engine and the registered tokenizer.
         """
         from tokenizers import Tokenizer
@@ -151,11 +151,13 @@ class QueryGuidedTripleExtractor:
         self.chunker.no_padding()
         self.chunker.no_truncation()
         self.tokenizer = AutoTokenizer.from_pretrained(self.model, local_files_only=True)
-        self.engine = LLM(model=str(self.model), dtype='bfloat16', seed=42,
-                          max_model_len=8192, max_num_seqs=batch_size,
-                          max_num_batched_tokens=8192,
-                          gpu_memory_utilization=gpu_memory_utilization,
-                          enable_prefix_caching=True, enable_chunked_prefill=True)
+        from eval.device_placement import select_cuda_device
+        with select_cuda_device(device):
+            self.engine = LLM(model=str(self.model), dtype='bfloat16', seed=42,
+                              max_model_len=8192, max_num_seqs=batch_size,
+                              max_num_batched_tokens=8192,
+                              gpu_memory_utilization=gpu_memory_utilization,
+                              enable_prefix_caching=True, enable_chunked_prefill=True)
         return self
 
     def extract_batch(self, rows):

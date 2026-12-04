@@ -1,8 +1,9 @@
-"""Validate the resident two-stage FCP pipeline on actual evidence and one GPU."""
+"""Validate the resident two-stage FCP pipeline on actual evidence and explicit GPU placement."""
 import argparse
 import asyncio
 import importlib.metadata
 import json
+import os
 from pathlib import Path
 import sys
 import threading
@@ -13,6 +14,14 @@ from eval.generation import FCPPipeline
 from eval.share import get_evaluation_code_identity, hash_file, read_json, write_json
 
 
+def inspect_worker_device(worker):
+    """Return device visibility from inside a real vLLM GPU worker, without model data."""
+    import torch
+    return dict(pid=os.getpid(), visible_devices=os.environ.get('CUDA_VISIBLE_DEVICES'),
+                device_name=torch.cuda.get_device_name(),
+                uuid=str(getattr(torch.cuda.get_device_properties(0), 'uuid', '')))
+
+
 def main():
     """Run 192 real rows with extraction64/answer128 and record output/VRAM/overlap checks."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -21,28 +30,54 @@ def main():
     parser.add_argument('--data', type=Path, required=True)
     parser.add_argument('--engine', choices=['vllm', 'hf'], default='vllm')
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--answer-device', type=int, default=1)
+    parser.add_argument('--extraction-device', type=int, default=0)
     args = parser.parse_args()
     original = read_json(args.data)
     ordered = sorted(original, key=lambda row: len(row['context']))
     chosen = [ordered[round(i * (len(ordered) - 1) / 191)] for i in range(192)]
     rows = [{key: row[key] for key in ('source_id', 'context', 'question', 'completion')}
             for row in chosen]
-    import torch
+    # NVML observes both cards without creating a competing parent CUDA context.
+    import pynvml
+    pynvml.nvmlInit()
+    visible = os.environ['CUDA_VISIBLE_DEVICES'].split(',')
+    handles = [(device, pynvml.nvmlDeviceGetHandleByUUID(device) if device.startswith('GPU-')
+                else pynvml.nvmlDeviceGetHandleByIndex(int(device))) for device in visible]
     memory = []
     stopped = threading.Event()
+    monitor_errors = []
+
+    def record_memory():
+        """Record free and total memory for every allocated GPU without CUDA initialization."""
+        for device, handle in handles:
+            info = pynvml.nvmlDeviceGetMemoryInfo(handle)
+            memory.append(dict(time=time.perf_counter(), device=device,
+                               free=info.free, total=info.total, used=info.used))
 
     def sample_memory():
-        """Sample free GPU memory while both resident stages process the evidence."""
-        while not stopped.wait(0.2):
-            free, total = torch.cuda.mem_get_info()
-            memory.append(dict(time=time.perf_counter(), free=free, total=total))
+        """Sample each allocated GPU while the two resident stages process evidence."""
+        try:
+            while not stopped.wait(0.2):
+                record_memory()
+        except Exception as exc:
+            monitor_errors.append(repr(exc))
 
     with FCPPipeline.from_pretrained(args.checkpoint, engine=args.engine,
             extractor_model=args.extractor, extraction_batch_size=64, batch_size=128,
-            extraction_memory_utilization=0.60,
-            **({'gpu_memory_utilization': 0.30} if args.engine == 'vllm' else {})) as pipeline:
-        free, total = torch.cuda.mem_get_info()
-        memory.append(dict(time=time.perf_counter(), free=free, total=total))
+            answer_device=args.answer_device, extraction_device=args.extraction_device,
+            extraction_memory_utilization=0.90,
+            **({'gpu_memory_utilization': 0.90} if args.engine == 'vllm' else {})) as pipeline:
+        placement = dict(extraction=pipeline.extractor.engine.collective_rpc(inspect_worker_device))
+        if args.engine == 'vllm':
+            placement['answer'] = pipeline.model.collective_rpc(inspect_worker_device)
+        else:
+            placement['answer'] = [dict(pid=os.getpid(), backend='hf', device=str(pipeline.model.device))]
+        for stage, device in (('extraction', args.extraction_device), ('answer', args.answer_device)):
+            if stage == 'extraction' or args.engine == 'vllm':
+                assert all(worker['visible_devices'] == visible[device] for worker in placement[stage]), placement
+        assert args.answer_device != args.extraction_device
+        record_memory()
         monitor = threading.Thread(target=sample_memory, daemon=True)
         monitor.start()
         start = time.perf_counter()
@@ -52,6 +87,7 @@ def main():
             stopped.set()
             monitor.join()
         elapsed = time.perf_counter() - start
+        assert not monitor_errors, monitor_errors
         trace = list(pipeline.last_run_trace)
         assert len(answers) == len(rows) == 192
         assert all(0 < len(answer['generated_token_ids']) <= 32 for answer in answers)
@@ -70,14 +106,19 @@ def main():
         assert pipeline(provided, return_details=True)['generated_token_ids']
     write_json(args.out, dict(passed=True, n=192, engine=args.engine,
         extraction_batch_size=64, answer_batch_size=128,
-        extraction_memory_utilization=0.60, answer_memory_utilization=0.30 if args.engine == 'vllm' else None,
+        extraction_memory_utilization=0.90, answer_memory_utilization=0.90 if args.engine == 'vllm' else None,
         extraction_budgets=[2048, 4096], answer_budget=32,
         elapsed_seconds=elapsed, overlapping_intervals=len(overlaps), trace=trace,
+        answer_device=args.answer_device, extraction_device=args.extraction_device, placement=placement,
+        memory_by_device={device: dict(peak_used_gib=max(s["used"] for s in memory if s["device"] == device) / 2**30,
+                                      min_free_gib=min(s["free"] for s in memory if s["device"] == device) / 2**30)
+                          for device in visible},
         min_free_fraction=min(sample['free'] / sample['total'] for sample in memory),
         memory=memory, answers=answers, source_ids=[row['source_id'] for row in rows],
         source_sha256=hash_file(args.data), code=get_evaluation_code_identity(),
         software={name: importlib.metadata.version(name) for name in ('torch', 'transformers', 'vllm')},
         scope='Actual 192-row two-stage GPU smoke; not full Groundedness evaluation'))
+    pynvml.nvmlShutdown()
     print('STAGE_GPU_SMOKE_PASSED', args.engine, elapsed, flush=True)
 
 

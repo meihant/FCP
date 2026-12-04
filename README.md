@@ -51,7 +51,7 @@ eval/fcp_demo.ipynb                 evidence, query and completion to answer
 
 ## Inference
 
-Use the [evaluation setup and demo](eval/README.md) on one CUDA GPU. Model files,
+Use the [evaluation setup and demo](eval/README.md) on two CUDA GPUs. Model files,
 caches and outputs live in a separate work directory. Training has its own
 [environment](TRAINING.md); do not install its pinned dependencies over vLLM.
 
@@ -78,9 +78,12 @@ with FCPPipeline.from_pretrained(
 
 In a notebook or async application, use `await pipeline.agenerate_batch(records)`
 instead; `await pipeline.agenerate(record)` handles one record. Both models stay
-resident in separate vLLM worker processes, with memory budgets of 60% for
-extraction and 30% for answering. GPU exclusivity must permit both processes;
-on an `EXCLUSIVE_PROCESS` GPU, configure NVIDIA MPS before starting Python.
+resident in separate vLLM worker processes, with memory budgets of 90% for
+extraction and 90% for answering, each relative to its assigned GPU. The two-stage defaults are
+`extraction_device=0, answer_device=1` on two GPUs; indices refer to the current
+`CUDA_VISIBLE_DEVICES` allocation. This does not require MPS. Sharing one
+exclusive-process GPU requires explicit smaller memory budgets and a separately
+configured MPS service.
 Python scripts must call the loader under `if __name__ == "__main__":`.
 These fractions are engine budgets, not isolated allocations. The queue holds at
 most two ready extraction batches. Extraction keeps the existing 2048-token

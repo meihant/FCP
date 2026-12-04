@@ -1,7 +1,7 @@
 # Evaluation
 
 Open [fcp_demo.ipynb](fcp_demo.ipynb), edit `evidence`, `query` and `completion`,
-then run all cells on one CUDA GPU. It uses the anonymous FCP-360M checkpoint and the shared extraction, fallback
+then run all cells on two CUDA GPUs. It uses the anonymous FCP-360M checkpoint and the shared extraction, fallback
 and 32-token vLLM decoder. Formal 20B runs record their own checkpoint identity.
 Model downloads and outputs default to `fcp-work` beside the clone.
 
@@ -61,9 +61,11 @@ macro means only for complete six-dataset comparisons from the same release.
 
 `FCPPipeline` in `eval/generation.py` is the only FCP inference interface. Supply
 `extractor_model` to run the two resident stages through a bounded queue. Defaults:
-Qwen3-8B extraction batch 64 / 60% GPU-memory budget; FCP answer batch 128 / 30%.
+Qwen3-8B extraction batch 64 / 90% GPU-memory budget; FCP answer batch 128 / 90%.
 The two engines use separate spawned worker processes to isolate vLLM global
-state. On exclusive-process GPUs, configure NVIDIA MPS before starting Python.
+state. The defaults `extraction_device=0, answer_device=1` assign separate GPUs within
+`CUDA_VISIBLE_DEVICES`, without MPS. Memory budgets apply to each assigned GPU.
+Sharing one exclusive-process GPU requires explicit smaller memory budgets and MPS.
 Scripts must guard the loader with `if __name__ == "__main__":`.
 Generation budgets remain 2048 then 4096 for extraction, and 32 for answers.
 Call `generate_batch(records)` in a script or `await agenerate_batch(records)`

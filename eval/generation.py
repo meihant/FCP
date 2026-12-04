@@ -2,6 +2,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from eval.device_placement import select_cuda_device
 from eval.share import EVALUATION_ROOT
 from eval.share import MAX_ANSWER_TOKENS
 from eval.share import activate_colmlm_dependency
@@ -50,11 +51,13 @@ class FCPPipeline:
     @classmethod
     def from_pretrained(cls, checkpoint, *, engine='vllm', async_mode=False,
                         batch_size=128, extractor_model=None, extraction_batch_size=64,
-                        extraction_memory_utilization=0.60, **engine_options):
+                        extraction_memory_utilization=0.90, answer_device=None,
+                        extraction_device=None, **engine_options):
         """Load a local checkpoint with vLLM, or the explicit HF reference backend.
 
         Inputs: checkpoint directory; optional async vLLM mode and engine options
-        such as gpu_memory_utilization, max_num_seqs or enforce_eager. Resolve Hub
+        such as gpu_memory_utilization, max_num_seqs or enforce_eager. Device indices
+        select GPUs within the current CUDA_VISIBLE_DEVICES allocation. Resolve Hub
         IDs with eval.share.resolve_model_directory before calling this method.
         Outputs: a reusable pipeline. Greedy BF16 decoding, seed 42, original
         tokenizer and the 4096-token evaluation window are fixed across engines.
@@ -66,8 +69,20 @@ class FCPPipeline:
         if extractor_model is not None and async_mode:
             raise ValueError('Two-stage concurrency uses resident workers, not async_mode')
         if extractor_model is not None:
+            if answer_device is None and extraction_device is None:
+                answer_device, extraction_device = 1, 0
+            if answer_device is None or extraction_device is None:
+                raise ValueError('Specify both stage devices, or leave both at the two-GPU defaults')
+            if answer_device == extraction_device and (extraction_memory_utilization
+                    + engine_options.get('gpu_memory_utilization', 0.90)) > 1:
+                raise ValueError('Combined memory budgets exceed one shared GPU')
+            # Validate allocation indices before loading either model.
+            with select_cuda_device(answer_device):
+                pass
+            with select_cuda_device(extraction_device):
+                pass
             # vLLM forward/graph state is process-global: isolate the two engines.
-            # Exclusive-process GPUs require an externally configured MPS service.
+            # On exclusive-process GPUs, place the stages on distinct devices.
             import os
             os.environ['VLLM_ENABLE_V1_MULTIPROCESSING'] = '1'
             os.environ['VLLM_WORKER_MULTIPROC_METHOD'] = 'spawn'
@@ -81,10 +96,13 @@ class FCPPipeline:
                 raise ValueError('Engine options apply only to vLLM')
             import torch
             torch.manual_seed(42)
-            model, tokenizer, eos_ids, _ = load_generation_model(checkpoint)
+            if answer_device is not None and torch.cuda.is_initialized():
+                raise RuntimeError('Select the HF answer device before initializing CUDA')
+            with select_cuda_device(answer_device):
+                model, tokenizer, eos_ids, _ = load_generation_model(checkpoint)
             pipeline = cls(model, tokenizer, eos_ids, backend=backend, batch_size=batch_size,
                            extraction_batch_size=extraction_batch_size)
-            return pipeline._load_extractor(extractor_model, extraction_memory_utilization)
+            return pipeline._load_extractor(extractor_model, extraction_memory_utilization, extraction_device)
         fixed = dict(model=str(checkpoint), tokenizer=str(checkpoint),
                      dtype='bfloat16', seed=42, max_model_len=4096,
                      generation_config='vllm', trust_remote_code=False)
@@ -104,28 +122,30 @@ class FCPPipeline:
                 eos_ids.update(value if isinstance(value, list) else [value])
         if not eos_ids:
             raise ValueError('Checkpoint has no EOS token')
-        options = dict(gpu_memory_utilization=0.30, max_num_seqs=batch_size,
+        options = dict(gpu_memory_utilization=0.90, max_num_seqs=batch_size,
                        enable_prefix_caching=False, async_scheduling=True)
         options.update(engine_options)
         options.update(fixed)
-        if async_mode:
-            from vllm.engine.arg_utils import AsyncEngineArgs
-            from vllm.v1.engine.async_llm import AsyncLLM
-            model = AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
-        else:
-            from vllm import LLM
-            model = LLM(**options)
+        with select_cuda_device(answer_device):
+            if async_mode:
+                from vllm.engine.arg_utils import AsyncEngineArgs
+                from vllm.v1.engine.async_llm import AsyncLLM
+                model = AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
+            else:
+                from vllm import LLM
+                model = LLM(**options)
         pipeline = cls(model, tokenizer, eos_ids, backend=backend, async_mode=async_mode,
                        batch_size=batch_size, extraction_batch_size=extraction_batch_size)
-        return pipeline._load_extractor(extractor_model, extraction_memory_utilization)
+        return pipeline._load_extractor(extractor_model, extraction_memory_utilization, extraction_device)
 
-    def _load_extractor(self, model, memory_fraction):
+    def _load_extractor(self, model, memory_fraction, device=None):
         """Attach the optional resident extractor; release the answer engine on failure."""
         if model is not None:
             from eval.query_guided_triple_extraction_pipeline import QueryGuidedTripleExtractor
             try:
                 self.extractor = QueryGuidedTripleExtractor(model).load_resident(
-                    batch_size=self.extraction_batch_size, gpu_memory_utilization=memory_fraction)
+                    batch_size=self.extraction_batch_size, gpu_memory_utilization=memory_fraction,
+                    device=device)
             except BaseException:
                 self.close()
                 raise

@@ -47,26 +47,58 @@ class EngineIsolation(unittest.TestCase):
             """Observe isolation at engine construction, not only after the loader returns."""
             self.assertEqual(os.environ['VLLM_ENABLE_V1_MULTIPROCESSING'], '1')
             self.assertEqual(os.environ['VLLM_WORKER_MULTIPROC_METHOD'], 'spawn')
-            self.assertEqual(options['gpu_memory_utilization'], 0.30)
+            self.assertEqual(options['gpu_memory_utilization'], 0.90)
             self.assertEqual(options['max_num_seqs'], 128)
+            self.assertEqual(os.environ['CUDA_VISIBLE_DEVICES'], 'GPU-answer')
             calls.append('answer')
             return object()
 
-        def attach_extractor(pipe, model, fraction):
-            """Check extraction inherits the same process isolation and 60% memory budget."""
+        def attach_extractor(pipe, model, fraction, device=None):
+            """Check extraction inherits the same process isolation and 90% memory budget."""
             self.assertEqual(os.environ['VLLM_ENABLE_V1_MULTIPROCESSING'], '1')
-            self.assertEqual(fraction, 0.60)
+            self.assertEqual(fraction, 0.90)
             self.assertEqual(pipe.extraction_batch_size, 64)
+            self.assertEqual(device, 0)
+            self.assertEqual(os.environ['CUDA_VISIBLE_DEVICES'], 'GPU-extract,GPU-answer')
             calls.append('extractor')
             return pipe
 
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
-                'VLLM_ENABLE_V1_MULTIPROCESSING': '0', 'VLLM_WORKER_MULTIPROC_METHOD': 'fork'}), \
+                'VLLM_ENABLE_V1_MULTIPROCESSING': '0', 'VLLM_WORKER_MULTIPROC_METHOD': 'fork',
+                'CUDA_VISIBLE_DEVICES': 'GPU-extract,GPU-answer'}), \
                 patch.dict(sys.modules, {'vllm': types.SimpleNamespace(LLM=build_engine),
                                          'transformers': fake_transformers}), \
                 patch.object(FCPPipeline, '_load_extractor', attach_extractor):
-            FCPPipeline.from_pretrained(directory, extractor_model=directory)
+            FCPPipeline.from_pretrained(directory, extractor_model=directory,
+                                        answer_device=1, extraction_device=0)
         self.assertEqual(calls, ['answer', 'extractor'])
+
+
+    def test_device_selection_restores_allocation_on_failure(self):
+        """Preserve Slurm GPU assignments and restore them after failed initialization."""
+        from eval.device_placement import select_cuda_device
+        with patch.dict(os.environ, {'CUDA_VISIBLE_DEVICES': 'GPU-a,GPU-b'}):
+            with self.assertRaisesRegex(RuntimeError, 'engine failed'):
+                with select_cuda_device(1) as selected:
+                    self.assertEqual(selected, 'GPU-b')
+                    self.assertEqual(os.environ['CUDA_VISIBLE_DEVICES'], 'GPU-b')
+                    raise RuntimeError('engine failed')
+            self.assertEqual(os.environ['CUDA_VISIBLE_DEVICES'], 'GPU-a,GPU-b')
+            for bad in (2, -1, True, '1'):
+                with self.assertRaises(ValueError):
+                    with select_cuda_device(bad):
+                        self.fail('An invalid device must be rejected')
+            self.assertEqual(os.environ['CUDA_VISIBLE_DEVICES'], 'GPU-a,GPU-b')
+
+
+    def test_two_gpu_defaults_reject_insufficient_allocation(self):
+        """Reject a missing second GPU or overlapping 90% budgets before loading models."""
+        with patch.dict(os.environ, {'CUDA_VISIBLE_DEVICES': 'GPU-only'}):
+            with self.assertRaisesRegex(ValueError, 'outside CUDA_VISIBLE_DEVICES'):
+                FCPPipeline.from_pretrained('/unused', extractor_model='/unused')
+            with self.assertRaisesRegex(ValueError, 'Combined memory budgets'):
+                FCPPipeline.from_pretrained('/unused', extractor_model='/unused',
+                                            answer_device=0, extraction_device=0)
 
 
 class StagePipeline(unittest.IsolatedAsyncioTestCase):
