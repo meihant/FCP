@@ -1,5 +1,9 @@
 """Verify extraction/answer overlap, bounded batches and failure cleanup on CPU."""
 import asyncio
+import os
+import sys
+import tempfile
+import types
 import time
 import unittest
 from unittest.mock import patch
@@ -25,6 +29,44 @@ class Extractor:
 
     def close(self):
         """Release no resources in this CPU fixture."""
+
+
+class EngineIsolation(unittest.TestCase):
+    """Require process isolation before either real vLLM engine can initialize."""
+
+    def test_stage_engines_use_spawned_workers(self):
+        """Override inherited in-process mode before constructing the answer/extractor engines."""
+        calls = []
+        tokenizer = Tokenizer()
+        tokenizer.eos_token_id = 0
+        fake_transformers = types.SimpleNamespace(
+            AutoTokenizer=types.SimpleNamespace(from_pretrained=lambda *a, **k: tokenizer),
+            AutoConfig=types.SimpleNamespace(from_pretrained=lambda *a, **k: types.SimpleNamespace(eos_token_id=0)))
+
+        def build_engine(**options):
+            """Observe isolation at engine construction, not only after the loader returns."""
+            self.assertEqual(os.environ['VLLM_ENABLE_V1_MULTIPROCESSING'], '1')
+            self.assertEqual(os.environ['VLLM_WORKER_MULTIPROC_METHOD'], 'spawn')
+            self.assertEqual(options['gpu_memory_utilization'], 0.30)
+            self.assertEqual(options['max_num_seqs'], 128)
+            calls.append('answer')
+            return object()
+
+        def attach_extractor(pipe, model, fraction):
+            """Check extraction inherits the same process isolation and 60% memory budget."""
+            self.assertEqual(os.environ['VLLM_ENABLE_V1_MULTIPROCESSING'], '1')
+            self.assertEqual(fraction, 0.60)
+            self.assertEqual(pipe.extraction_batch_size, 64)
+            calls.append('extractor')
+            return pipe
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+                'VLLM_ENABLE_V1_MULTIPROCESSING': '0', 'VLLM_WORKER_MULTIPROC_METHOD': 'fork'}), \
+                patch.dict(sys.modules, {'vllm': types.SimpleNamespace(LLM=build_engine),
+                                         'transformers': fake_transformers}), \
+                patch.object(FCPPipeline, '_load_extractor', attach_extractor):
+            FCPPipeline.from_pretrained(directory, extractor_model=directory)
+        self.assertEqual(calls, ['answer', 'extractor'])
 
 
 class StagePipeline(unittest.IsolatedAsyncioTestCase):

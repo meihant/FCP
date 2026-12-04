@@ -62,6 +62,9 @@ macro means only for complete six-dataset comparisons from the same release.
 `FCPPipeline` in `eval/generation.py` is the only FCP inference interface. Supply
 `extractor_model` to run the two resident stages through a bounded queue. Defaults:
 Qwen3-8B extraction batch 64 / 60% GPU-memory budget; FCP answer batch 128 / 30%.
+The two engines use separate spawned worker processes to isolate vLLM global
+state. On exclusive-process GPUs, configure NVIDIA MPS before starting Python.
+Scripts must guard the loader with `if __name__ == "__main__":`.
 Generation budgets remain 2048 then 4096 for extraction, and 32 for answers.
 Call `generate_batch(records)` in a script or `await agenerate_batch(records)`
 in an existing event loop. Both return answers in input order. See the root

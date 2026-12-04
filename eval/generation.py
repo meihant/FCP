@@ -66,9 +66,11 @@ class FCPPipeline:
         if extractor_model is not None and async_mode:
             raise ValueError('Two-stage concurrency uses resident workers, not async_mode')
         if extractor_model is not None:
-            # Keep both CUDA models in one process, including exclusive-process GPUs.
+            # vLLM forward/graph state is process-global: isolate the two engines.
+            # Exclusive-process GPUs require an externally configured MPS service.
             import os
-            os.environ['VLLM_ENABLE_V1_MULTIPROCESSING'] = '0'
+            os.environ['VLLM_ENABLE_V1_MULTIPROCESSING'] = '1'
+            os.environ['VLLM_WORKER_MULTIPROC_METHOD'] = 'spawn'
         if backend not in {'vllm', 'hf'} or (async_mode and backend != 'vllm'):
             raise ValueError('Choose vllm or hf; async_mode requires vllm')
         checkpoint = Path(checkpoint).expanduser().resolve()

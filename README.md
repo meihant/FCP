@@ -78,7 +78,10 @@ with FCPPipeline.from_pretrained(
 
 In a notebook or async application, use `await pipeline.agenerate_batch(records)`
 instead; `await pipeline.agenerate(record)` handles one record. Both models stay
-resident, with vLLM memory budgets of 60% for extraction and 30% for answering.
+resident in separate vLLM worker processes, with memory budgets of 60% for
+extraction and 30% for answering. GPU exclusivity must permit both processes;
+on an `EXCLUSIVE_PROCESS` GPU, configure NVIDIA MPS before starting Python.
+Python scripts must call the loader under `if __name__ == "__main__":`.
 These fractions are engine budgets, not isolated allocations. The queue holds at
 most two ready extraction batches. Extraction keeps the existing 2048-token
 budget and 4096-token retry; answers remain capped at 32 tokens.
