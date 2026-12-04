@@ -385,12 +385,60 @@ Inputs: name, digest
 Outputs: Return the computed result; invalid inputs raise an exception."""
     return download_verified_file(f'https://huggingface.co/{ARCHIVE}/resolve/{REVISION}/{name}', ROOT / 'archive' / name, digest)
 
+def get_training_special_tokens():
+    """List structural tokens required by the shared training tokenizer.
+
+    Inputs: none; method adapters provide their structural token spellings.
+    Outputs: ordered unique token strings, retaining existing shared ID order.
+    """
+    from train.preprocessing import FCP_SPECIAL_TOKENS
+    from baseline.kllm.prepare_corpus import KLLM_SPECIAL_TOKENS
+    tokens = ['<end>', '<FACT>', '</FACT>', '<FACT-q>', '<|im_start|>', '<|im_end|>']
+    return list(dict.fromkeys(tokens + list(KLLM_SPECIAL_TOKENS) + list(FCP_SPECIAL_TOKENS)))
+
+
+def validate_training_special_tokens(tokenizer):
+    """Reject tokenizers that split or omit required structural markers.
+
+    Inputs: loaded training tokenizer; it is never modified by validation.
+    Outputs: marker-to-ID mapping; raise before preprocessing/training on invalid assets.
+    """
+    vocabulary = tokenizer.get_vocab()
+    specials = set(tokenizer.all_special_tokens)
+    identities = {}
+    for marker in get_training_special_tokens():
+        token_id = vocabulary.get(marker)
+        if (token_id is None or marker not in specials
+                or tokenizer.encode(marker, add_special_tokens=False) != [token_id]):
+            raise ValueError(f'Training marker {marker!r} must be one registered special token; '
+                             'build a new tokenizer and regenerate the corpus before training')
+        identities[marker] = token_id
+    if len(set(identities.values())) != len(identities):
+        raise ValueError('Training structural markers must have distinct token IDs')
+    return identities
+
+
+def register_training_special_tokens(tokenizer):
+    """Append missing structural tokens while preserving all existing token IDs.
+
+    Inputs: native or previously expanded tokenizer to configure in memory.
+    Outputs: validated marker-to-ID mapping; caller saves into a new corpus directory.
+    """
+    before = tokenizer.get_vocab()
+    existing = list(getattr(tokenizer, 'additional_special_tokens', None) or tokenizer.all_special_tokens)
+    tokens = list(dict.fromkeys(existing + get_training_special_tokens()))
+    tokenizer.add_special_tokens({'additional_special_tokens': tokens})
+    after = tokenizer.get_vocab()
+    if any(after.get(token) != token_id for token, token_id in before.items()):
+        raise ValueError('Registering training tokens must preserve existing vocabulary IDs')
+    return validate_training_special_tokens(tokenizer)
+
+
 def initialize_training_assets(tokenizer_model=None):
     """Initialize training assets.
 
 Inputs: optional target tokenizer Hub ID or local directory; source counting remains SmolLM2.
 Outputs: verified source manifests, target tokenizer, architecture and protocol files."""
-    from baseline.kllm.prepare_corpus import KLLM_SPECIAL_TOKENS
     for name in ['FCP-20B/readable/manifest.json', 'FCP-20B/source2b/source_READY.json', 'Co-LMLM-20B/manifest.json', 'KLLM-20B/manifest.json']:
         download_archive_file('datasets/' + name)
     native = ROOT / 'native'
@@ -404,7 +452,7 @@ Outputs: verified source manifests, target tokenizer, architecture and protocol 
     target = tokenizer_model or str(native)
     tok = AutoTokenizer.from_pretrained(target)
     base_tokenizer_sha256 = hashlib.sha256(tok.backend_tokenizer.to_str().encode()).hexdigest()
-    tok.add_special_tokens({'additional_special_tokens': ['<end>', '<FACT>', '</FACT>', '<FACT-q>', '<|im_start|>', '<|im_end|>'] + list(KLLM_SPECIAL_TOKENS)})
+    register_training_special_tokens(tok)
     tok.eos_token = '<end>'
     if not tokenizer_model:
         tok.pad_token = '<|endoftext|>'
@@ -953,6 +1001,8 @@ Outputs: No return value; write packed shards and integrity receipts under the c
     if args.stage in ['all', 'download']:
         if not (ROOT / 'protocol.json').exists():
             initialize_training_assets(args.tokenizer_model)
+    from transformers import AutoTokenizer
+    validate_training_special_tokens(AutoTokenizer.from_pretrained(ROOT / 'tokenizer', local_files_only=True))
     budget = read_json(ROOT / 'archive/datasets/FCP-20B/source2b/source_READY.json')
     full = [s['shard'] for s in budget['shards'] if s['start_row'] < budget['rows']]
     indices = [int(x) for x in args.shards.split(',')] if args.shards else full

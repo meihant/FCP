@@ -134,6 +134,7 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
         out = preprocessing.CHECKPOINTS / variant / a.method if variant else preprocessing.CHECKPOINTS / a.method
     cfg, rawcfg = build_training_configuration(a.method, data['total_steps'], out, architecture)
     tok = AutoTokenizer.from_pretrained(preprocessing.ROOT / 'tokenizer', local_files_only=True)
+    preprocessing.validate_training_special_tokens(tok)
     ck = out / 'recovery'
     resume = (ck / 'READY.json').exists()
     model_type = AutoConfig.from_pretrained(str(architecture or preprocessing.ROOT / 'architecture')).model_type

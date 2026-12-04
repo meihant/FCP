@@ -7,6 +7,8 @@ if str(Path(__file__).resolve().parent) in sys.path:
 sys.path.insert(0, str(REPOSITORY))
 from train.common import corpus_preparation as shared
 
+FCP_SPECIAL_TOKENS = ('[Start]', '[Mid-SR]', '[Mid-RO]', '[End]')
+
 def normalize_facts(facts: str) -> str:
     """Normalize facts.
 

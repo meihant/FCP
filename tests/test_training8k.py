@@ -6,6 +6,55 @@ from train.common.corpus_preparation import *
 from baseline.colmlm.prepare_corpus import restore_colmlm, FACT
 from baseline.kllm.prepare_corpus import restore_kllm, recover_kllm_spans
 
+class StructuralTokenizerTests(unittest.TestCase):
+    def make_training_tokenizer(self):
+        """Create a local tokenizer fixture. Inputs: none. Outputs: fast tokenizer with existing IDs."""
+        from tokenizers import Tokenizer
+        from tokenizers.models import WordLevel
+        from tokenizers.pre_tokenizers import Whitespace
+        from transformers import PreTrainedTokenizerFast
+        backend = Tokenizer(WordLevel({'[UNK]': 0, 'Alice': 1, 'Paris': 2}, unk_token='[UNK]'))
+        backend.pre_tokenizer = Whitespace()
+        return PreTrainedTokenizerFast(tokenizer_object=backend, unk_token='[UNK]')
+
+    def test_missing_structural_markers_fail_closed(self):
+        """Reject legacy assets. Inputs: tokenizer without FCP markers. Outputs: actionable failure."""
+        tok = self.make_training_tokenizer()
+        with self.assertRaisesRegex(ValueError, 'regenerate the corpus'):
+            validate_training_special_tokens(tok)
+
+    def test_registration_preserves_ids_and_survives_reload(self):
+        """Check atomic markers after reload. Inputs: expanded fixture. Outputs: unchanged IDs and four atomic FCP tokens."""
+        import tempfile
+        from transformers import AutoTokenizer
+        from train.preprocessing import FCP_SPECIAL_TOKENS
+        tok = self.make_training_tokenizer()
+        tok.add_special_tokens({'additional_special_tokens': ['<end>', '<FACT>', '<custom>']})
+        before = tok.get_vocab()
+        identities = register_training_special_tokens(tok)
+        self.assertTrue(all(tok.get_vocab()[token] == index for token, index in before.items()))
+        self.assertEqual(register_training_special_tokens(tok), identities)
+        with tempfile.TemporaryDirectory() as path:
+            tok.save_pretrained(path)
+            restored = AutoTokenizer.from_pretrained(path, local_files_only=True)
+            self.assertEqual(validate_training_special_tokens(restored), identities)
+            self.assertEqual(restored.encode(''.join(FCP_SPECIAL_TOKENS), add_special_tokens=False),
+                             [identities[token] for token in FCP_SPECIAL_TOKENS])
+
+    def test_fcp_duplicate_triples_keep_atomic_prefix_markers(self):
+        """Check duplicate facts and masked targets. Inputs: two identical triples. Outputs: preserved marker multiplicity and one real ending."""
+        from train.preprocessing import encode_document_fragment, FCP_SPECIAL_TOKENS
+        tok = self.make_training_tokenizer()
+        identities = register_training_special_tokens(tok)
+        triple = '[Start]Alice[Mid-SR]lives in[Mid-RO]Paris[End]'
+        sample = encode_document_fragment([dict(text='Alice Paris', facts=triple)] * 2, tok, True)
+        for marker in FCP_SPECIAL_TOKENS:
+            positions = [i for i, value in enumerate(sample['input_ids']) if value == identities[marker]]
+            self.assertEqual(len(positions), 2)
+            self.assertTrue(all(sample['labels'][i] == -100 for i in positions))
+        self.assertEqual(sample['input_ids'].count(identities['<end>']), 1)
+
+
 class ProtocolTests(unittest.TestCase):
     def test_late_annotation_rows_restore_order_without_dedup(self):
         """Check appended-result repair. Inputs: shuffled annotated rows. Outputs: exact rows in source order."""
