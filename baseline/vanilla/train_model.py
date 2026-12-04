@@ -1,4 +1,4 @@
-"""VANILLA training objective and eight-GPU checkpoint/resume workflow."""
+"""VANILLA training objective and four-GPU checkpoint/resume workflow."""
 import sys
 from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parents[2]

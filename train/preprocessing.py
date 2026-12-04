@@ -53,11 +53,11 @@ RUNTIME = json.loads(Path(os.environ['FCP_RUNTIME_CONFIG']).read_text()) if os.e
 METHODS = ('fcp',)
 FCP_SPECIAL_TOKENS = ('[Start]', '[Mid-SR]', '[Mid-RO]', '[End]')
 WINDOW = 8192
-WORLD = 8
+WORLD = 4
 ARCHIVE = 'meihant/AnonymousModel-mht'
 REVISION = 'ae5dbe2dcc94cb47573e7ea47f2ba18e778a0faa'
 RAW_REVISION = '87f09149ef4734204d70ed1d046ddc9ca3f2b8f9'
-C = dict(model='SmolLM2-360M', initialization='random', seed=42, window=WINDOW, world_size=WORLD, global_batch=128, per_device_batch=2, gradient_accumulation=8, learning_rate=0.0005, warmup_steps=2000, scheduler='constant_with_warmup', adam_betas=[0.9, 0.95], adam_epsilon=1e-08, weight_decay=0.01, max_grad_norm=1.0, parameter_dtype='bfloat16', adam_moment_dtype='bfloat16', target_source_tokens=20000000000, save_steps=1000, packing='best-fit decreasing within 1000 restored-document buffers; seeded document and output-pack shuffle', endings='literal special <end> only at verified original-document end', splitting='same chunk-boundary algorithm per representation at 8192 total tokens', triples='ordered concatenation without deduplication; chunk-local on splits', attention='independent document fragments; reset positions; padding-free', shared_hyperparameters=True)
+C = dict(model='SmolLM2-360M', initialization='random', seed=42, window=WINDOW, world_size=WORLD, global_batch=128, per_device_batch=32, gradient_accumulation=1, learning_rate=0.0005, warmup_steps=1000, scheduler='constant_with_warmup', adam_betas=[0.9, 0.95], adam_epsilon=1e-08, weight_decay=0.01, max_grad_norm=1.0, parameter_dtype='bfloat16', adam_moment_dtype='bfloat16', target_source_tokens=20000000000, save_steps=1000, packing='best-fit decreasing within 1000 restored-document buffers; seeded document and output-pack shuffle', endings='literal special <end> only at verified original-document end', splitting='same chunk-boundary algorithm per representation at 8192 total tokens', triples='ordered concatenation without deduplication; chunk-local on splits', attention='independent document fragments; reset positions; padding-free', shared_hyperparameters=True)
 
 def hash_file(path):
     """Hash file.
@@ -131,7 +131,7 @@ def configure_training_paths():
 
 Inputs: No explicit arguments; use the configured runtime state.
 Outputs: No return value; apply the documented operation to the supplied state or output files."""
-    global ROOT, CHECKPOINTS, WORK, RUNTIME
+    global ROOT, CHECKPOINTS, WORK, RUNTIME, WORLD
     WORK = Path(os.environ.get('FCP_WORK_DIR', Path.cwd() / 'fcp-work'))
     ROOT = Path(os.environ.get('DOC8K_ROOT', WORK / 'data'))
     CHECKPOINTS = Path(os.environ.get('FCP_CHECKPOINT_ROOT', WORK / 'checkpoints'))
@@ -143,6 +143,9 @@ Outputs: No return value; apply the documented operation to the supplied state o
         C.update({key: protocol[key] for key in DEFAULT_HYPERPARAMETERS if key in protocol})
     if RUNTIME:
         C.update(RUNTIME['hyperparameters'])
+    WORLD = C['world_size']
+    if C['global_batch'] != WORLD * C['per_device_batch'] * C['gradient_accumulation']:
+        raise ValueError('Global batch must equal GPUs times per-device batch times accumulation')
     resolve_colmlm_source(VENDOR)
     configure_import_paths()
 CHATML_TEMPLATE = "{% for message in messages %}<|im_start|>{{ message['role'] }}\n{{ message['content'] }}<|im_end|>\n{% endfor %}{% if add_generation_prompt %}<|im_start|>assistant\n{% endif %}"
@@ -336,11 +339,12 @@ Outputs: List of bins containing every original fragment index exactly once."""
             spaces[remaining].append(target)
     return bins
 
-def get_distributed_step_ranges(n, batch=128, world=8):
+def get_distributed_step_ranges(n, batch=128, world=None):
     """Get distributed step ranges.
 
 Inputs: n, batch, world
 Outputs: Return the computed result; invalid inputs raise an exception."""
+    world = WORLD if world is None else world
     assert n >= world
     bounds = list(range(0, n, batch)) + [n]
     if len(bounds) > 2 and bounds[-1] - bounds[-2] < world:
@@ -964,7 +968,7 @@ def verify_pinned_runtime(path):
 Inputs: path
 Outputs: Return the computed result; invalid inputs raise an exception."""
     spec = json.loads(Path(path).read_text())
-    assert spec['hyperparameters']['window'] == 8192 and spec['hyperparameters']['world_size'] == 8
+    assert spec['hyperparameters']['window'] == 8192 and spec['hyperparameters']['world_size'] > 0
     for name, expected in spec['public_files'].items():
         file = (REPOSITORY / name).resolve()
         assert file.is_relative_to(REPOSITORY), name

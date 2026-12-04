@@ -356,7 +356,7 @@ def train_from_command_line(method='fcp', adapter=None):
 
 Inputs: method: registered representation whose objective and prepared corpus will be used.
 Outputs: No return value; run dependency preflight or smoke-gated distributed training."""
-    parser = argparse.ArgumentParser(description=f'{method}: eight-GPU document-restored 8k training')
+    parser = argparse.ArgumentParser(description=f'{method}: distributed document-restored 8k training')
     parser.add_argument('--method', choices=[method], default=method)
     parser.add_argument('--runtime-config', type=Path, help='Pinned runtime for an existing prepared corpus')
     parser.add_argument('--data-dir', type=Path)

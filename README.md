@@ -52,7 +52,7 @@ fcp_inference.py                    reusable FCPPipeline interface
 
 ## Environment for generation testing
 
-Use Python 3.11 for `generate.py` and `FCPPipeline`. For eight-GPU training, use
+Use Python 3.11 for `generate.py` and `FCPPipeline`. For four-GPU training, use
 the separate [shared training environment and commands](TRAINING.md).
 Each evaluation directory documents its own additional environment.
 
@@ -222,7 +222,7 @@ see [the extraction instructions](triples_extraction_pipeline/README.md).
 ## Train FCP and baselines
 
 The [shared 8k training guide](TRAINING.md) covers download, original-document
-restoration, tokenization, packing, eight-GPU save/resume smoke and full training.
+restoration, tokenization, packing, four-GPU save/resume smoke and full training.
 Use the complete, standalone `train/preprocessing.py` and `train/train.py` workflows for FCP.
 Baseline-only adapters live in `baseline/common/` and reuse these FCP implementations. Vanilla, Co-LMLM and KLLM
 use `prepare_corpus.py` and `train_model.py` in their own method folders.

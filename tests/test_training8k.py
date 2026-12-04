@@ -14,18 +14,18 @@ class CapacityProbeTests(unittest.TestCase):
         original = dict(preprocessing.C)
         for batch in [2, 4, 8, 16, 32, 64, 128]:
             settings = configure_capacity_probe(batch, 10)
-            self.assertEqual(settings['global_batch'], 8 * batch)
+            self.assertEqual(settings['global_batch'], preprocessing.WORLD * batch)
             self.assertEqual(settings['gradient_accumulation'], 1)
-            ranges = get_distributed_step_ranges(10 * 8 * batch, batch=settings['global_batch'])
+            ranges = get_distributed_step_ranges(10 * preprocessing.WORLD * batch, batch=settings['global_batch'])
             self.assertEqual(len(ranges), 10)
-            self.assertTrue(all(len(range(lo + rank, hi, 8)) == batch for lo, hi in ranges for rank in range(8)))
+            self.assertTrue(all(len(range(lo + rank, hi, preprocessing.WORLD)) == batch for lo, hi in ranges for rank in range(preprocessing.WORLD)))
         self.assertEqual(preprocessing.C, original)
         for batch, steps in [(0, 10), (-1, 10), (2, 3)]:
             with self.assertRaises(ValueError):configure_capacity_probe(batch, steps)
 
 
     def test_single_gpu_probe_keeps_formal_world_size(self):
-        """Verify one-GPU benchmark isolation. Inputs: temporary topology. Outputs: eight-GPU training defaults unchanged."""
+        """Verify one-GPU benchmark isolation. Inputs: temporary topology. Outputs: four-GPU training defaults unchanged."""
         from unittest.mock import patch
         from train.train import configure_capacity_probe
         from train import preprocessing
@@ -36,7 +36,7 @@ class CapacityProbeTests(unittest.TestCase):
             self.assertEqual(settings['world_size'], 1)
             ranges = get_distributed_step_ranges(640, batch=64, world=1)
             self.assertEqual(len(ranges), 10)
-        self.assertEqual(preprocessing.WORLD, 8)
+        self.assertEqual(preprocessing.WORLD, 4)
         self.assertEqual(preprocessing.C, original)
 
 
@@ -207,7 +207,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(sorted(i for b in bins for i in b),list(range(len(lengths))))
         self.assertTrue(all(sum(lengths[i] for i in b)<=8192 for b in bins))
         for n in range(8,1025):
-            ranges=get_distributed_step_ranges(n)
+            ranges=get_distributed_step_ranges(n, world=8)
             self.assertEqual([i for lo,hi in ranges for i in range(lo,hi)],list(range(n)))
             for lo,hi in ranges:
                 self.assertLessEqual(hi-lo,128)

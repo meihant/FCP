@@ -40,15 +40,14 @@ From the repository root, choose the entrypoint for your method:
 
 ```bash
 python train/preprocessing.py --output-dir "$FCP_WORK_DIR/fcp" --limit 64 --workers 96
-# Eight GPU processes; first save, then resume the smoke checkpoint.
-torchrun --standalone --nproc_per_node=8 train/train.py --data-dir "$FCP_WORK_DIR/fcp" --checkpoint-root "$FCP_WORK_DIR/checkpoints" --smoke --stop-step 1
-torchrun --standalone --nproc_per_node=8 train/train.py --data-dir "$FCP_WORK_DIR/fcp" --checkpoint-root "$FCP_WORK_DIR/checkpoints" --smoke
+# Four GPU processes; first save, then resume the smoke checkpoint.
+torchrun --standalone --nproc_per_node=4 train/train.py --data-dir "$FCP_WORK_DIR/fcp" --checkpoint-root "$FCP_WORK_DIR/checkpoints" --smoke --stop-step 1
+torchrun --standalone --nproc_per_node=4 train/train.py --data-dir "$FCP_WORK_DIR/fcp" --checkpoint-root "$FCP_WORK_DIR/checkpoints" --smoke
 python train/preprocessing.py --output-dir "$FCP_WORK_DIR/fcp" --workers 96
-torchrun --standalone --nproc_per_node=8 train/train.py --data-dir "$FCP_WORK_DIR/fcp" --checkpoint-root "$FCP_WORK_DIR/checkpoints"
+torchrun --standalone --nproc_per_node=4 train/train.py --data-dir "$FCP_WORK_DIR/fcp" --checkpoint-root "$FCP_WORK_DIR/checkpoints"
 ```
 
-For two four-GPU nodes use torchrun `--nnodes=2 --nproc_per_node=4` and matching
-rendezvous settings. Full training is blocked until the same eight-GPU entrypoint
+Full training is blocked until the same four-GPU entrypoint
 passes save/resume smoke. `--check-imports` is only CPU preflight, not GPU smoke.
 `--architecture-config /models/SmolLM2-135M/config.json` selects a different model
 size while reusing that method's exact tokenizer and packs. Existing matched corpora
@@ -65,8 +64,8 @@ document order and output packs are shuffled within 1000-document buffers.
 Unmapped text or oversized indivisible chunks fail instead of being truncated.
 The selected source budget is 49,131,472 chunks / 20,000,000,040 historical tokens.
 
-Shared settings: random initialization, seed 42, 8 GPUs, global batch 128,
-microbatch 2, accumulation 8, LR 5e-4, 2000 warmup steps then constant, AdamW
+Shared settings: random initialization, seed 42, 4 GPUs, global batch 128,
+microbatch 32, accumulation 1, LR 5e-4, 1000 warmup steps then constant, AdamW
 betas (0.9, 0.95), epsilon 1e-8, weight decay 0.01, clipping 1.0, BF16 weights and
 moments. Co-LMLM additionally uses its contrastive objective (weight 0.25,
 temperature 0.07); other methods disable it. Checkpoints include exact recovery
