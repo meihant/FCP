@@ -3,6 +3,10 @@ import hashlib
 import re
 import time
 
+# Qwen3-8B model-card recommendations for enable_thinking=False.
+EXTRACTION_SAMPLING = dict(temperature=0.7, top_p=0.8, top_k=20, min_p=0.0,
+                           seed=42, repetition_penalty=1.0, frequency_penalty=0.0)
+
 def parse_triple_blocks(raw):
     """Extract complete fact blocks with the evaluated relaxed parser.
 
@@ -72,6 +76,24 @@ Outputs: hashed request payloads and ordered chunk IDs; reference labels are exc
         mapping[r['source_id']] = ids
     return (requests, mapping)
 
+def extraction_failure_reason(blocks, finish_reason):
+    """Classify a single extraction attempt without retrying or using partial facts.
+
+    Inputs: complete fact blocks in output order and the engine finish reason.
+    Outputs: an audit reason, or None for usable extraction. Three consecutive
+    identical blocks indicate a repetition loop; ordinary duplicates still merge.
+    """
+    if finish_reason == 'length':
+        return 'length'
+    if finish_reason != 'stop':
+        return 'unexpected_finish_reason'
+    if not blocks:
+        return 'no_complete_triples'
+    if any(a == b == c for a, b, c in zip(blocks, blocks[1:], blocks[2:])):
+        return 'repeated_triple_loop'
+    return None
+
+
 def extract_query_guided_records(rows, model, chunk_tokenizer, *, engine=None,
                                  tokenizer=None, chunker=None, batch_size=32):
     """Extract evidence triples using question or completion cues and the registered prompt.
@@ -93,30 +115,38 @@ def extract_query_guided_records(rows, model, chunk_tokenizer, *, engine=None,
     llm = engine or LLM(model=str(model), dtype='bfloat16', tensor_parallel_size=1, max_model_len=8192, max_num_seqs=batch_size, max_num_batched_tokens=8192, gpu_memory_utilization=0.85, seed=42, enable_prefix_caching=True, enable_chunked_prefill=True)
     records = {}
     seconds = 0.0
-    for budget in [2048, 4096]:
-        pending = list(requests) if budget == 2048 else [k for k, v in records.items() if v[-1]['finish_reason'] == 'length' or not v[-1]['blocks']]
-        params = SamplingParams(temperature=0, max_tokens=budget, seed=42, repetition_penalty=1.0, frequency_penalty=0.0)
-        for off in range(0, len(pending), batch_size):
-            keys = pending[off:off + batch_size]
-            prompts = []
-            for key in keys:
-                text = tok.apply_chat_template([dict(role='system', content=QUERY_EXTRACTION_SYSTEM), dict(role='user', content=QUERY_EXTRACTION_TEMPLATE.format(TEXT=requests[key]))], tokenize=False, add_generation_prompt=True, enable_thinking=False)
-                ids = tok.encode(text, add_special_tokens=False)
-                assert len(ids) + budget <= 8192
-                prompts.append(dict(prompt_token_ids=ids))
-            start = time.perf_counter()
-            out = llm.generate(prompts, params, use_tqdm=False)
-            seconds += time.perf_counter() - start
-            for key, pred in zip(keys, out):
-                o = pred.outputs[0]
-                records.setdefault(key, []).append(dict(raw_output=o.text, finish_reason=o.finish_reason, budget=budget, blocks=parse_triple_blocks(o.text)))
-            print('EXTRACT', budget, min(off + batch_size, len(pending)), len(pending), flush=True)
+    budget = 2048
+    pending = list(requests)
+    params = SamplingParams(max_tokens=budget, **EXTRACTION_SAMPLING)
+    for off in range(0, len(pending), batch_size):
+        keys = pending[off:off + batch_size]
+        prompts = []
+        for key in keys:
+            text = tok.apply_chat_template([dict(role='system', content=QUERY_EXTRACTION_SYSTEM), dict(role='user', content=QUERY_EXTRACTION_TEMPLATE.format(TEXT=requests[key]))], tokenize=False, add_generation_prompt=True, enable_thinking=False)
+            ids = tok.encode(text, add_special_tokens=False)
+            assert len(ids) + budget <= 8192
+            prompts.append(dict(prompt_token_ids=ids))
+        start = time.perf_counter()
+        out = llm.generate(prompts, params, use_tqdm=False)
+        seconds += time.perf_counter() - start
+        if len(out) != len(keys):
+            raise RuntimeError('Extractor returned the wrong number of outputs')
+        for key, pred in zip(keys, out):
+            o = pred.outputs[0]
+            blocks = parse_triple_blocks(o.text)
+            failure = extraction_failure_reason(blocks, o.finish_reason)
+            records[key] = [dict(raw_output=o.text, finish_reason=o.finish_reason,
+                                 budget=budget, blocks=blocks, failure_reason=failure)]
+        print('EXTRACT', budget, min(off + batch_size, len(pending)), len(pending), flush=True)
     for r in rows:
         ids = mapping[r['source_id']]
-        blocks = merge_chunk_triples(ids, records)
-        failed = not blocks
+        reasons = list(dict.fromkeys(records[k][0]['failure_reason'] for k in ids
+                                    if records[k][0]['failure_reason']))
+        failed = bool(reasons)
+        blocks = [] if failed else merge_chunk_triples(ids, records)
         r.update(triples='\n'.join(blocks), extraction_failed=failed, fallback_to_raw=failed,
-                 output_exhausted=any(records[k][-1]['finish_reason'] == 'length' for k in ids))
+                 extraction_failure_reasons=reasons,
+                 output_exhausted=any(records[k][0]['finish_reason'] == 'length' for k in ids))
     return (rows, records, mapping, seconds)
 
 class QueryGuidedTripleExtractor:
@@ -161,7 +191,7 @@ class QueryGuidedTripleExtractor:
         return self
 
     def extract_batch(self, rows):
-        """Extract a batch with the resident engine and unchanged retry/merge policy."""
+        """Extract a batch with the resident engine and single-attempt fallback policy."""
         if not hasattr(self, 'engine'):
             raise RuntimeError('Call load_resident before extracting batches')
         return extract_query_guided_records(rows, self.model, self.chunk_tokenizer,

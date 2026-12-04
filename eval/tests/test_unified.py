@@ -94,7 +94,7 @@ class Unified(unittest.TestCase):
 
 
 class QueryGuidedExtraction(unittest.TestCase):
-    def test_actual_extraction_callable_preserves_chunks_and_retry_policy(self):
+    def test_actual_extraction_callable_preserves_chunks_and_never_retries(self):
         from eval.query_guided_triple_extraction_pipeline import extract_query_guided_records, split_evidence_into_chunks
         class Chunker:
             def encode(self, text, **kwargs):
@@ -121,13 +121,15 @@ class QueryGuidedExtraction(unittest.TestCase):
             rows,attempts,mapping,seconds=extract_query_guided_records([source],Path('/model'),Path('/tokenizer.json'))
         self.assertEqual(''.join(split_evidence_into_chunks(text,Chunker())),text)
         self.assertEqual(len(mapping['one']),3)
-        self.assertEqual([params.max_tokens for _,params in extractor.calls],[2048,4096])
-        self.assertTrue(all(len(records)==2 for records in attempts.values()))
+        self.assertEqual([params.max_tokens for _,params in extractor.calls],[2048])
+        self.assertTrue(all(len(records)==1 for records in attempts.values()))
         for rendered in PromptTokenizer.rendered_prompts:
             self.assertIn('QUESTION:\nAlice was born in',rendered)
             self.assertNotIn('SECRET_LABEL',rendered)
-        self.assertFalse(rows[0]['extraction_failed'])
-        self.assertEqual(rows[0]['triples'].count('[Start]'), 1)  # Identical facts collapse within this record only.
+        self.assertTrue(rows[0]['extraction_failed'])
+        self.assertTrue(rows[0]['fallback_to_raw'])
+        self.assertEqual(rows[0]['triples'], '')
+        self.assertEqual(rows[0]['extraction_failure_reasons'], ['length'])
         self.assertNotIn('triples',source)
         self.assertGreaterEqual(seconds,0)
 

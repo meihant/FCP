@@ -127,15 +127,27 @@
     "batch": 32,
     "dtype": "bfloat16",
     "budgets": [
-      2048,
-      4096
+      2048
     ],
-    "retry": "Only length-exhausted output or no complete fact blocks",
+    "retry": "none",
     "gold_labels_in_requests": false,
     "chunk_tokenizer_model": "Qwen/Qwen3-8B",
     "chunk_tokenizer_revision": "b968826d9c46dd6066d109eabc6255188de91218",
     "chunk_policy": "qwen3_8b_512_v1",
-    "merge_policy": "ordered_chunks_exact_dedup_last_nonempty_attempt_v1"
+    "merge_policy": "ordered_chunks_exact_dedup_single_attempt_raw_fallback_v2",
+    "failure_policy": "Any failed chunk falls back to empty-triple ChatML + full raw evidence + completion",
+    "repetition_failure": "Three consecutive exactly identical complete triple blocks within one chunk",
+    "sampling": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "min_p": 0.0,
+      "seed": 42,
+      "repetition_penalty": 1.0,
+      "frequency_penalty": 0.0
+    },
+    "sampling_reference": "https://huggingface.co/Qwen/Qwen3-8B#best-practices",
+    "decoding_policy": "qwen3_non_thinking_sampling_single_attempt_v2"
   },
   "metric": "Number-aware punctuation-normalized accepted-alias containment; SealQA requires all alias groups.",
   "reporting": "Unweighted macro means; require all six Groundedness or all four Faithfulness results. No partial-group substitution.",

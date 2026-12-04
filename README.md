@@ -86,8 +86,11 @@ exclusive-process GPU requires explicit smaller memory budgets and a separately
 configured MPS service.
 Python scripts must call the loader under `if __name__ == "__main__":`.
 These fractions are engine budgets, not isolated allocations. The queue holds at
-most two ready extraction batches. Extraction keeps the existing 2048-token
-budget and 4096-token retry; answers remain capped at 32 tokens.
+most two ready extraction batches. Extraction uses one attempt of at most 2048 tokens; answers remain capped at
+32 tokens. There are no extraction retries. If any evidence chunk reaches its
+limit, yields no complete triples, or repeats an identical triple three times
+consecutively, the whole record uses empty-triple ChatML followed by its complete
+raw evidence and completion prefix. Raw failed attempts are retained for audit.
 
 `batch_size=1` limits answer calls to one record; set `extraction_batch_size=1`
 as well for singleton extraction. `engine="hf"` selects the HF answer decoder;
@@ -220,3 +223,5 @@ Hugging Face release directly. The default protocol is zero-shot, 32 answer toke
 and Co-LMLM with context + completion and a separate evidence index per question.
 See the unified interface documentation for data rebuilding, model requirements,
 and the mandatory smoke gate. Historical paper experiments remain in `evaluation/`.
+
+Extraction follows the [Qwen3 non-thinking decoding recommendations](https://huggingface.co/Qwen/Qwen3-8B#best-practices): temperature 0.7, top-p 0.8, top-k 20, min-p 0, and seed 42. Answer decoding remains greedy. Sampling reduces the observed greedy repetition failure; it does not guarantee perfect extraction.

@@ -118,10 +118,12 @@ def prepare_generation_inputs(method, rows, tokenizer, anonymous=None, budget=32
     for row in prepared:
         row['input_overflow_fallback'] = False
         text = build_generation_prompt(method, row, anonymous.get(row['source_id']))
-        if method == 'fcp' and len(tokenizer.encode(text, add_special_tokens=True)) > 4096 - budget:
+        ids = tokenizer.encode(text, add_special_tokens=True)
+        if method == 'fcp' and len(ids) > 4096 - budget:
             row.update(fallback_to_raw=True, input_overflow_fallback=True)
             text = build_generation_prompt('fcp', row, force_raw=True)
-        row['ids'] = tokenizer.encode(text, add_special_tokens=True)
+            ids = tokenizer.encode(text, add_special_tokens=True)
+        row['ids'] = ids
         assert 0 < len(row['ids']) <= 4096 - budget, (row['source_id'], 'input overflow: no truncation or item dropping')
     return prepared
 

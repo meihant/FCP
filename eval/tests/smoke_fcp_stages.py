@@ -46,7 +46,12 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--answer-device', type=int, default=1)
     parser.add_argument('--extraction-device', type=int, default=0)
+    parser.add_argument('--warmup', action='store_true')
+    parser.add_argument('--repeats', type=int, default=1)
+    parser.add_argument('--check-repetition', action='store_true')
     args = parser.parse_args()
+    if args.repeats < 1:
+        parser.error('--repeats must be positive')
     original = read_json(args.data)
     ordered = sorted(original, key=lambda row: len(row['context']))
     chosen = [ordered[round(i * (len(ordered) - 1) / 191)] for i in range(192)]
@@ -92,21 +97,45 @@ def main():
         write_json(args.out.with_name('initialization_' + args.engine + '.json'),
                    dict(initialization_passed=True, inference_passed=False,
                         placement=placement, memory=list(memory)))
+        if args.warmup:
+            asyncio.run(pipeline.agenerate_batch(rows, return_details=True))
+        measured_seconds = []
+        measured_outputs_equal = True
+        previous_answers = None
+        memory.clear()
+        record_memory()
         monitor = threading.Thread(target=sample_memory, daemon=True)
         monitor.start()
         start = time.perf_counter()
         try:
-            answers = asyncio.run(pipeline.agenerate_batch(rows, return_details=True))
+            for _ in range(args.repeats):
+                start = time.perf_counter()
+                answers = asyncio.run(pipeline.agenerate_batch(rows, return_details=True))
+                measured_seconds.append(time.perf_counter() - start)
+                if previous_answers is not None:
+                    measured_outputs_equal &= answers == previous_answers
+                previous_answers = answers
         finally:
             stopped.set()
             monitor.join()
-        elapsed = time.perf_counter() - start
+        elapsed = sum(measured_seconds) / len(measured_seconds)
         assert not monitor_errors, monitor_errors
         trace = list(pipeline.last_run_trace)
         assert len(answers) == len(rows) == 192
         assert all(0 < len(answer['generated_token_ids']) <= 32 for answer in answers)
         assert any(answer['generated_text'].strip() for answer in answers)
         assert all('extraction' in answer and 'triples' in answer for answer in answers)
+        if args.check_repetition:
+            bad = answers[[row['source_id'] for row in rows].index('-3089533754017582743')]
+            assert not bad['fallback_to_raw'], 'Known looping example still fails extraction'
+            assert bad['triples'] and all(
+                attempt['finish_reason'] == 'stop' and attempt['failure_reason'] is None
+                for items in bad['extraction']['attempts'].values() for attempt in items)
+        for answer in answers:
+            attempts = answer['extraction']['attempts']
+            assert all(len(items) == 1 for items in attempts.values())
+            if any(items[0]['failure_reason'] for items in attempts.values()):
+                assert answer['fallback_to_raw'] and answer['triples'] == ''
         assert all(event['n'] <= (64 if event['stage'] == 'extraction' else 128) for event in trace)
         extraction = [event for event in trace if event['stage'] == 'extraction']
         generation = [event for event in trace if event['stage'] == 'answer']
@@ -121,8 +150,11 @@ def main():
     write_json(args.out, dict(passed=True, n=192, engine=args.engine,
         extraction_batch_size=64, answer_batch_size=128,
         extraction_memory_utilization=0.90, answer_memory_utilization=0.90 if args.engine == 'vllm' else None,
-        extraction_budgets=[2048, 4096], answer_budget=32,
-        elapsed_seconds=elapsed, overlapping_intervals=len(overlaps), trace=trace,
+        extraction_budgets=[2048], answer_budget=32,
+        repetition_regression_checked=args.check_repetition,
+        elapsed_seconds=elapsed, measured_seconds=measured_seconds,
+        measured_outputs_equal=measured_outputs_equal, full_input_warmup=args.warmup,
+        overlapping_intervals=len(overlaps), trace=trace,
         answer_device=args.answer_device, extraction_device=args.extraction_device, placement=placement,
         memory_by_device={device: dict(peak_used_gib=max(s["used"] for s in memory if s["device"] == device) / 2**30,
                                       min_free_gib=min(s["free"] for s in memory if s["device"] == device) / 2**30)

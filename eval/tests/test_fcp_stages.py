@@ -180,5 +180,62 @@ class StagePipeline(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(pipe._active)
 
 
+class SingleAttemptFallback(unittest.TestCase):
+    """Exercise failure classification and whole-evidence fallback without retries."""
+
+    def test_failures_and_ordinary_duplicate_blocks(self):
+        """Reject exhausted/empty/looping output while preserving ordinary exact dedup."""
+        from eval.query_guided_triple_extraction_pipeline import extraction_failure_reason
+        self.assertEqual(extraction_failure_reason(['A'], 'length'), 'length')
+        self.assertEqual(extraction_failure_reason([], 'stop'), 'no_complete_triples')
+        self.assertEqual(extraction_failure_reason(['A'] * 3, 'stop'), 'repeated_triple_loop')
+        self.assertIsNone(extraction_failure_reason(['A', 'A', 'B'], 'stop'))
+        self.assertIsNone(extraction_failure_reason(['A', 'B', 'A'], 'stop'))
+        self.assertEqual(extraction_failure_reason(['A'], 'abort'), 'unexpected_finish_reason')
+
+    def test_failed_chunk_discards_partial_triples_but_preserves_all_raw_evidence(self):
+        """One bad chunk yields empty facts plus the entire source, with one model call."""
+        from unittest.mock import Mock
+        from eval.query_guided_triple_extraction_pipeline import extract_query_guided_records
+        from eval.share import prepare_generation_inputs, build_reconstruction_prompt
+        block = '[Start]Marie[Mid-SR]born_in[Mid-RO]Warsaw[End]'
+        for bad_text, finish in ((block, 'length'), ('', 'stop'), (block * 3, 'stop')):
+            with self.subTest(finish=finish, repeated=bad_text == block * 3):
+                tokenizer = Mock()
+                tokenizer.apply_chat_template.return_value = 'prompt'
+                tokenizer.encode.return_value = [1, 2, 3]
+                engine = Mock()
+                engine.generate.return_value = [types.SimpleNamespace(outputs=[
+                    types.SimpleNamespace(text=text, finish_reason=reason)])
+                    for text, reason in ((block, 'stop'), (bad_text, finish))]
+                modules = dict(tokenizers=types.SimpleNamespace(Tokenizer=Mock()),
+                    transformers=types.SimpleNamespace(AutoTokenizer=Mock()),
+                    vllm=types.SimpleNamespace(LLM=Mock(), SamplingParams=lambda **kw: kw))
+                source = dict(source_id='one', context='FIRST CHUNK. SECOND CHUNK.',
+                              completion='Marie was born in')
+                with patch.dict(sys.modules, modules), patch(
+                        'eval.query_guided_triple_extraction_pipeline.build_query_extraction_requests',
+                        return_value=({'a': 'first', 'b': 'second'}, {'one': ['a', 'b']})):
+                    rows, attempts, mapping, _ = extract_query_guided_records(
+                        [source], '/unused', '/unused', engine=engine,
+                        tokenizer=tokenizer, chunker=Mock())
+                self.assertEqual(engine.generate.call_count, 1)
+                self.assertEqual(engine.generate.call_args.args[1]['max_tokens'], 2048)
+                self.assertEqual(engine.generate.call_args.args[1]['temperature'], 0.7)
+                self.assertEqual(engine.generate.call_args.args[1]['top_p'], 0.8)
+                self.assertEqual(engine.generate.call_args.args[1]['top_k'], 20)
+                self.assertEqual(engine.generate.call_args.args[1]['seed'], 42)
+                self.assertTrue(all(len(items) == 1 for items in attempts.values()))
+                self.assertEqual(rows[0]['triples'], '')
+                self.assertTrue(rows[0]['fallback_to_raw'])
+                prompt_tokenizer = Mock()
+                prompt_tokenizer.encode.side_effect = lambda text, **kw: list(text.encode())
+                prepared = prepare_generation_inputs('fcp', rows, prompt_tokenizer)[0]
+                expected = build_reconstruction_prompt('') + source['context'] + '\n\n' + source['completion']
+                self.assertEqual(bytes(prepared['ids']).decode(), expected)
+                self.assertEqual(prompt_tokenizer.encode.call_count, 1)
+                self.assertNotIn('triples', source)
+
+
 if __name__ == '__main__':
     unittest.main()
