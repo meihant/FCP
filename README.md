@@ -34,19 +34,16 @@ The release includes training, Qwen3-8B triple extraction, downstream evaluation
 and a reviewed 60-document triple-quality benchmark.
 
 ```text
-train/                              FCP preprocessing and training entrypoints
-baseline/{vanilla,colmlm,kllm}/       Baseline-specific preprocessing and training
-evaluation/                         Paper experiments
-  parametric_knowledge_probing/     dataset preparation, >50 co-occurrence, rank-1
-    factscore/                      separate biography generation and OpenFActScore
-  linguistic_competence/            MRPC, PAWS, CoLA, BLiMP
-  factoid_qa/                       NQ, SQuAD, TriviaQA
-  context_faithfulness/             CounterFact, ZsRE, NQ-Swap, Faith-QA
-  multi_hop_reasoning/              HotpotQA, 2WikiMultiHopQA, BaRDa
-triples_extraction_pipeline/        Qwen3-8B corpus/test-context extraction
-triple_quality_human_verification/  extraction models, final consensus, fuzzy/LLM scoring
-eval/generation.py                 the single FCPPipeline inference interface
-fcp_demo.ipynb                 evidence, query and completion to answer
+train/                              FCP preprocessing and training
+baseline/{vanilla,colmlm,kllm}/       Baseline preprocessing and training
+triples_extraction_pipeline/         FineWeb sample -> triples -> Hugging Face corpus
+triple_quality_eval/                Triple extraction quality benchmarks
+  human_eval/                       Human consensus and extractor scoring
+  llm_judge_eval/                    DeepSeek / GLM-5 + RAGAS scoring
+eval/                               Current shared inference and evaluation
+inference.py                        Public batch evaluation entrypoint
+fcp_demo.ipynb                       Interactive FCP demonstration
+archive/evaluation/                 Historical paper experiments and ablations
 ```
 
 ## Inference
@@ -108,38 +105,23 @@ With a resident extractor, records already containing `triples` also bypass
 extraction. Empty or overlong triples use the evaluated raw-evidence fallback.
 Inputs that still exceed the 4096-token answer-model window are rejected.
 
-## Extract triples and construct training data
+## Construct the pretraining corpus
 
-The released corpus already contains both `facts` and `text`; download it to
-train directly without extracting triples again:
+[`triples_extraction_pipeline/`](triples_extraction_pipeline/README.md) implements
+the complete path from a pinned **FineWeb-Edu sample** to a Hugging Face dataset:
 
-```bash
-hf download anonymous-review-0/FCP-pretrained-20B --repo-type dataset \
-  --revision 15391edfe8e46ee60a6047b2f68d61383e618193 \
-  --include 'data/*.jsonl.gz' --local-dir data/pretraining
-```
+1. Stream and shard the source sample (`sample_fineweb.py`).
+2. Split passages with the Qwen3 tokenizer and extract triples (`prepare_triple.py`).
+3. Check full coverage, errors, schema, counts and hashes; assemble the `facts`/`text`
+   release and upload it (`publish_corpus.py`).
 
-To construct a new corpus, supply a Hugging Face dataset with a `text` column
-and pin its revision:
-
-```bash
-python -m triples_extraction_pipeline.extract \
-  --dataset "$SOURCE_DATASET" --revision "$SOURCE_REVISION" --split train \
-  --model Qwen/Qwen3-8B --output data/train.jsonl
-```
-
-For local JSONL input:
-
-```bash
-python -m triples_extraction_pipeline.extract \
-  --input data/passages.jsonl --output data/train.jsonl
-```
-
-Each output retains the input fields and adds `facts` and `text`. Extraction uses
-the original high-recall prompt, greedy decoding, disabled Qwen thinking, and the
-last clean triple block. `prepare_triple.py` also retains the corpus-shard,
-sentence-splitting, and asynchronous vLLM implementation for large-scale runs;
-see [the extraction instructions](triples_extraction_pipeline/README.md).
+The guide includes commands, intermediate schemas, failure recovery, the final
+Hub layout, and the boundary with tokenizer-specific training preprocessing.
+The existing [20B corpus](https://huggingface.co/datasets/anonymous-review-0/FCP-pretrained-20B)
+can also be loaded directly at revision `15391edfe8e46ee60a6047b2f68d61383e618193`.
+Generating a new sample produces the same two-column format, not the identical
+historical dataset. Triple-quality evaluation lives at
+[`triple_quality_eval/`](triple_quality_eval/README.md).
 
 ## Train FCP and baselines
 
@@ -155,8 +137,9 @@ method-specific representations and Co-LMLM's additional contrastive objective.
 
 ## Evaluation
 
-Use the released checkpoints and the exact pretraining corpus with the commands
-in [the evaluation guide](evaluation/README.md). Each experiment README contains
+Use [`inference.py`](inference.py) and the [current evaluation guide](eval/README.md)
+for new runs. Historical paper experiments are retained in
+[archive/evaluation/](archive/evaluation/README.md). Each experiment README contains
 its own environment setup. The guide also provides an opt-in integration check
 using all three real checkpoints and a short corpus stream.
 
@@ -171,13 +154,13 @@ using all three real checkpoints and a short corpus stream.
 
 Detailed commands and preprocessing decisions:
 
-- [Parametric knowledge and co-occurrence](evaluation/parametric_knowledge_probing/README.md)
-- [Separate FActScore pipeline](evaluation/parametric_knowledge_probing/factscore/README.md)
-- [Linguistic competence](evaluation/linguistic_competence/README.md)
-- [Factoid QA](evaluation/factoid_qa/README.md)
-- [Context faithfulness, calibration, and figures](evaluation/context_faithfulness/README.md)
-- [Multi-hop reasoning](evaluation/multi_hop_reasoning/README.md)
-- [Triple extraction quality and final human annotations](triple_quality_human_verification/README.md)
+- [Parametric knowledge and co-occurrence](archive/evaluation/parametric_knowledge_probing/README.md)
+- [Separate FActScore pipeline](archive/evaluation/parametric_knowledge_probing/factscore/README.md)
+- [Linguistic competence](archive/evaluation/linguistic_competence/README.md)
+- [Factoid QA](archive/evaluation/factoid_qa/README.md)
+- [Context faithfulness, calibration, and figures](archive/evaluation/context_faithfulness/README.md)
+- [Multi-hop reasoning](archive/evaluation/multi_hop_reasoning/README.md)
+- [Triple extraction quality and final human annotations](triple_quality_eval/human_eval/README.md)
 
 Context faithfulness uses **only answer-NLL selection**. `vanilla-only` retains
 examples where vanilla assigns lower mean NLL to the original answer without
@@ -228,7 +211,7 @@ shared generation in `generation.py`, and metrics/scoring in `evaluation.py`. Ge
 Hugging Face release directly. The default protocol is zero-shot, 32 answer tokens,
 and Co-LMLM with context + completion and a separate evidence index per question.
 See the unified interface documentation for data rebuilding, model requirements,
-and the mandatory smoke gate. Historical paper experiments remain in `evaluation/`.
+and the mandatory smoke gate. Historical paper experiments remain in `archive/evaluation/`.
 
 Extraction follows the [Qwen3 non-thinking decoding recommendations](https://huggingface.co/Qwen/Qwen3-8B#best-practices): temperature 0.7, top-p 0.8, top-k 20, min-p 0, and seed 42. Answer decoding remains greedy. Sampling reduces the observed greedy repetition failure; it does not guarantee perfect extraction.
 

@@ -1,0 +1,6 @@
+-r ../../../requirements.txt
+datasets==4.0.0
+numpy>=1.26
+scikit-learn>=1.4
+scipy>=1.11
+tqdm>=4.66

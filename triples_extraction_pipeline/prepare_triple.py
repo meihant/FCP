@@ -1,485 +1,158 @@
-import os
-import gzip
-import json
-import asyncio
+"""Extract corpus shards from a pinned FineWeb source manifest."""
 import argparse
-import pysbd
-from tqdm import tqdm
-from transformers import AutoTokenizer
-
+import asyncio
+import json
+from pathlib import Path
+from triples_extraction_pipeline.corpus_io import (
+    atomic_jsonl, checked_file, code_identity, file_record, read_jsonl, sha256, write_json, write_row)
 from triples_extraction_pipeline.text2fact_high_recall import VLLMBatchGenerator
+from triple_extraction import normalize_triples
 
 
-segmenter = pysbd.Segmenter(language="en", clean=False)
-
-
-def encode_text(text, tokenizer):
-    """Encode text. Inputs: text, tokenizer."""
-    return tokenizer.encode(text, add_special_tokens=False)
-
-
-def get_token_count(text, tokenizer):
-    """Get token count. Inputs: text, tokenizer."""
-    return len(encode_text(text, tokenizer))
-
-
-def strip_jsonl_gz_name(file_path):
-    """
-    fineweb-edu-2013-20-00000.jsonl.gz
-    -> fineweb-edu-2013-20-00000
-    """
-    name = os.path.basename(file_path)
-
-    if name.endswith(".jsonl.gz"):
-        return name[:-len(".jsonl.gz")]
-    if name.endswith(".json.gz"):
-        return name[:-len(".json.gz")]
-    if name.endswith(".gz"):
-        return name[:-len(".gz")]
-
-    return os.path.splitext(name)[0]
-
-
-def split_long_sentence_by_tokens(sentence, tokenizer, max_tokens=512):
-    """
-    If one sentence itself is longer than max_tokens,
-    force split it by tokenizer tokens.
-    """
-    token_ids = encode_text(sentence, tokenizer)
-
-    for i in range(0, len(token_ids), max_tokens):
-        sub_ids = token_ids[i: i + max_tokens]
-        sub_text = tokenizer.decode(sub_ids, skip_special_tokens=True).strip()
-
-        if sub_text:
-            yield sub_text
-
-
-def chunk_text_by_sentence(text, tokenizer, max_tokens=512):
-    """
-    Sentence-aware chunking.
-
-    Logic:
-    1. If the whole text is short enough, return it directly.
-    2. Otherwise split by sentence.
-    3. Pack sentences into chunks <= max_tokens.
-    4. If a single sentence is still too long, force split by tokens.
-    """
+def chunk_text_by_sentence(text, tokenizer, max_tokens=512, segmenter=None):
+    """Yield sentence-aware chunks, checking the token count of each joined passage."""
+    if max_tokens <= 0:
+        raise ValueError('max_tokens must be positive')
     text = text.strip()
     if not text:
-        return
-
-    total_len = get_token_count(text, tokenizer)
-
-    if total_len <= max_tokens:
+        raise ValueError('Empty source text')
+    if len(tokenizer.encode(text, add_special_tokens=False)) <= max_tokens:
         yield text
         return
-
-    sentences = segmenter.segment(text)
-
-    current_chunk = []
-    current_length = 0
-
-    for sentence in sentences:
+    if segmenter is None:
+        import pysbd
+        segmenter = pysbd.Segmenter(language='en', clean=False)
+    current = ''
+    for sentence in segmenter.segment(text):
         sentence = sentence.strip()
         if not sentence:
             continue
-
-        sent_len = get_token_count(sentence, tokenizer)
-
-        # Case 1: a single sentence is longer than max_tokens.
-        # Flush current chunk first, then force-split this sentence.
-        if sent_len > max_tokens:
-            if current_chunk:
-                yield " ".join(current_chunk)
-                current_chunk = []
-                current_length = 0
-
-            for sub_chunk in split_long_sentence_by_tokens(
-                sentence,
-                tokenizer,
-                max_tokens=max_tokens,
-            ):
-                yield sub_chunk
-
-            continue
-
-        # Case 2: adding this sentence would exceed max_tokens.
-        if current_length + sent_len > max_tokens:
-            if current_chunk:
-                yield " ".join(current_chunk)
-
-            current_chunk = [sentence]
-            current_length = sent_len
-
-        # Case 3: safe to append.
+        token_ids = tokenizer.encode(sentence, add_special_tokens=False)
+        if len(token_ids) > max_tokens:
+            if current:
+                yield current
+                current = ''
+            for start in range(0, len(token_ids), max_tokens):
+                part = tokenizer.decode(token_ids[start:start + max_tokens], skip_special_tokens=True).strip()
+                if not part or len(tokenizer.encode(part, add_special_tokens=False)) > max_tokens:
+                    raise ValueError('Token-split round trip exceeds the limit or produces empty text')
+                yield part
         else:
-            current_chunk.append(sentence)
-            current_length += sent_len
-
-    if current_chunk:
-        yield " ".join(current_chunk)
-
-
-async def run_and_write_batch(
-    batch_texts,
-    generator,
-    fout,
-    ferr,
-    counters,
-):
-    """
-    Send one batch to vLLM and write results immediately.
-    """
-    if not batch_texts:
-        return
-
-    try:
-        batch_results = await generator(batch_texts)
-
-    except Exception as e:
-        batch_results = [
-            {
-                "error": f"batch generation failed: {repr(e)}",
-                "text": text,
-            }
-            for text in batch_texts
-        ]
-
-    for res in batch_results:
-        if "error" in res:
-            ferr.write(json.dumps(res, ensure_ascii=False) + "\n")
-            counters["error_number"] += 1
-
-        else:
-            # text2fact_high_recall.py already returns "facts" and "text"
-            record = {
-                "facts": res.get("facts", ""),
-                "text": res.get("text", ""),
-            }
-            fout.write(json.dumps(record, ensure_ascii=False) + "\n")
-            counters["success_number"] += 1
-
-    counters["process_number"] += len(batch_results)
-
-    fout.flush()
-    ferr.flush()
-
-    print(
-        f"Success:{counters['success_number']}, "
-        f"Error:{counters['error_number']}, "
-        f"Processed chunks:{counters['process_number']}"
-    )
+            joined = current + ' ' + sentence if current else sentence
+            if len(tokenizer.encode(joined, add_special_tokens=False)) > max_tokens:
+                yield current
+                current = sentence
+            else:
+                current = joined
+    if current:
+        yield current
 
 
-async def process_file(
-    file_path,
-    generator,
-    batch_size,
-    check_number,
-    tokenizer,
-    output_file_path,
-    error_file_path,
-    max_tokens_per_chunk=512,
-    overwrite=True,
-):
-    """
-    Streaming version.
-
-    Instead of:
-      read all -> chunk all -> generate all
-
-    This does:
-      read one line -> chunk -> batch -> generate -> write immediately
-    """
-    os.makedirs(os.path.dirname(output_file_path), exist_ok=True)
-
-    write_mode = "wt" if overwrite else "at"
-
-    counters = {
-        "process_number": 0,
-        "success_number": 0,
-        "error_number": 0,
-    }
-
-    total_docs = 0
-    skipped_docs = 0
-    total_chunks = 0
-    long_docs = 0
-
+async def extract_shard(source_dir, source_manifest, shard_index, output_dir, generator,
+                        tokenizer, settings, batch_size=64, max_tokens=512, overwrite=False):
+    """Extract one complete source shard, preserving identity and recording every failure."""
+    if batch_size <= 0:
+        raise ValueError('batch_size must be positive')
+    output_dir = Path(output_dir)
+    entry = source_manifest['files'][shard_index]
+    source = checked_file(source_dir, entry)
+    stem = f'train-{shard_index:05d}'
+    receipt = output_dir / 'manifests' / (stem + '.json')
+    target = output_dir / 'data' / (stem + '.jsonl.gz')
+    errors = output_dir / 'errors' / (stem + '.jsonl.gz')
+    if not overwrite and any(p.exists() for p in [receipt, target, errors]):
+        raise FileExistsError(f'{stem} exists; inspect it before using --overwrite')
+    receipt.unlink(missing_ok=True)
+    counts = dict(documents=0, chunks=0, successes=0, errors=0)
     batch = []
+    with atomic_jsonl(target) as fout, atomic_jsonl(errors) as ferr:
+        async def flush_batch():
+            """Persist all results in order, refusing incomplete or mismatched batches."""
+            if not batch:
+                return
+            results = await generator([item['text'] for item in batch])
+            if len(results) != len(batch):
+                raise ValueError('Extraction backend returned an incomplete batch')
+            for item, result in zip(batch, results):
+                if result.get('text') != item['text']:
+                    raise ValueError('Extraction backend changed source passage order')
+                if 'error' not in result:
+                    try:
+                        normalize_triples(result.get('facts'))
+                    except ValueError as error:
+                        result = dict(result, error=str(error))
+                if 'error' in result:
+                    write_row(ferr, dict(result, **item))
+                    counts['errors'] += 1
+                else:
+                    write_row(fout, dict(item, facts=result['facts']))
+                    counts['successes'] += 1
+            batch.clear()
 
-    print(f"Reading input file in streaming mode: {file_path}")
-    print(f"Output file: {output_file_path}")
-    print(f"Error file: {error_file_path}")
-    print(f"Max tokens per chunk: {max_tokens_per_chunk}")
-
-    with gzip.open(output_file_path, write_mode, encoding="utf-8") as fout, \
-         gzip.open(error_file_path, write_mode, encoding="utf-8") as ferr, \
-         gzip.open(file_path, "rt", encoding="utf-8") as fin:
-
-        for line in tqdm(fin, desc="Streaming jsonl.gz"):
-            try:
-                data = json.loads(line)
-                text = data.get("text", "").strip()
-
-                if not text:
-                    skipped_docs += 1
-                    continue
-
-                total_docs += 1
-
-                text_token_len = get_token_count(text, tokenizer)
-                if text_token_len > max_tokens_per_chunk:
-                    long_docs += 1
-
-                for chunk in chunk_text_by_sentence(
-                    text,
-                    tokenizer,
-                    max_tokens=max_tokens_per_chunk,
-                ):
-                    batch.append(chunk)
-                    total_chunks += 1
-
-                    if len(batch) >= batch_size:
-                        await run_and_write_batch(
-                            batch_texts=batch,
-                            generator=generator,
-                            fout=fout,
-                            ferr=ferr,
-                            counters=counters,
-                        )
-                        batch = []
-
-                    if check_number != -1 and total_chunks >= check_number:
-                        if batch:
-                            await run_and_write_batch(
-                                batch_texts=batch,
-                                generator=generator,
-                                fout=fout,
-                                ferr=ferr,
-                                counters=counters,
-                            )
-                            batch = []
-
-                        return {
-                            "success_number": counters["success_number"],
-                            "error_number": counters["error_number"],
-                            "process_number": counters["process_number"],
-                            "total_docs": total_docs,
-                            "skipped_docs": skipped_docs,
-                            "long_docs": long_docs,
-                            "total_chunks": total_chunks,
-                            "output_file": output_file_path,
-                            "error_file": error_file_path,
-                        }
-
-            except Exception as e:
-                skipped_docs += 1
-                continue
-
-        if batch:
-            await run_and_write_batch(
-                batch_texts=batch,
-                generator=generator,
-                fout=fout,
-                ferr=ferr,
-                counters=counters,
-            )
-
-    if counters["process_number"] == 0:
-        return {
-            "error": "no chunks generated after splitting the text",
-            "total_docs": total_docs,
-            "skipped_docs": skipped_docs,
-            "long_docs": long_docs,
-            "total_chunks": total_chunks,
-        }
-
-    return {
-        "success_number": counters["success_number"],
-        "error_number": counters["error_number"],
-        "process_number": counters["process_number"],
-        "total_docs": total_docs,
-        "skipped_docs": skipped_docs,
-        "long_docs": long_docs,
-        "total_chunks": total_chunks,
-        "output_file": output_file_path,
-        "error_file": error_file_path,
-    }
+        for document_index, row in enumerate(read_jsonl(source)):
+            counts['documents'] += 1
+            for chunk_index, text in enumerate(chunk_text_by_sentence(row['text'], tokenizer, max_tokens)):
+                batch.append(dict(source_id=row['id'], source_row=row['source_row'],
+                                  document_index=document_index, chunk_index=chunk_index, text=text))
+                counts['chunks'] += 1
+                if len(batch) >= batch_size:
+                    await flush_batch()
+            if counts['documents'] % 1000 == 0:
+                print(stem, counts, flush=True)
+        await flush_batch()
+    if counts['documents'] != entry['records'] or not counts['chunks']:
+        raise ValueError('Source count mismatch or empty extraction')
+    manifest = dict(stage='extraction', status='complete' if not counts['errors'] else 'failed',
+                    shard_index=shard_index, source_manifest_sha256=sha256(Path(source_dir) / 'manifest.json'),
+                    source_file=entry, counts=counts, settings=settings, code=code_identity(),
+                    output=file_record(target, output_dir, counts['successes']),
+                    errors=file_record(errors, output_dir, counts['errors']))
+    write_json(receipt, manifest)
+    return manifest
 
 
 async def main():
-    """Parse command-line arguments and execute this module's documented workflow."""
-    parser = argparse.ArgumentParser(
-        description="Extract knowledge triples from a specific FineWeb-Edu jsonl.gz file."
-    )
-
-    parser.add_argument(
-        "--input_dir",
-        type=str,
-        default="data/pretraining",
-        help="Directory containing input .jsonl.gz files.",
-    )
-
-    parser.add_argument(
-        "--input_file",
-        type=str,
-        required=True,
-        help=(
-            "Specific input file. Can be either filename under input_dir "
-            "or an absolute path."
-        ),
-    )
-
-    parser.add_argument(
-        "--output_dir",
-        type=str,
-        default="data/triples",
-        help="Directory to save output .jsonl.gz files.",
-    )
-
-    parser.add_argument(
-        "--model_name",
-        type=str,
-        default="Qwen/Qwen3-8B",
-    )
-
-    parser.add_argument(
-        "--api_url",
-        type=str,
-        default="http://127.0.0.1:8000",
-    )
-
-    parser.add_argument(
-        "--batch_size",
-        type=int,
-        default=64,
-        help="Number of chunks sent to vLLM per batch.",
-    )
-
-    parser.add_argument(
-        "--check_number",
-        type=int,
-        default=2048,
-        help="Max chunks to process. Use -1 for all chunks.",
-    )
-
-    parser.add_argument(
-        "--max_tokens_per_chunk",
-        type=int,
-        default=512,
-        help="Max input text tokens per extraction chunk.",
-    )
-
-    parser.add_argument(
-        "--max_new_tokens",
-        type=int,
-        default=2048,
-        help="Maximum generated tokens for each vLLM completion.",
-    )
-
-    parser.add_argument(
-        "--max_concurrency",
-        type=int,
-        default=64,
-        help="Maximum concurrent HTTP requests to vLLM.",
-    )
-
-    parser.add_argument(
-        "--think",
-        action="store_true",
-        help="Enable thinking mode.",
-    )
-
-    parser.add_argument(
-        "--append",
-        action="store_true",
-        help="Append to existing output instead of overwriting.",
-    )
-
+    """Process all source shards or one array-worker shard with a pinned Qwen tokenizer."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source-dir', required=True, type=Path)
+    parser.add_argument('--output-dir', required=True, type=Path)
+    parser.add_argument('--shard-index', type=int)
+    parser.add_argument('--model', default='Qwen/Qwen3-8B')
+    parser.add_argument('--model-revision', required=True, help='Same immutable Hub revision served by vLLM')
+    parser.add_argument('--api-url', default='http://127.0.0.1:8000')
+    parser.add_argument('--batch-size', type=int, default=64)
+    parser.add_argument('--max-tokens-per-chunk', type=int, default=512)
+    parser.add_argument('--max-new-tokens', type=int, default=2048)
+    parser.add_argument('--max-concurrency', type=int, default=64)
+    parser.add_argument('--overwrite', action='store_true')
     args = parser.parse_args()
-
-    if os.path.isabs(args.input_file):
-        input_file_path = args.input_file
-    else:
-        input_file_path = os.path.join(args.input_dir, args.input_file)
-
-    if not os.path.exists(input_file_path):
-        raise FileNotFoundError(f"Input file not found: {input_file_path}")
-
-    os.makedirs(args.output_dir, exist_ok=True)
-
-    output_stem = strip_jsonl_gz_name(input_file_path)
-
-    output_file_path = os.path.join(
-        args.output_dir,
-        f"{output_stem}.jsonl.gz",
-    )
-
-    error_file_path = os.path.join(
-        args.output_dir,
-        f"{output_stem}.err.jsonl.gz",
-    )
-
-    print("=" * 80)
-    print(f"Input file: {input_file_path}")
-    print(f"Output file: {output_file_path}")
-    print(f"Error file: {error_file_path}")
-    print(f"Model: {args.model_name}")
-    print(f"API URL: {args.api_url}")
-    print(f"Batch size: {args.batch_size}")
-    print(f"Check number: {args.check_number}")
-    print(f"Max tokens per chunk: {args.max_tokens_per_chunk}")
-    print(f"Max new tokens: {args.max_new_tokens}")
-    print(f"Max concurrency: {args.max_concurrency}")
-    print(f"Think mode: {args.think}")
-    print(f"Append mode: {args.append}")
-    print("=" * 80)
-
-    generator = VLLMBatchGenerator(
-        args.api_url,
-        args.model_name,
-        args.think,
-        max_new_tokens=args.max_new_tokens,
-        max_concurrency=args.max_concurrency,
-    )
-
-    tokenizer = AutoTokenizer.from_pretrained(
-        args.model_name,
-        trust_remote_code=True,
-    )
-
-    file_results = await process_file(
-        file_path=input_file_path,
-        generator=generator,
-        batch_size=args.batch_size,
-        check_number=args.check_number,
-        tokenizer=tokenizer,
-        output_file_path=output_file_path,
-        error_file_path=error_file_path,
-        max_tokens_per_chunk=args.max_tokens_per_chunk,
-        overwrite=not args.append,
-    )
-
-    if "error" in file_results:
-        print("No output from chunking:")
-        print(json.dumps(file_results, indent=2, ensure_ascii=False))
-        return
-
-    print("\nFinished.")
-    print(json.dumps(file_results, indent=2, ensure_ascii=False))
-
-    print(f"\n[Checking] First 2 outputs from {output_file_path}")
-    with gzip.open(output_file_path, "rt", encoding="utf-8") as f:
-        for idx, line in enumerate(f):
-            if idx >= 2:
-                break
-            data = json.loads(line)
-            print(f"--- Chunk {idx + 1} ---")
-            print(json.dumps(data, ensure_ascii=False)[:2000])
-            print()
+    from transformers import AutoTokenizer
+    from huggingface_hub import HfApi
+    revision = HfApi().model_info(args.model, revision=args.model_revision).sha
+    if revision != args.model_revision:
+        raise ValueError('--model-revision must be the immutable commit SHA used by the server')
+    manifest = json.loads((args.source_dir / 'manifest.json').read_text())
+    if manifest['stage'] != 'source' or manifest['status'] != 'complete':
+        raise ValueError('Source manifest is incomplete')
+    tokenizer = AutoTokenizer.from_pretrained(args.model, revision=revision)
+    generator = VLLMBatchGenerator(args.api_url, args.model, tokenizer=tokenizer,
+                                    max_new_tokens=args.max_new_tokens, max_concurrency=args.max_concurrency)
+    settings = dict(model=args.model, model_revision=revision, tokenizer=args.model,
+                    tokenizer_revision=revision, max_tokens_per_chunk=args.max_tokens_per_chunk,
+                    max_new_tokens=args.max_new_tokens, temperature=0.0, seed=42, enable_thinking=False,
+                    training_deduplication=False)
+    indices = [args.shard_index] if args.shard_index is not None else range(len(manifest['files']))
+    failed = False
+    for index in indices:
+        if index < 0 or index >= len(manifest['files']):
+            raise ValueError('shard-index is outside the source manifest')
+        result = await extract_shard(args.source_dir, manifest, index, args.output_dir, generator,
+                                     tokenizer, settings, args.batch_size, args.max_tokens_per_chunk, args.overwrite)
+        failed |= result['status'] != 'complete'
+        print(json.dumps(dict(shard=index, status=result['status'], counts=result['counts'])), flush=True)
+    if failed:
+        raise SystemExit('Extraction errors remain; inspect errors/ and rerun the affected shards')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     asyncio.run(main())

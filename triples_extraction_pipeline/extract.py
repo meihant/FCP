@@ -1,7 +1,7 @@
 """Extract Qwen3 triples from local JSONL or a specified Hugging Face dataset."""
 import argparse
 from pathlib import Path
-from evaluation.io import read_jsonl, write_json, write_jsonl
+from triples_extraction_pipeline.corpus_io import read_jsonl, write_json, write_jsonl
 from triple_extraction import TripleExtractor
 
 

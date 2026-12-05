@@ -1,0 +1,10 @@
+-r ../../../../requirements.txt
+sentence-transformers
+rank-bm25
+spacy
+nltk
+openai
+numpy
+tqdm
+requests
+gdown

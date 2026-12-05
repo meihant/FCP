@@ -7,15 +7,15 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evaluation.context_faithfulness.evaluate import selected_ids, validate_rows
-from evaluation.context_faithfulness.calibration import calibrate
-from evaluation.context_faithfulness.prepare import normalize_rows, attach_rewrites
-from evaluation.parametric_knowledge_probing.cooccurrence import filter_relations
-from evaluation.parametric_knowledge_probing.rank import rank_record, validate_pools
-from evaluation.parametric_knowledge_probing.prepare import prepare_rows
-from evaluation.multi_hop_reasoning.prepare import stable_split, hotpot_rows
-from evaluation.factoid_qa.oracle_qa import exact_match, token_f1
-from evaluation.io import sha256
+from archive.evaluation.context_faithfulness.evaluate import selected_ids, validate_rows
+from archive.evaluation.context_faithfulness.calibration import calibrate
+from archive.evaluation.context_faithfulness.prepare import normalize_rows, attach_rewrites
+from archive.evaluation.parametric_knowledge_probing.cooccurrence import filter_relations
+from archive.evaluation.parametric_knowledge_probing.rank import rank_record, validate_pools
+from archive.evaluation.parametric_knowledge_probing.prepare import prepare_rows
+from archive.evaluation.multi_hop_reasoning.prepare import stable_split, hotpot_rows
+from archive.evaluation.factoid_qa.oracle_qa import exact_match, token_f1
+from archive.evaluation.io import sha256
 
 
 def score(identifier, true, counterfactual, context='absent'):
@@ -129,7 +129,7 @@ class ProtocolTests(unittest.TestCase):
 
     def test_released_consensus_matches_votes_and_hashes(self):
         """Verify all 60 documents, 1,951 labels, and 1,684 majority-positive triples."""
-        root=Path(__file__).resolve().parents[1]/'triple_quality_human_verification/data'
+        root=Path(__file__).resolve().parents[1]/'triple_quality_eval/human_eval/data'
         manifest=json.loads((root/'manifest.json').read_text())
         total=positive=0
         self.assertEqual(len(manifest['documents']),60)

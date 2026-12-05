@@ -15,12 +15,12 @@ def main():
     from transformers import GPT2Config, GPT2LMHeadModel, TrainingArguments
     from transformers import Trainer
     modules=['eval.generation','triple_extraction',
-        'evaluation.linguistic_competence.lingprobe.generate_predictions',
-        'evaluation.linguistic_competence.lingprobe.obtain_eval_data',
-        'evaluation.linguistic_competence.lingprobe.evaluate',
-        'evaluation.factoid_qa.train_oracle_qa','evaluation.factoid_qa.evaluate_oracle_qa',
-        'evaluation.multi_hop_reasoning.classification',
-        'triple_quality_human_verification.evaluate_gold1684',
+        'archive.evaluation.linguistic_competence.lingprobe.generate_predictions',
+        'archive.evaluation.linguistic_competence.lingprobe.obtain_eval_data',
+        'archive.evaluation.linguistic_competence.lingprobe.evaluate',
+        'archive.evaluation.factoid_qa.train_oracle_qa','archive.evaluation.factoid_qa.evaluate_oracle_qa',
+        'archive.evaluation.multi_hop_reasoning.classification',
+        'triple_quality_eval.human_eval.evaluate_gold1684',
         'triples_extraction_pipeline.prepare_triple']
     for module in modules:
         importlib.import_module(module)
@@ -29,7 +29,7 @@ def main():
     print('TRAINING_ARGUMENTS', {name:name in args for name in ['overwrite_output_dir','warmup_ratio','do_train','do_eval','accelerator_config']})
     print('TRAINER_PROCESSING_CLASS','processing_class' in inspect.signature(transformers.Trainer).parameters)
     root=Path(__file__).resolve().parents[1]
-    for path in [root/'evaluation/multi_hop_reasoning/classification.py',root/'evaluation/factoid_qa/train_oracle_qa.py']:
+    for path in [root/'archive/evaluation/multi_hop_reasoning/classification.py',root/'archive/evaluation/factoid_qa/train_oracle_qa.py']:
         for call in ast.walk(ast.parse(path.read_text())):
             if isinstance(call,ast.Call) and isinstance(call.func,ast.Name) and call.func.id=='TrainingArguments':
                 unsupported=[item.arg for item in call.keywords if item.arg is not None and item.arg not in args]

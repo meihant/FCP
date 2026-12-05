@@ -1,0 +1,6 @@
+-r parametric_knowledge_probing/requirements.txt
+-r linguistic_competence/requirements.txt
+-r factoid_qa/requirements.txt
+-r context_faithfulness/requirements.txt
+-r multi_hop_reasoning/requirements.txt
+-r ../../triple_quality_eval/human_eval/requirements.txt

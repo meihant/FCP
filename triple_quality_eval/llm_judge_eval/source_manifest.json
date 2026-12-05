@@ -1,0 +1,18 @@
+{
+  "description": "Portable adaptation of the latest 6000-passage two-judge runs and December 2 context-recall parser repair. Original frozen experiments remain unchanged.",
+  "source_sha256": {
+    "fcp_triple_ragas_local_20261127/evaluate.py": "7a464e3adcf3e3ef2dc1746aced7f275fbdb501e7f78d5b63261f678556428e3",
+    "fcp_triple_ragas_retune_20261129/report.py": "4cc69953997a081bc2690a71219e548d970e72d866a69e5c3a9cfb2c2b7bd2e0",
+    "fcp_triple_ragas_local_20261127/statistics_report.py": "a0fdfd8e4608b5796848c44c71e5aa789293663674980413a010307a6194e5df",
+    "fcp_context_recall_6000_20261130/evaluate.py": "edcb8912684ec6971acc5054e0551870177edd1a2d32d767534af7ccae254524",
+    "task_repair_20261202/recall_json_repair.py": "e21f4e00698c47c62b6672698c837d002f8d2c948621518fc6cd440c34e77fe8",
+    "fcp_triple_ragas_2000_20261127/prepare.py": "37a7dc6ab0b713a8ad13a3dbcc3a72b5bac716aa83257fbc8e9ea5e5d02fcc9b",
+    "fcp_precision_comparison_20261130/compare.py": "bb10536c67eff67623fa32f9469996fa60e74e7dd0dbae7fa88dfbc6fbecd55b"
+  },
+  "historical_sample_sha256": "853e83c15884d1b8223ffa6e4d4b4154e701a612d69856840c9f6092feb7295f",
+  "ragas_version": "0.3.9",
+  "current_metrics": {
+    "factual_precision": "FactualCorrectness(mode=precision, atomicity=high, coverage=high)",
+    "context_recall": "LLMContextRecall with original text as reference and rendered triples as retrieved context"
+  }
+}

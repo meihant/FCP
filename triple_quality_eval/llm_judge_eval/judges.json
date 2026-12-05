@@ -1,0 +1,22 @@
+{
+  "deepseek_v4_pro": {
+    "model": "deepseek_v4_pro",
+    "repo": "deepseek-ai/DeepSeek-V4-Pro",
+    "revision": "b5968e9190ef611bbf34a7229255be88a0e937c1",
+    "key_env": "FCP_JUDGE_API_KEY",
+    "input_rate": 0,
+    "cached_rate": 0,
+    "output_rate": 0,
+    "precision": "official mixed FP4 experts and FP8 dense weights"
+  },
+  "glm5": {
+    "model": "glm5",
+    "repo": "zai-org/GLM-5-FP8",
+    "revision": "4f96cc5eec29dcee5d6ded54f7ffe889438f9516",
+    "key_env": "FCP_JUDGE_API_KEY",
+    "input_rate": 0,
+    "cached_rate": 0,
+    "output_rate": 0,
+    "precision": "official FP8 weights"
+  }
+}

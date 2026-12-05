@@ -36,7 +36,7 @@ class NLLTests(unittest.TestCase):
 
     def test_prefix_masking_and_mean_answer_nll(self):
         """Only answer tokens contribute, independent of the prefix length and padding."""
-        from evaluation.nll import compute_conditional_token_nlls
+        from archive.evaluation.nll import compute_conditional_token_nlls
         avg,total,count,_,tokens=compute_conditional_token_nlls(self.model,self.tokenizer,['1','0 0 0'],['2 3','1'])
         self.assertAlmostEqual(avg[0],(-math.log(.3)-math.log(.4))/2,places=6)
         self.assertAlmostEqual(total[1],-math.log(.2),places=6)
@@ -45,7 +45,7 @@ class NLLTests(unittest.TestCase):
 
     def test_candidate_batching_preserves_order(self):
         """Flattening and regrouping must not mix candidates from different prompts."""
-        from evaluation.nll import score_candidates_under_prefixes
+        from archive.evaluation.nll import score_candidates_under_prefixes
         _,scores=score_candidates_under_prefixes(self.model,self.tokenizer,['1','2 2'],[[{'text':'1'},{'text':'3 3'}],[{'text':'2'}]],score_batch_size=1)
         self.assertAlmostEqual(scores[0][0]['avg_nll'],-math.log(.2),places=6)
         self.assertAlmostEqual(scores[0][1]['avg_nll'],-math.log(.4),places=6)
@@ -53,13 +53,13 @@ class NLLTests(unittest.TestCase):
 
     def test_json_candidate_list_is_parsed(self):
         """Serialized candidate lists must not silently become a single literal answer."""
-        from evaluation.nll import normalize_ppl_candidates
+        from archive.evaluation.nll import normalize_ppl_candidates
         rows = normalize_ppl_candidates('[{"text":"Paris"},{"text":"London"}]')
         self.assertEqual([row['text'] for row in rows], ['Paris', 'London'])
 
     def test_bfloat16_logits_use_float32_log_probabilities(self):
         """Low-precision model weights must not round away small answer-score differences."""
-        from evaluation.nll import compute_conditional_token_nlls
+        from archive.evaluation.nll import compute_conditional_token_nlls
         torch = self.torch
         logits = torch.tensor([0.1, 0.2, 0.3, 0.4], dtype=torch.bfloat16)
         class LowPrecisionModel:
@@ -76,14 +76,14 @@ class NLLTests(unittest.TestCase):
 
     def test_empty_and_overlong_answers_raise(self):
         """Unscorable answers cannot acquire an artificial zero NLL."""
-        from evaluation.nll import compute_conditional_token_nlls
+        from archive.evaluation.nll import compute_conditional_token_nlls
         for prefix,answer in [('1',''),('','1'),('1','1 '*8)]:
             with self.assertRaises(ValueError):
                 compute_conditional_token_nlls(self.model,self.tokenizer,[prefix],[answer])
 
     def test_left_truncation_retains_all_answer_tokens(self):
         """Long inputs retain the end of the prefix and all answer tokens."""
-        from evaluation.nll import compute_conditional_token_nlls
+        from archive.evaluation.nll import compute_conditional_token_nlls
         _,_,counts,_,_=compute_conditional_token_nlls(self.model,self.tokenizer,['1 '*12],['2 3'])
         self.assertEqual(counts,[2])
 

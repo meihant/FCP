@@ -8,7 +8,7 @@ original working-tree Git history.
 The final FCP checkpoints and exact processed pretraining corpus are now publicly
 available under the anonymous account. [fcp_resources.py](fcp_resources.py)
 records all four immutable revisions, used automatically by the generation CLI
-and evaluation entry points. See the [evaluation guide](evaluation/README.md)
+and evaluation entry points. See the [evaluation guide](archive/evaluation/README.md)
 for model selection and real-checkpoint integration checks.
 
 ## Implemented invariants
