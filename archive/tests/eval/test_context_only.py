@@ -1,7 +1,7 @@
 """Execute the actual orchestration method with spies, without GPU libraries."""
 import ast,hashlib,time,types,unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parents[3]/'eval'
 R=ROOT.parent/'baseline/colmlm'
 
 def load_run():

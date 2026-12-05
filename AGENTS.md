@@ -1,3 +1,9 @@
+# Repository layout (2026-12-05)
+
+Keep only playground.ipynb and inference.py as root usage entrypoints.
+FCP training and its dependencies live under train/. Keep baseline/ unchanged at the repository root.
+Tests and release audit tools live under archive/. Keep READMEs minimal and use Conda setup.
+
 # Root inference entrypoint (2026-12-04)
 
 The public batch evaluation entrypoint is root inference.py. The notebook and
@@ -14,7 +20,7 @@ nonempty attempt; retain raw attempts. Do not change training's no-dedup policy.
 The notebook uses the same shared extractor. Its editable configuration needs
 only Hub IDs or local model directories, without manual revision SHA fields.
 Formal experiments still pin their source, model and data versions.
-The portable matrix scheduler belongs in inference.py
+The portable matrix scheduler belongs in eval/benchmark.py
 and delegates to the existing shared preparation, generation and scoring code.
 
 # Entry point names and shared extractor tokenizer (2026-12-03)

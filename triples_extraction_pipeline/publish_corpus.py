@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from triples_extraction_pipeline.corpus_io import (
     checked_file, code_identity, file_record, read_jsonl, sha256, write_json, write_jsonl)
-from triple_extraction import normalize_triples
+from triples_extraction_pipeline.triple_extraction import normalize_triples
 
 
 def validate_record(row):

@@ -1,6 +1,6 @@
 """Paired context-faithfulness evaluation using only length-normalized answer NLL."""
 import argparse
-from fcp_resources import model_revision
+from eval.resources import model_revision
 import math
 from pathlib import Path
 from archive.evaluation.io import read_jsonl, sha256, unique_ids, write_json, write_jsonl

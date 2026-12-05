@@ -14,7 +14,7 @@ def main():
     import transformers
     from transformers import GPT2Config, GPT2LMHeadModel, TrainingArguments
     from transformers import Trainer
-    modules=['eval.generation','triple_extraction',
+    modules=['eval.generation','triples_extraction_pipeline.triple_extraction',
         'archive.evaluation.linguistic_competence.lingprobe.generate_predictions',
         'archive.evaluation.linguistic_competence.lingprobe.obtain_eval_data',
         'archive.evaluation.linguistic_competence.lingprobe.evaluate',
@@ -28,7 +28,7 @@ def main():
     args=inspect.signature(TrainingArguments).parameters
     print('TRAINING_ARGUMENTS', {name:name in args for name in ['overwrite_output_dir','warmup_ratio','do_train','do_eval','accelerator_config']})
     print('TRAINER_PROCESSING_CLASS','processing_class' in inspect.signature(transformers.Trainer).parameters)
-    root=Path(__file__).resolve().parents[1]
+    root=Path(__file__).resolve().parents[2]
     for path in [root/'archive/evaluation/multi_hop_reasoning/classification.py',root/'archive/evaluation/factoid_qa/train_oracle_qa.py']:
         for call in ast.walk(ast.parse(path.read_text())):
             if isinstance(call,ast.Call) and isinstance(call.func,ast.Name) and call.func.id=='TrainingArguments':

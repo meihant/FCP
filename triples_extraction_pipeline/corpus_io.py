@@ -99,5 +99,5 @@ def code_identity():
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
     except (OSError, subprocess.CalledProcessError):
         commit = None
-    paths = sorted(Path(__file__).parent.glob('*.py')) + [root / 'triple_extraction.py']
+    paths = sorted(Path(__file__).parent.glob('*.py'))
     return dict(commit=commit, files={p.relative_to(root).as_posix(): sha256(p) for p in paths})

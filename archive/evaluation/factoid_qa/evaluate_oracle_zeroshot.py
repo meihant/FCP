@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import argparse
-from fcp_resources import model_revision
+from eval.resources import model_revision
 import json
 from pathlib import Path
 

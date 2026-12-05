@@ -1,6 +1,6 @@
 """Evaluate rank-one accuracy against length-normalized same-relation candidate NLL."""
 import argparse
-from fcp_resources import model_revision
+from eval.resources import model_revision
 from archive.evaluation.io import read_jsonl, sha256, unique_ids, write_json, write_jsonl
 from archive.evaluation.parametric_knowledge_probing.cooccurrence import normalize
 

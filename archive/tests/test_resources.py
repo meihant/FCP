@@ -2,7 +2,7 @@
 from pathlib import Path
 import tempfile
 import unittest
-from fcp_resources import MODEL_REVISIONS, PRETRAIN_DATASET, PRETRAIN_REVISION, corpus_revision, model_revision
+from eval.resources import MODEL_REVISIONS, PRETRAIN_DATASET, PRETRAIN_REVISION, corpus_revision, model_revision
 
 
 class ResourceTests(unittest.TestCase):

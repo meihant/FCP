@@ -14,7 +14,7 @@ Modes by task:
 from __future__ import annotations
 
 import argparse
-from fcp_resources import model_revision
+from eval.resources import model_revision
 import inspect
 import json
 import random

@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 from triples_extraction_pipeline.corpus_io import read_jsonl, write_json, write_jsonl
-from triple_extraction import TripleExtractor
+from triples_extraction_pipeline.triple_extraction import TripleExtractor
 
 
 def extract_rows(rows, extractor, text_field, id_field):

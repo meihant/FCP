@@ -6,9 +6,9 @@ corpora, Wikipedia indexes, full experimental outputs, scheduler logs, or an
 original working-tree Git history.
 
 The final FCP checkpoints and exact processed pretraining corpus are now publicly
-available under the anonymous account. [fcp_resources.py](fcp_resources.py)
+available under the anonymous account. [resources.py](../eval/resources.py)
 records all four immutable revisions, used automatically by the generation CLI
-and evaluation entry points. See the [evaluation guide](archive/evaluation/README.md)
+and evaluation entry points. See the [evaluation guide](evaluation/README.md)
 for model selection and real-checkpoint integration checks.
 
 ## Implemented invariants
@@ -58,7 +58,7 @@ An import/synthetic-step check is not a reproduction of the complete experiments
 
 | Input | Current release handling |
 |---|---|
-| Anonymous FCP model IDs/revisions | Three final checkpoints published; immutable revisions in `fcp_resources.py` |
+| Anonymous FCP model IDs/revisions | Three final checkpoints published; immutable revisions in `eval/resources.py` |
 | Matched vanilla model IDs/revisions | Caller-supplied; not included among the three FCP checkpoints |
 | Exact anonymous pretraining corpus/revision | Published as `anonymous-review-0/FCP-pretrained-20B`; the co-occurrence scanner defaults to this pinned corpus |
 | Final paper/table-to-command mapping | Not supplied with the source preparation request; commands document their actual protocols |

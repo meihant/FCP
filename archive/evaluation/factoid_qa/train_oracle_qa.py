@@ -2,7 +2,7 @@
 """Full-parameter SFT on oracle-context short-answer QA."""
 
 import argparse
-from fcp_resources import model_revision
+from eval.resources import model_revision
 import json
 from pathlib import Path
 

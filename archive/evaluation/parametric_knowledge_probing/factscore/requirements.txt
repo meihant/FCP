@@ -1,4 +1,4 @@
--r ../../../../requirements.txt
+-r ../../../../triples_extraction_pipeline/requirements-runtime.txt
 sentence-transformers
 rank-bm25
 spacy

@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-import inference
+from eval import benchmark as inference
 from eval.share import write_json,hash_file
 
 class FaithfulnessMatrix(unittest.TestCase):

@@ -6,7 +6,7 @@ from pathlib import Path
 from triples_extraction_pipeline.corpus_io import (
     atomic_jsonl, checked_file, code_identity, file_record, read_jsonl, sha256, write_json, write_row)
 from triples_extraction_pipeline.text2fact_high_recall import VLLMBatchGenerator
-from triple_extraction import normalize_triples
+from triples_extraction_pipeline.triple_extraction import normalize_triples
 
 
 def chunk_text_by_sentence(text, tokenizer, max_tokens=512, segmenter=None):

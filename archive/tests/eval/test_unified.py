@@ -9,7 +9,7 @@ import types
 import unittest
 from unittest.mock import patch
 
-ROOT=Path(__file__).resolve().parents[1]/'factoid_qa_eval'
+ROOT=Path(__file__).resolve().parents[3]/'eval/factoid_qa_eval'
 sys.path.insert(0,str(ROOT.parents[1]))
 from eval.share import write_json, build_generation_prompt
 from eval.evaluation import contains_answer_alias
@@ -135,9 +135,9 @@ class QueryGuidedExtraction(unittest.TestCase):
         self.assertGreaterEqual(seconds,0)
 
     def test_notebook_calls_query_guided_pipeline_and_generates_from_triples(self):
-        notebook=json.loads((ROOT.parents[1]/'fcp_demo.ipynb').read_text())
+        notebook=json.loads((ROOT.parents[1]/'playground.ipynb').read_text())
         cells=[''.join(c['source']) for c in notebook['cells'] if c['cell_type']=='code']
-        for source in cells:compile(source,'fcp_demo.ipynb','exec',flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+        for source in cells:compile(source,'playground.ipynb','exec',flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
         self.assertTrue(any('extractor_model=extractor_path' in source for source in cells))
         self.assertTrue(any('FCPPipeline.from_pretrained' in source and 'max_new_tokens=answer_budget' in source for source in cells))
         self.assertTrue(all(not c['outputs'] for c in notebook['cells'] if c['cell_type']=='code'))
@@ -187,7 +187,7 @@ class SharedEvaluation(unittest.TestCase):
 
     def test_notebook_is_portable_and_keeps_three_distinct_inputs(self):
         """Check clone-relative setup. Inputs: temporary clone; output: separate work directory."""
-        notebook=json.loads((ROOT.parents[1]/'fcp_demo.ipynb').read_text())
+        notebook=json.loads((ROOT.parents[1]/'playground.ipynb').read_text())
         self.assertNotIn('/cluster/',json.dumps(notebook))
         setup=''.join(notebook['cells'][1]['source'])
         import os

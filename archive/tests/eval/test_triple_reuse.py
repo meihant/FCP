@@ -11,7 +11,7 @@ from eval.share import read_json, write_json, hash_file, EVALUATION_ROOT
 from test_fcp_stages import Extractor
 from test_fcp_vllm import Tokenizer, record
 import test_benchmark
-import inference as benchmark
+from eval import benchmark
 
 
 def decode(group, budget):

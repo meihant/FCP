@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from eval.generation import add_fcp_arguments, generate_fcp_predictions
 from eval.share import read_json, write_json, hash_file
 from eval.evaluation import evaluate_predictions

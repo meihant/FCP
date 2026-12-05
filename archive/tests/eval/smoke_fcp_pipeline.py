@@ -6,7 +6,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from eval.generation import FCPPipeline, generate_baseline_predictions
 from eval.share import get_evaluation_code_identity, hash_file, write_json, read_json, read_json_lines
 

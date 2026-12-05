@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from fcp_resources import MODEL_REVISIONS, PRETRAIN_DATASET, PRETRAIN_REVISION
+from eval.resources import MODEL_REVISIONS, PRETRAIN_DATASET, PRETRAIN_REVISION
 from archive.evaluation.io import write_json
 
 

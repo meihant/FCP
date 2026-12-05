@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Direct sequence-classification SFT and evaluation for belief-bias datasets."""
 import argparse
-from fcp_resources import model_revision
+from eval.resources import model_revision
 import json
 from collections import defaultdict
 from pathlib import Path

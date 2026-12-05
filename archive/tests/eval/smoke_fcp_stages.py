@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from eval.generation import FCPPipeline
 from eval.evaluation import evaluate_predictions
 from eval.share import get_evaluation_code_identity, hash_file, read_json, write_json

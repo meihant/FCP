@@ -2,7 +2,7 @@
 """Greedy short-answer evaluation for oracle-context QA."""
 
 import argparse
-from fcp_resources import model_revision
+from eval.resources import model_revision
 import json
 from pathlib import Path
 

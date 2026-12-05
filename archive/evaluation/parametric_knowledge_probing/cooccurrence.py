@@ -2,7 +2,7 @@
 import argparse
 from collections import defaultdict
 import re
-from fcp_resources import PRETRAIN_DATASET, corpus_revision
+from eval.resources import PRETRAIN_DATASET, corpus_revision
 from archive.evaluation.io import read_jsonl, sha256, write_json, write_jsonl
 
 

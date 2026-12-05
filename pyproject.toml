@@ -8,9 +8,6 @@ version = "0.1.0"
 description = "Anonymous research code for factual reconstruction pretraining and evaluation"
 requires-python = ">=3.11"
 
-[tool.setuptools]
-py-modules = ["fcp_resources", "triple_extraction"]
-
 [tool.setuptools.packages.find]
 include = ["eval*", "baseline*", "train*", "archive*", "triples_extraction_pipeline*", "triple_quality_eval*"]
 exclude = ["archive.evaluation.parametric_knowledge_probing.factscore.vendor*"]

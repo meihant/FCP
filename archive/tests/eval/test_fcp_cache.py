@@ -68,7 +68,7 @@ class TripleCache(unittest.TestCase):
         """Keep distinct user-selected defaults and forward tuning flags through one parser."""
         args=build_generation_parser().parse_args(['--dataset','nq','--method','fcp','--architecture','smollm360m','--checkpoint','/m','--out','/o'])
         self.assertTrue(args.reuse_triples)
-        notebook=json.loads((Path(__file__).resolve().parents[2]/'fcp_demo.ipynb').read_text())
+        notebook=json.loads((Path(__file__).resolve().parents[3]/'playground.ipynb').read_text())
         code='\n'.join(''.join(c['source']) for c in notebook['cells'] if c['cell_type']=='code')
         self.assertIn('reuse_triples = False',code)
         self.assertIn('records=records',code)

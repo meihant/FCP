@@ -73,7 +73,7 @@ def main():
     """Audit the checkout and fail if source or anonymity findings remain."""
     import json
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root',type=Path,default=Path(__file__).resolve().parent)
+    parser.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[1])
     parser.add_argument('--deny-term',action='append',default=[],help='Additional private identity string; never committed')
     args=parser.parse_args()
     counts,findings=audit(args.root,args.deny_term)

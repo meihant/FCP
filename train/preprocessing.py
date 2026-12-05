@@ -96,7 +96,7 @@ def get_training_code_identity():
     """
     if RUNTIME:
         return RUNTIME['training_code']
-    paths = list(HERE.glob('*.py')) + [PROJECT / 'requirements-training.txt']
+    paths = list(HERE.glob('*.py')) + [PROJECT / 'train/requirements.txt']
     paths += [PROJECT / name for name in json.loads(os.environ.get('FCP_EXTRA_CODE_PATHS', '[]'))]
     for path in paths:
         if not path.resolve().is_relative_to(PROJECT.resolve()):

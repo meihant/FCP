@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-import inference as benchmark
+from eval import benchmark
 from eval.share import write_json
 
 

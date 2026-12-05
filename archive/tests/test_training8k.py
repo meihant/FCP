@@ -1,6 +1,6 @@
 import sys
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 import unittest
 from train.preprocessing import *
 from baseline.colmlm.prepare_corpus import restore_colmlm, FACT
@@ -252,7 +252,7 @@ class ProtocolTests(unittest.TestCase):
 class PublicEntrypointTests(unittest.TestCase):
     def test_fcp_entrypoints_are_complete_without_baseline_imports(self):
         """Check the ownership boundary. Inputs: public source tree. Outputs: complete FCP and separate baseline adapters."""
-        root = Path(__file__).resolve().parents[1]
+        root = Path(__file__).resolve().parents[2]
         self.assertFalse((root / 'train/common').exists())
         self.assertEqual({p.name for p in (root / 'baseline/common').glob('*.py')},
                          {'corpus_preparation.py', 'distributed_training.py'})
@@ -279,7 +279,7 @@ assert set(preprocessing.FCP_SPECIAL_TOKENS).issubset(preprocessing.get_training
 assert preprocessing.load_preprocessing_adapter('fcp') is preprocessing
 assert callable(train.train_distributed_model)
 """
-        subprocess.run([sys.executable, '-B', '-c', script], cwd=Path(__file__).resolve().parents[1], check=True)
+        subprocess.run([sys.executable, '-B', '-c', script], cwd=Path(__file__).resolve().parents[2], check=True)
 
     def test_published_runtime_rejects_changed_source(self):
         """Check immutable runtime binding. Inputs: a modified pinned file. Outputs: rejection."""
