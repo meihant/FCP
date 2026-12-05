@@ -1,6 +1,6 @@
 # Pretraining corpus
 
-FineWeb-Edu → Qwen3-8B triples → Hugging Face `train` split with string columns `facts`, `text`.
+FineWeb-Edu → Qwen3-8B triples → Hugging Face `train` split with string columns `facts`, `text`. Decoding and parsing follow query-guided inference.
 
 Run from the repository root. Store data outside the checkout.
 

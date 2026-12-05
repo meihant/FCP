@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 from triples_extraction_pipeline.corpus_io import read_jsonl, write_json, write_jsonl
 from triples_extraction_pipeline.triple_extraction import TripleExtractor
+from triples_extraction_pipeline.text2fact_high_recall import EXTRACTION_SAMPLING
 
 
 def extract_rows(rows, extractor, text_field, id_field):
@@ -12,7 +13,7 @@ def extract_rows(rows, extractor, text_field, id_field):
         if not isinstance(text, str) or not text.strip():
             raise ValueError(f'Empty source document at row {index}')
         facts = extractor(text)
-        yield dict(row, id=row.get(id_field, str(index)), text=text, facts=facts)
+        yield {**row, **extractor.last_result, 'id': row.get(id_field, str(index)), 'facts': facts}
 
 
 def main():
@@ -44,7 +45,9 @@ def main():
         max_input_length=args.max_input_length, max_new_tokens=args.max_new_tokens)
     write_jsonl(args.output, extract_rows(rows, extractor, args.text_field, args.id_field))
     write_json(args.output.with_suffix('.manifest.json'), vars(args) | {'output': str(args.output),
-        'decoding': 'greedy; Qwen thinking disabled; final clean triple block',
+        'decoding': dict(EXTRACTION_SAMPLING, enable_thinking=False),
+        'parser': 'eval.triple_parsing.parse_triples_with_audit',
+        'training_deduplication': False,
         'failure_policy': 'fail rather than silently drop documents'})
 
 

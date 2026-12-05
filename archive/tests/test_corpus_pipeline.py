@@ -40,8 +40,9 @@ class FakeExtractor:
 
     async def __call__(self, texts):
         """Preserve duplicate triple lines to check training's no-dedup contract."""
+        from triples_extraction_pipeline.text2fact_high_recall import parse_model_output
         return [dict(text=text, error='failed') if text == self.failure
-                else dict(text=text, facts=FACT + '\n' + FACT) for text in texts]
+                else parse_model_output(FACT + '\n' + FACT, text) for text in texts]
 
 
 class CorpusPipelineTests(unittest.TestCase):
@@ -77,6 +78,9 @@ class CorpusPipelineTests(unittest.TestCase):
         rows = [row for entry in manifest['files'] for row in read_jsonl(self.release / entry['path'])]
         self.assertEqual([r['text'] for r in rows], ['One.', 'Two.', 'One.'])
         self.assertTrue(all(set(r) == {'facts', 'text'} and r['facts'] == FACT + '\n' + FACT for r in rows))
+        intermediate = list(read_jsonl(self.extraction / 'data/train-00000.jsonl.gz'))
+        self.assertEqual(intermediate[0]['raw_output'], FACT + '\n' + FACT)
+        self.assertEqual(intermediate[0]['parse_audit'], {'canonical_blocks': 2})
         self.assertEqual(list(read_jsonl(self.source / 'data/fineweb-00000.jsonl.gz'))[0]['source_row'], 0)
         from unittest.mock import Mock
         api = Mock()
@@ -185,8 +189,8 @@ class CorpusPipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'failed'):
             extract_triples_from_result(dict(error='failed', facts=FACT))
 
-    def test_truncated_complete_looking_output_is_error(self):
-        """A token-limit response must fail even if it happens to end on a triple boundary."""
+    def test_length_limited_output_retains_facts_and_diagnostics(self):
+        """Keep explicit facts from a length-limited response and retain its raw audit."""
         class Response:
             """Minimal asynchronous completion response."""
             async def __aenter__(self):
@@ -201,11 +205,49 @@ class CorpusPipelineTests(unittest.TestCase):
             async def json(self):
                 """Return a truncated but syntactically complete triple."""
                 return dict(choices=[dict(text=FACT, finish_reason='length')])
-        session = SimpleNamespace(post=lambda *args, **kwargs: Response())
+        from unittest.mock import Mock
+        from eval.query_guided_triple_extraction_pipeline import EXTRACTION_SAMPLING
+        session = SimpleNamespace(post=Mock(return_value=Response()))
         generator = VLLMBatchGenerator('http://localhost:8000', 'test', tokenizer=self.tokenizer)
         result = asyncio.run(generator._fetch(session, 'One.'))
         self.assertEqual(result['finish_reason'], 'length')
-        self.assertIn('error', result)
+        self.assertNotIn('error', result)
+        self.assertEqual(result['facts'], FACT)
+        self.assertEqual(result['raw_output'], FACT)
+        self.assertEqual(result['extraction_warning'], 'length')
+        payload = session.post.call_args.kwargs['json']
+        self.assertEqual({key: payload[key] for key in EXTRACTION_SAMPLING}, EXTRACTION_SAMPLING)
+        self.assertEqual(payload['max_tokens'], 2048)
+
+    def test_query_guided_repairs_preserve_duplicates_and_explicit_words(self):
+        """Repair the real smoke failure without losing neighboring or duplicate facts."""
+        from triples_extraction_pipeline.text2fact_high_recall import parse_model_output
+        broken = ('[Start]Krista Tippett[Mid-SR]host_of[Mid-RO]Speaking of Faith'
+                  '[Mid-RO]public-radio program[End]')
+        raw = FACT + '\n' + broken + '\n' + FACT
+        result = parse_model_output(raw, 'source')
+        self.assertEqual(result['facts'].splitlines(), [FACT, broken.replace(
+            'Faith[Mid-RO]public', 'Faith public'), FACT])
+        self.assertEqual(result['parse_audit']['repaired_tagged_blocks'], 1)
+        self.assertEqual(result['raw_output'], raw)
+
+    def test_shared_parser_skips_missing_fields_and_preserves_structured_facts(self):
+        """Accept explicit JSON fields but never infer missing relations or entities."""
+        from triples_extraction_pipeline.text2fact_high_recall import parse_model_output
+        raw = '[Start]broken[End]\n["A", "knows", "B"]\n' + FACT
+        result = parse_model_output(raw, 'source')
+        self.assertEqual(result['facts'], '[Start]A[Mid-SR]knows[Mid-RO]B[End]\n' + FACT)
+        self.assertEqual(result['parse_audit']['skipped_tagged_entries'], 1)
+        self.assertIn('error', parse_model_output('[Start]missing[End]', 'source'))
+        self.assertIn('error', parse_model_output(FACT, 'source', 'abort'))
+
+    def test_repetition_warning_does_not_deduplicate_training(self):
+        """Report a repetition loop while preserving every training triple in order."""
+        from triples_extraction_pipeline.text2fact_high_recall import parse_model_output
+        raw = '\n'.join([FACT] * 3)
+        result = parse_model_output(raw, 'source')
+        self.assertEqual(result['facts'], raw)
+        self.assertEqual(result['extraction_warning'], 'repeated_triple_loop')
 
 
 if __name__ == '__main__':

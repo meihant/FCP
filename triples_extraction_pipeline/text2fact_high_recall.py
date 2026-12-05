@@ -3,17 +3,25 @@ import argparse
 import asyncio
 import os
 from triples_extraction_pipeline.prompts import SYSTEM, USER_TMPL
-from triples_extraction_pipeline.find_triple_block import find_last_clean_triple_block
+from eval.query_guided_triple_extraction_pipeline import EXTRACTION_SAMPLING, extraction_failure_reason
+from eval.triple_parsing import parse_triples_with_audit
 
 
-def parse_model_output(full_content, original_text):
-    """Return the final complete triple block or a failure preserving the raw response."""
+def parse_model_output(full_content, original_text, finish_reason='stop'):
+    """Recover explicit triples with query-guided syntax repairs, without deduplication.
+
+    Preserve raw output and diagnostics; length/repetition warnings retain facts.
+    An aborted completion or an output with no recoverable facts remains an error.
+    """
     if not isinstance(full_content, str):
         return dict(text=original_text, error='Empty model response', raw_output=full_content)
-    span = find_last_clean_triple_block(full_content)
-    if span is None:
-        return dict(text=original_text, error='No complete triple block', raw_output=full_content)
-    return dict(text=original_text, facts=full_content[span[0]:span[1]])
+    blocks, audit = parse_triples_with_audit(full_content)
+    reason = extraction_failure_reason(blocks, finish_reason)
+    result = dict(text=original_text, raw_output=full_content, parse_audit=audit,
+                  finish_reason=finish_reason, extraction_warning=reason)
+    if finish_reason not in ('stop', 'length') or not blocks:
+        return dict(result, error=reason or 'No recoverable triples')
+    return dict(result, facts='\n'.join(blocks))
 
 
 class VLLMBatchGenerator:
@@ -37,22 +45,19 @@ class VLLMBatchGenerator:
         self.tokenizer = tokenizer
 
     async def _fetch(self, session, text):
-        """Request one greedy completion; reject token-limit truncation and API errors."""
+        """Request one completion with the shared non-thinking extraction settings."""
         prompt = self.tokenizer.apply_chat_template(
             [{'role': 'system', 'content': SYSTEM},
              {'role': 'user', 'content': USER_TMPL.format(TEXT=text)}],
             tokenize=False, add_generation_prompt=True, enable_thinking=self.think)
-        payload = dict(model=self.model_name, prompt=prompt, temperature=0.0,
-                       max_tokens=self.max_new_tokens, seed=42)
+        payload = dict(model=self.model_name, prompt=prompt,
+                       max_tokens=self.max_new_tokens, **EXTRACTION_SAMPLING)
         try:
             async with session.post(self.url, json=payload, headers=self.headers) as response:
                 response.raise_for_status()
                 result = await response.json()
             choice = result['choices'][0]
-            if choice.get('finish_reason') != 'stop':
-                return dict(text=text, error='Incomplete completion',
-                            finish_reason=choice.get('finish_reason'), raw_output=choice.get('text'))
-            return parse_model_output(choice['text'], text)
+            return parse_model_output(choice['text'], text, choice.get('finish_reason'))
         except Exception as error:
             return dict(text=text, error=f'{type(error).__name__}: {error}')
 
@@ -82,8 +87,20 @@ class LocalGenerator:
         prompt = self.tokenizer.apply_chat_template(
             [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': USER_TMPL.format(TEXT=text)}],
             tokenize=False, add_generation_prompt=True, enable_thinking=self.think)
-        outputs = self.pipeline(prompt, max_new_tokens=4096, do_sample=False, return_full_text=False)
-        return parse_model_output(outputs[0]['generated_text'], text)
+        from transformers import set_seed
+        set_seed(EXTRACTION_SAMPLING['seed'])
+        sampling = {key: EXTRACTION_SAMPLING[key] for key in
+                    ('temperature', 'top_p', 'top_k', 'min_p', 'repetition_penalty')}
+        import torch
+        inputs = self.tokenizer(prompt, return_tensors='pt', add_special_tokens=False)
+        inputs = inputs.to(self.pipeline.model.get_input_embeddings().weight.device)
+        size = inputs['input_ids'].shape[1]
+        with torch.inference_mode():
+            output = self.pipeline.model.generate(**inputs, max_new_tokens=2048,
+                                                   do_sample=True, **sampling)
+        raw = self.tokenizer.decode(output[0, size:], skip_special_tokens=True)
+        reason = 'length' if output.shape[1] - size >= 2048 else 'stop'
+        return parse_model_output(raw, text, reason)
 
 
 async def main():

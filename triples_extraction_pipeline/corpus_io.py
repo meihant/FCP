@@ -100,4 +100,6 @@ def code_identity():
     except (OSError, subprocess.CalledProcessError):
         commit = None
     paths = sorted(Path(__file__).parent.glob('*.py'))
+    paths.extend(root / 'eval' / name for name in
+                 ('triple_parsing.py', 'query_guided_triple_extraction_pipeline.py'))
     return dict(commit=commit, files={p.relative_to(root).as_posix(): sha256(p) for p in paths})

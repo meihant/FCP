@@ -1,7 +1,7 @@
 """Training triple format and lazy Qwen3 extractor."""
 import re
 from triples_extraction_pipeline.prompts import SYSTEM, USER_TMPL
-from triples_extraction_pipeline.find_triple_block import find_last_clean_triple_block
+from triples_extraction_pipeline.text2fact_high_recall import EXTRACTION_SAMPLING, parse_model_output
 
 def normalize_triples(text):
     """Validate triple delimiters and return one canonical serialized triple per line."""
@@ -37,7 +37,7 @@ class TripleExtractor:
         if not isinstance(context, str) or not context.strip():
             raise ValueError("context must be a nonempty passage string")
         import torch
-        from transformers import AutoModelForCausalLM, AutoTokenizer
+        from transformers import AutoModelForCausalLM, AutoTokenizer, set_seed
         if self.model is None:
             self.tokenizer = AutoTokenizer.from_pretrained(self.model_name_or_path, **self.tokenizer_kwargs)
             self.model = AutoModelForCausalLM.from_pretrained(
@@ -52,12 +52,15 @@ class TripleExtractor:
         if size > self.max_input_length or (limit and size + self.max_new_tokens > limit):
             raise ValueError("Extractor context is too long; split into passages explicitly")
         inputs = inputs.to(self.model.get_input_embeddings().weight.device)
+        set_seed(EXTRACTION_SAMPLING['seed'])
+        sampling = {key: EXTRACTION_SAMPLING[key] for key in
+                    ('temperature', 'top_p', 'top_k', 'min_p', 'repetition_penalty')}
         with torch.inference_mode():
-            output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens, do_sample=False)
+            output = self.model.generate(**inputs, max_new_tokens=self.max_new_tokens,
+                                         do_sample=True, **sampling)
         raw = self.tokenizer.decode(output[0, size:], skip_special_tokens=True)
-        if output.shape[1] - size >= self.max_new_tokens and not raw.rstrip().endswith('[End]'):
-            raise ValueError("Triple extraction was truncated; increase max_new_tokens")
-        span = find_last_clean_triple_block(raw)
-        if span is None:
-            raise ValueError("Extractor returned no valid triple block")
-        return normalize_triples(raw[span[0]:span[1]])
+        reason = 'length' if output.shape[1] - size >= self.max_new_tokens else 'stop'
+        self.last_result = parse_model_output(raw, context, reason)
+        if 'error' in self.last_result:
+            raise ValueError(self.last_result['error'])
+        return normalize_triples(self.last_result['facts'])

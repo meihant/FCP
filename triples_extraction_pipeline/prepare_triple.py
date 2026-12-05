@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from triples_extraction_pipeline.corpus_io import (
     atomic_jsonl, checked_file, code_identity, file_record, read_jsonl, sha256, write_json, write_row)
-from triples_extraction_pipeline.text2fact_high_recall import VLLMBatchGenerator
+from triples_extraction_pipeline.text2fact_high_recall import EXTRACTION_SAMPLING, VLLMBatchGenerator
 from triples_extraction_pipeline.triple_extraction import normalize_triples
 
 
@@ -85,7 +85,7 @@ async def extract_shard(source_dir, source_manifest, shard_index, output_dir, ge
                     write_row(ferr, dict(result, **item))
                     counts['errors'] += 1
                 else:
-                    write_row(fout, dict(item, facts=result['facts']))
+                    write_row(fout, dict(result, **item))
                     counts['successes'] += 1
             batch.clear()
 
@@ -139,8 +139,9 @@ async def main():
                                     max_new_tokens=args.max_new_tokens, max_concurrency=args.max_concurrency)
     settings = dict(model=args.model, model_revision=revision, tokenizer=args.model,
                     tokenizer_revision=revision, max_tokens_per_chunk=args.max_tokens_per_chunk,
-                    max_new_tokens=args.max_new_tokens, temperature=0.0, seed=42, enable_thinking=False,
-                    training_deduplication=False)
+                    max_new_tokens=args.max_new_tokens, enable_thinking=False,
+                    training_deduplication=False, parser='eval.triple_parsing.parse_triples_with_audit',
+                    **EXTRACTION_SAMPLING)
     indices = [args.shard_index] if args.shard_index is not None else range(len(manifest['files']))
     failed = False
     for index in indices:
