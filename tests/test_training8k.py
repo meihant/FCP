@@ -180,6 +180,29 @@ class ProtocolTests(unittest.TestCase):
         self.assertIn('</FACT>\n\nwent',restored)
         self.assertEqual(FACT.sub(lambda m:m[3],restored),raw)
 
+    def test_colmlm_attributes_preserve_greater_than_and_quotes(self):
+        """Preserve attribute boundaries. Inputs: navigation/math annotations. Outputs: exact fields/text."""
+        original = 'Menu then Bash.'
+        raw = 'Menu\nthen Bash.'
+        annotated = ('<FACT q="Is 3 > 2?" a="Settings -> Control Panel">Menu</FACT>'
+                     ' then <FACT q="What is \"Bash\"?" a="Bash">Bash</FACT>.')
+        restored = restore_colmlm(original, annotated, raw)
+        self.assertEqual([(m[1], m[2]) for m in FACT.finditer(restored)],
+                         [(m[1], m[2]) for m in FACT.finditer(annotated)])
+        self.assertEqual(FACT.sub(lambda m: m[3], restored), raw)
+
+    def test_colmlm_mapping_rejects_missing_and_shifted_entries(self):
+        """Reject corrupt mappings. Inputs: packed fact/question metadata. Outputs: fail-closed checks."""
+        from baseline.colmlm.prepare_corpus import validate_fact_question_alignment
+        sample = dict(input_ids=[1, 2, 3], fact_positions=[0, 2],
+                      fact_to_question_idx=[0, 1], question_fact_q_positions=[0, 1])
+        validate_fact_question_alignment(sample)
+        for mapping in ([0], [0, 2], [1, 0], [0, 0]):
+            with self.subTest(mapping=mapping), self.assertRaises(ValueError):
+                validate_fact_question_alignment(dict(sample, fact_to_question_idx=mapping))
+        validate_fact_question_alignment(dict(sample, fact_to_question_idx=[-1, 0],
+                                             question_fact_q_positions=[0]))
+
     def test_corruption_mapping_is_narrow(self):
         self.assertEqual(match_source_prefix('a\ufffd\ufffdb','a中b'),3)
         self.assertEqual(map_normalized_boundaries('a\ufffd\ufffdb','a中b')[-1],3)

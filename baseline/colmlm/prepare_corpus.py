@@ -42,7 +42,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         before = annotated[cursor:m.start()]
         pieces += [before, m[3]]
         length += len(before)
-        opening = m[0][:m[0].index('>') + 1]
+        opening = annotated[m.start():m.start(3)]
         spans.append((length, length + len(m[3]), opening))
         length += len(m[3])
         cursor = m.end()
@@ -61,7 +61,12 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         out += [raw[cursor:start], opening, raw[start:end], '</FACT>']
         cursor = end
     out.append(raw[cursor:])
-    return ''.join(out)
+    restored = ''.join(out)
+    restored_matches = list(FACT.finditer(restored))
+    original_matches = list(FACT.finditer(annotated))
+    assert [(m[1], m[2]) for m in restored_matches] == [(m[1], m[2]) for m in original_matches], 'Restoration changed fact/question attributes'
+    assert FACT.sub(lambda match: match[3], restored) == raw, 'Restoration changed source text'
+    return restored
 
 def iter_ordered_annotation_file(path):
     """Restore source-row order without removing annotations or triples.
@@ -151,6 +156,8 @@ Outputs: Training sample containing token IDs, masked labels and aligned annotat
         encoded = tokenize_sample(annotated, '', tokenizer, tokenizer.convert_tokens_to_ids('<FACT>'), tokenizer.convert_tokens_to_ids('</FACT>'), tokenizer.convert_tokens_to_ids('<FACT-q>'), max_seq_length=10000000, max_question_length=128)
     finally:
         tokenizer.eos_token = previous_eos
+    if len(encoded.fact_positions) != len(encoded.question_input_ids):
+        raise ValueError('Co-LMLM fact/question count mismatch before packing; check annotation markup')
     sample = {key: list(getattr(encoded, key)) for key in ['input_ids', 'labels', 'fact_start_label_mask', 'answer_content_mask', 'rest_mask', 'fact_positions']}
     sample.update(question_input_ids=[], question_attention_masks=[], question_fact_q_positions=[], fact_to_question_idx=[])
     for index, question in enumerate(encoded.question_input_ids):
@@ -169,7 +176,27 @@ Outputs: Training sample containing token IDs, masked labels and aligned annotat
     sample['rest_mask'] += [1] * len(ending)
     sample['labels'][0] = -100
     sample['rest_mask'][0] = 0
+    validate_fact_question_alignment(sample)
     return sample
+
+def validate_fact_question_alignment(sample):
+    """Reject incomplete or out-of-range fact/question mappings before collation.
+
+    Inputs: one encoded document fragment or a packed training sample.
+    Outputs: no value; raise ValueError rather than padding, truncating or shifting mappings.
+    """
+    positions = sample['fact_positions']
+    mapping = sample['fact_to_question_idx']
+    questions = sample['question_fact_q_positions']
+    if len(positions) != len(mapping):
+        raise ValueError('Co-LMLM fact/question count mismatch: ' + str((len(positions), len(mapping))))
+    if any(position < 0 or position >= len(sample['input_ids']) for position in positions):
+        raise ValueError('Co-LMLM fact position outside document')
+    if any(index < -1 or index >= len(questions) for index in mapping):
+        raise ValueError('Co-LMLM question index outside question collection')
+    linked = [index for index in mapping if index >= 0]
+    if linked != list(range(len(questions))):
+        raise ValueError('Co-LMLM questions must retain their one-to-one fact order')
 
 def preprocess_colmlm_corpus():
     """Preprocess colmlm corpus.

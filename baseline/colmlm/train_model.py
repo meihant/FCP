@@ -6,6 +6,7 @@ if str(Path(__file__).resolve().parent) in sys.path:
     sys.path.remove(str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPOSITORY))
 from baseline.common.distributed_training import train_baseline_model
+from baseline.colmlm.prepare_corpus import validate_fact_question_alignment as validate_training_sample
 
 def configure_training_objective(configuration):
     """Configure this method's learning objective on the shared optimizer configuration.
