@@ -37,6 +37,11 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     if audit is not None and repaired != annotated:
         audit['colmlm_marker_repair_rows'] = audit.get('colmlm_marker_repair_rows', 0) + 1
     annotated = repaired
+    for match in FACT.finditer(annotated):
+        if any(re.search(r'</?FACT(?:[\s>]|-q>)', value or '') for value in match.groups()):
+            if audit is not None:
+                audit['colmlm_nested_markup_fallback_rows'] = audit.get('colmlm_nested_markup_fallback_rows', 0) + 1
+            raise AssertionError('Nested fact markup in annotation attributes or content')
     pieces, spans, cursor, length = ([], [], 0, 0)
     for m in FACT.finditer(annotated):
         before = annotated[cursor:m.start()]

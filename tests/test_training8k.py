@@ -191,6 +191,18 @@ class ProtocolTests(unittest.TestCase):
                          [(m[1], m[2]) for m in FACT.finditer(annotated)])
         self.assertEqual(FACT.sub(lambda m: m[3], restored), raw)
 
+    def test_nested_colmlm_markup_keeps_original_text_as_fallback(self):
+        """Reject source annotation corruption. Inputs: nested tags in fields. Outputs: unchanged raw text."""
+        for annotated in ('<FACT q="Name?" a="La Mél<FACT>op>ée">Mélopée</FACT>',
+                          '<FACT q="Bad <FACT q=\"Name?" a="x">Mélopée</FACT>',
+                          '<FACT q="Name?" a="x"><FACT>Mélopée</FACT></FACT>'):
+            audit = {}
+            self.assertEqual(restore_colmlm('Mélopée', annotated, 'Mélopée', audit), 'Mélopée')
+            self.assertEqual(audit['colmlm_nested_markup_fallback_rows'], 1)
+            self.assertEqual(audit['colmlm_malformed_markup_fallback_rows'], 1)
+        valid = '<FACT q="Is 2 > 1?" a="2 > 1">Mélopée</FACT>'
+        self.assertEqual(restore_colmlm('Mélopée', valid, 'Mélopée', {}), valid)
+
     def test_colmlm_mapping_rejects_missing_and_shifted_entries(self):
         """Reject corrupt mappings. Inputs: packed fact/question metadata. Outputs: fail-closed checks."""
         from baseline.colmlm.prepare_corpus import validate_fact_question_alignment
