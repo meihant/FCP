@@ -209,6 +209,18 @@ def configure_capacity_probe(batch_size, steps):
                 global_batch=batch_size * preprocessing.WORLD)
 
 
+def configure_training_and_generation_cache(model):
+    """Separate full-sequence training from autoregressive generation cache policy.
+
+    Inputs: causal language model with model and generation configurations.
+    Outputs: mutate configurations only; training disables KV caching, while
+    generation enables it and retains the architecture's cache implementation.
+    This also makes Gemma's inherited hybrid generation cache valid for saving.
+    """
+    model.config.use_cache = False
+    model.generation_config.use_cache = True
+
+
 def train_distributed_model(a, adapter=None):
     """Train on packed documents with exact checkpoint recovery and a smoke gate.
 
@@ -278,7 +290,7 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
         state = dict(step=0, records=0, source_tokens=0, training_tokens=0, completed_segments=0, seconds=0.0, jobs=[])
     model.config.eos_token_id = tok.eos_token_id
     model.config.max_position_embeddings = preprocessing.WINDOW
-    model.config.use_cache = False
+    configure_training_and_generation_cache(model)
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant': False})
     token_ids = adapter.training_auxiliary_token_ids(tok) if hasattr(adapter, 'training_auxiliary_token_ids') else (tok.eos_token_id,) * 3
     trainer = LMLMTrainer(cfg, model, tok, DataLoader([torch.tensor([1])] * preprocessing.WORLD, batch_size=1), None, acc, *token_ids)
