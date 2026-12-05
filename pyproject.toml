@@ -9,11 +9,11 @@ description = "Anonymous research code for factual reconstruction pretraining an
 requires-python = ">=3.11"
 
 [tool.setuptools.packages.find]
-include = ["eval*", "baseline*", "train*", "archive*", "triples_extraction_pipeline*", "triple_quality_eval*"]
+include = ["eval*", "baseline*", "train*", "archive*", "triples_extraction_pipeline*"]
 exclude = ["archive.evaluation.parametric_knowledge_probing.factscore.vendor*"]
 
 [tool.setuptools.package-data]
 eval = ["factoid_qa_eval/*.json"]
-"triple_quality_eval.human_eval" = ["data/README.md", "data/manifest.json", "data/annotations/*.tsv", "data/gold/*.tsv", "data/texts/*.txt"]
+"archive.triple_quality_eval.human_eval" = ["data/README.md", "data/manifest.json", "data/annotations/*.tsv", "data/gold/*.tsv", "data/texts/*.txt"]
 
-"triple_quality_eval.llm_judge_eval" = ["judges.json", "source_manifest.json"]
+"archive.triple_quality_eval.llm_judge_eval" = ["judges.json", "source_manifest.json"]

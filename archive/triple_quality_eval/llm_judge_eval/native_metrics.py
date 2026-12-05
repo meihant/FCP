@@ -5,8 +5,8 @@ import math
 import os
 import time
 from triples_extraction_pipeline.corpus_io import sha256
-from triple_quality_eval.llm_judge_eval.recall_replay import native_score
-from triple_quality_eval.llm_judge_eval.verdict_audit import audit_precision
+from archive.triple_quality_eval.llm_judge_eval.recall_replay import native_score
+from archive.triple_quality_eval.llm_judge_eval.verdict_audit import audit_precision
 
 
 def metric_inputs(row):

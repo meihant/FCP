@@ -1,5 +1,0 @@
--r ../../triples_extraction_pipeline/requirements-runtime.txt
-numpy>=1.26
-rapidfuzz>=3.9
-requests>=2.31
-tqdm>=4.66

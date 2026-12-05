@@ -29,7 +29,7 @@ from typing import Dict, List, Tuple, Optional
 
 import numpy as np
 
-from triple_quality_eval.human_eval.triple_similarity_local import (
+from archive.triple_quality_eval.human_eval.triple_similarity_local import (
     Triple,
     VLLMJudgeClient,
     compute_llm_similarity_matrix,

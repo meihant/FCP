@@ -4,12 +4,12 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from triple_quality_eval.human_eval.prepare_run import prepare_run
-from triple_quality_eval.llm_judge_eval.prepare_sample import prepare_rows
-from triple_quality_eval.llm_judge_eval.native_metrics import metric_inputs
-from triple_quality_eval.llm_judge_eval.recall_replay import extract_json
-from triple_quality_eval.llm_judge_eval.verdict_audit import audit_precision
-from triple_quality_eval.llm_judge_eval.run_judges import METRICS, run_rows, summarize
+from archive.triple_quality_eval.human_eval.prepare_run import prepare_run
+from archive.triple_quality_eval.llm_judge_eval.prepare_sample import prepare_rows
+from archive.triple_quality_eval.llm_judge_eval.native_metrics import metric_inputs
+from archive.triple_quality_eval.llm_judge_eval.recall_replay import extract_json
+from archive.triple_quality_eval.llm_judge_eval.verdict_audit import audit_precision
+from archive.triple_quality_eval.llm_judge_eval.run_judges import METRICS, run_rows, summarize
 
 FACT = '[Start]A[Mid-SR]is_a[Mid-RO]B[End]'
 

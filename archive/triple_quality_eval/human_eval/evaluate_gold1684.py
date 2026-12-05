@@ -7,8 +7,8 @@ from pathlib import Path
 import time
 
 import numpy as np
-from triple_quality_eval.human_eval.eval_llm_human_similarity import load_tsv_triples
-from triple_quality_eval.human_eval.triple_similarity_local import (VLLMJudgeClient, compute_edit_similarity_matrix,
+from archive.triple_quality_eval.human_eval.eval_llm_human_similarity import load_tsv_triples
+from archive.triple_quality_eval.human_eval.triple_similarity_local import (VLLMJudgeClient, compute_edit_similarity_matrix,
                                      compute_llm_similarity_matrix, evaluate_from_matrix)
 
 

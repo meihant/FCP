@@ -12,7 +12,7 @@ class JudgeDispatchTests(unittest.TestCase):
 
     def test_llm_dispatch_uses_configured_vllm_client(self):
         """A parsed LLM configuration must reach the client and return the score matrix."""
-        from triple_quality_eval.human_eval import triple_similarity_local as module
+        from archive.triple_quality_eval.human_eval import triple_similarity_local as module
         args = module.build_arg_parser().parse_args([
             '--method', 'llm', '--llm_model', 'example/tokenizer',
             '--served-model', 'example-judge', '--judge-url', 'http://127.0.0.1:8008/v1/completions'])

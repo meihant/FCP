@@ -183,7 +183,7 @@ class CorpusPipelineTests(unittest.TestCase):
 
     def test_human_quality_runner_consumes_corpus_facts(self):
         """Use the moved quality runner with the corpus backend's facts/text schema."""
-        from triple_quality_eval.human_eval.all_models_vllm_extract import extract_triples_from_result
+        from archive.triple_quality_eval.human_eval.all_models_vllm_extract import extract_triples_from_result
         self.assertEqual(extract_triples_from_result(dict(facts=FACT, text='One.')),
                          [('George Orwell', 'wrote', 'Nineteen Eighty-Four')])
         with self.assertRaisesRegex(ValueError, 'failed'):

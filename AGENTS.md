@@ -2,7 +2,7 @@
 
 Keep only playground.ipynb and inference.py as root usage entrypoints.
 FCP training and its dependencies live under train/. Keep baseline/ unchanged at the repository root.
-Tests and release audit tools live under archive/. Keep READMEs minimal and use Conda setup.
+Tests, triple quality evaluation, and release audit tools live under archive/. Keep READMEs minimal and use Conda setup.
 
 # Root inference entrypoint (2026-12-04)
 

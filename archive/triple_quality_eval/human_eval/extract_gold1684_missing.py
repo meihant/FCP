@@ -28,7 +28,7 @@ def main():
     output = args.run_dir/'predictions'/spec['model']
     (output/'raw_results').mkdir(parents=True, exist_ok=True)
     tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True, local_files_only=False)
-    source = Path(__file__).resolve().parents[2]/'triples_extraction_pipeline/prompts.py'
+    source = Path(__file__).resolve().parents[3]/'triples_extraction_pipeline/prompts.py'
     prompt = {}
     for node in ast.parse(source.read_text()).body:
         if isinstance(node, ast.Assign):

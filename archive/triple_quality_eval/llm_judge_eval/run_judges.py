@@ -7,8 +7,8 @@ import json
 from pathlib import Path
 import statistics
 from triples_extraction_pipeline.corpus_io import read_jsonl, sha256, write_json
-from triple_quality_eval.llm_judge_eval.prepare_sample import prepare_rows
-from triple_quality_eval.llm_judge_eval.statistics_report import estimate
+from archive.triple_quality_eval.llm_judge_eval.prepare_sample import prepare_rows
+from archive.triple_quality_eval.llm_judge_eval.statistics_report import estimate
 
 HERE = Path(__file__).resolve().parent
 METRICS = ('factual_precision', 'context_recall')
@@ -32,7 +32,7 @@ async def run_rows(rows, output_dir, signature, metrics, concurrency=16, retries
     if concurrency <= 0 or retries not in (0, 1, 2):
         raise ValueError('concurrency must be positive; retries must be 0, 1, or 2')
     if scorer is None:
-        from triple_quality_eval.llm_judge_eval.native_metrics import score_row
+        from archive.triple_quality_eval.llm_judge_eval.native_metrics import score_row
         scorer = score_row
     output_dir = Path(output_dir)
     results = {}
@@ -80,7 +80,7 @@ async def run_rows(rows, output_dir, signature, metrics, concurrency=16, retries
     await asyncio.gather(*(worker() for _ in range(min(concurrency, max(1, len(rows)-1)))))
     report = summarize(rows, results)
     report['signature'] = signature
-    from triple_quality_eval.llm_judge_eval.native_metrics import usage_from_calls
+    from archive.triple_quality_eval.llm_judge_eval.native_metrics import usage_from_calls
     totals = dict(prompt_tokens=0, completion_tokens=0, cached_tokens=0, successful_calls=0)
     for path in list((output_dir / 'rows').glob('*.json')) + list((output_dir / 'previous_attempts').glob('*.json')):
         usage = usage_from_calls(json.loads(path.read_text()).get('calls', []))
@@ -110,7 +110,7 @@ def main():
     rows = list(prepare_rows(read_jsonl(sample)))
     if len(rows) != manifest['records'] or not rows:
         raise ValueError('Sample count mismatch')
-    from triple_quality_eval.llm_judge_eval.native_metrics import build_metrics
+    from archive.triple_quality_eval.llm_judge_eval.native_metrics import build_metrics
     profile = json.loads((HERE / 'judges.json').read_text())[args.judge]
     metrics, metric_hashes = build_metrics(profile, args.base_url)
     config = dict(judge=args.judge, profile=profile, base_url=args.base_url,

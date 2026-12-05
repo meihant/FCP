@@ -20,7 +20,7 @@ def main():
         'archive.evaluation.linguistic_competence.lingprobe.evaluate',
         'archive.evaluation.factoid_qa.train_oracle_qa','archive.evaluation.factoid_qa.evaluate_oracle_qa',
         'archive.evaluation.multi_hop_reasoning.classification',
-        'triple_quality_eval.human_eval.evaluate_gold1684',
+        'archive.triple_quality_eval.human_eval.evaluate_gold1684',
         'triples_extraction_pipeline.prepare_triple']
     for module in modules:
         importlib.import_module(module)

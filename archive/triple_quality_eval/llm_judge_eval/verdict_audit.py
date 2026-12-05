@@ -1,7 +1,7 @@
 """Reproduce native FactualCorrectness precision from saved NLI verdicts."""
 import json
 import math
-from triple_quality_eval.llm_judge_eval.recall_replay import extract_json
+from archive.triple_quality_eval.llm_judge_eval.recall_replay import extract_json
 
 
 def audit_precision(row, calls, expected_score=None):

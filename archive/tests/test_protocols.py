@@ -129,7 +129,7 @@ class ProtocolTests(unittest.TestCase):
 
     def test_released_consensus_matches_votes_and_hashes(self):
         """Verify all 60 documents, 1,951 labels, and 1,684 majority-positive triples."""
-        root=Path(__file__).resolve().parents[2]/'triple_quality_eval/human_eval/data'
+        root=Path(__file__).resolve().parents[2]/'archive/triple_quality_eval/human_eval/data'
         manifest=json.loads((root/'manifest.json').read_text())
         total=positive=0
         self.assertEqual(len(manifest['documents']),60)

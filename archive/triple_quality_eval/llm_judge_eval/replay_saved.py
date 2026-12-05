@@ -4,10 +4,10 @@ import asyncio
 import json
 from pathlib import Path
 from triples_extraction_pipeline.corpus_io import read_jsonl, sha256, write_json
-from triple_quality_eval.llm_judge_eval.prepare_sample import prepare_rows
-from triple_quality_eval.llm_judge_eval.recall_replay import native_score
-from triple_quality_eval.llm_judge_eval.verdict_audit import audit_precision
-from triple_quality_eval.llm_judge_eval.run_judges import summarize
+from archive.triple_quality_eval.llm_judge_eval.prepare_sample import prepare_rows
+from archive.triple_quality_eval.llm_judge_eval.recall_replay import native_score
+from archive.triple_quality_eval.llm_judge_eval.verdict_audit import audit_precision
+from archive.triple_quality_eval.llm_judge_eval.run_judges import summarize
 
 
 async def replay(sample, precision_dir, recall_dir, output_dir):
