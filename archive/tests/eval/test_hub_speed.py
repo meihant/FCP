@@ -7,7 +7,7 @@ import types
 from pathlib import Path
 import unittest
 from unittest.mock import patch
-from eval.tests.test_unified import fixture
+from archive.tests.eval.test_unified import fixture
 from eval.factoid_qa_eval.prepare_dataset import download_benchmark_bundle
 from eval.speed_benchmark import summarize_speed, validate_speed_options, run_speed
 from eval.share import write_json

@@ -185,8 +185,11 @@ class FCPPipeline:
                 eos_ids.update(value if isinstance(value, list) else [value])
         if not eos_ids:
             raise ValueError('Checkpoint has no EOS token')
+        # Fixed-input GPU repeats diverged with async scheduling plus CUDA graphs.
+        # Keep graph acceleration and use the validated synchronous scheduler.
         options = dict(gpu_memory_utilization=0.90, max_num_seqs=batch_size,
-                       enable_prefix_caching=False, async_scheduling=True)
+                       enable_prefix_caching=False, async_scheduling=False,
+                       enforce_eager=False)
         options.update(engine_options)
         options.update(fixed)
         with select_cuda_device(answer_device):
