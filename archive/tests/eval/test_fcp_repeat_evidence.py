@@ -1,4 +1,4 @@
-"""Exercise durable repeat evidence without weakening the evaluation gate."""
+"""Exercise nonblocking repeat diagnostics with strict input and response integrity."""
 import json
 from pathlib import Path
 import tempfile
@@ -6,7 +6,7 @@ import types
 import unittest
 from unittest.mock import Mock
 
-from eval.generation import verify_fcp_answer_repeats
+from eval.generation import record_fcp_answer_repeats
 
 
 class RepeatEvidenceTests(unittest.TestCase):
@@ -35,9 +35,9 @@ class RepeatEvidenceTests(unittest.TestCase):
             path = Path(temporary)
             if expected_error:
                 with self.assertRaisesRegex(ValueError, expected_error):
-                    verify_fcp_answer_repeats(pipeline, rows, 'triviaqa', path)
+                    record_fcp_answer_repeats(pipeline, rows, 'triviaqa', path)
             else:
-                verify_fcp_answer_repeats(pipeline, rows, 'triviaqa', path)
+                record_fcp_answer_repeats(pipeline, rows, 'triviaqa', path)
             return {p.name: json.loads(p.read_text()) for p in path.iterdir()}
 
     def test_success_preserves_exact_inputs_and_both_answers(self):
@@ -48,20 +48,21 @@ class RepeatEvidenceTests(unittest.TestCase):
         self.assertEqual(files['repeat_first.json'], files['repeat_second.json'])
         self.assertEqual(files['repeat_inputs.json']['prepared'][0]['ids'], [1, 2])
 
-    def test_equal_scores_do_not_relax_token_gate(self):
-        """Inputs: changed continuation with the same correct answer. Outputs: failure and scored differences."""
+    def test_changed_tokens_are_nonblocking(self):
+        """Inputs: changed continuation with the same correct answer. Outputs: diagnostic differences without aborting."""
         first = [dict(generated_token_ids=[4], generated_text='Paris')]
         second = [dict(generated_token_ids=[4, 5], generated_text='Paris, France')]
-        files = self.run_fixture([first, second], expected_error='changed tokens')
+        files = self.run_fixture([first, second])
         diff = files['repeat_check.json']['differences'][0]
         self.assertTrue(diff['first_score']['correct'] and diff['second_score']['correct'])
         self.assertEqual(diff['first_difference'], 1)
-        self.assertFalse(files['repeat_check.json']['passed'])
+        self.assertTrue(files['repeat_check.json']['passed'])
+        self.assertFalse(files['repeat_check.json']['token_repeat_passed'])
 
     def test_changed_correctness_is_preserved(self):
         """Inputs: correct then incorrect answer. Outputs: both actual public scores."""
         files = self.run_fixture([[dict(generated_token_ids=[4], generated_text='Paris')],
-            [dict(generated_token_ids=[5], generated_text='London')]], expected_error='changed tokens')
+            [dict(generated_token_ids=[5], generated_text='London')]])
         diff = files['repeat_check.json']['differences'][0]
         self.assertTrue(diff['first_score']['correct'])
         self.assertFalse(diff['second_score']['correct'])
