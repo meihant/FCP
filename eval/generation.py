@@ -9,6 +9,7 @@ from eval.share import activate_colmlm_dependency
 from eval.share import generate_cached_answers
 from eval.share import get_runtime_versions
 from eval.share import hash_file
+from eval.share import hash_json
 from eval.share import load_generation_model
 from eval.share import load_prediction_batch
 from eval.share import load_runtime_records
@@ -849,6 +850,51 @@ def fcp_pipeline_options(args):
             'extraction_max_num_batched_tokens', 'answer_batch_wait_ms', 'extraction_memory_utilization')}
 
 
+def verify_fcp_answer_repeats(pipeline, fixed_rows, task, output_directory, budget=32):
+    """Preserve repeat evidence and require identical inputs and generated tokens.
+
+    Inputs: loaded pipeline, fixed-triple records, dataset, output path and budget.
+    Outputs: persisted inputs, both answers and scored differences; raise on any
+    mismatch. Scores explain differences and never weaken the token-level gate.
+    """
+    output_directory = Path(output_directory)
+    prepared = pipeline._prepare_rows(fixed_rows, budget)
+    before = hash_json(prepared)
+    write_json(output_directory / 'repeat_inputs.json', dict(
+        rows=fixed_rows, prepared=prepared, prepared_sha256=before,
+        max_answer_tokens=budget, backend=pipeline.backend))
+    first = pipeline._generate_rows(prepared, budget)
+    write_json(output_directory / 'repeat_first.json', first)
+    after_first = hash_json(prepared)
+    second = pipeline._generate_rows(prepared, budget)
+    write_json(output_directory / 'repeat_second.json', second)
+    after_second = hash_json(prepared)
+    counts_match = len(first) == len(second) == len(fixed_rows)
+    differences = []
+    for row, left, right in zip(fixed_rows, first, second):
+        a, b = left['generated_token_ids'], right['generated_token_ids']
+        if a != b:
+            position = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+            differences.append(dict(source_id=row['source_id'], first_difference=position,
+                first_text=left['generated_text'], second_text=right['generated_text'],
+                first_score=score_dataset_prediction(task, left['generated_text'], row),
+                second_score=score_dataset_prediction(task, right['generated_text'], row)))
+    input_unchanged = before == after_first == after_second
+    passed = counts_match and input_unchanged and not differences
+    write_json(output_directory / 'repeat_check.json', dict(passed=passed,
+        input_unchanged=input_unchanged, expected_rows=len(fixed_rows),
+        response_counts=[len(first), len(second)], differences=differences,
+        input_hashes=[before, after_first, after_second], task=task,
+        metric='number-aware normalized answer-alias containment; all required groups',
+        policy='identical input and output tokens required; scores are diagnostic only'))
+    if not input_unchanged:
+        raise ValueError('FCP prepared inputs changed during answer repeat')
+    if not counts_match:
+        raise ValueError('FCP answer repeat returned the wrong row count')
+    if differences:
+        raise ValueError('FCP greedy answer repeat changed tokens; see repeat_check.json')
+
+
 def generate_fcp_predictions(args, task, source_rows):
     """Run the shared FCPPipeline, loading an extractor only for actual cache misses.
 
@@ -879,11 +925,7 @@ def generate_fcp_predictions(args, task, source_rows):
             # Test deterministic answer decoding with the warmup's fixed triples, so
             # stochastic extraction is not mistaken for a decoder parity failure.
             fixed = [dict(row, triples=answer['triples']) for row, answer in zip(stress, warm)]
-            prepared = pipeline._prepare_rows(fixed, 32)
-            first = pipeline._generate_rows(prepared, 32)
-            second = pipeline._generate_rows(prepared, 32)
-            if [p['generated_token_ids'] for p in first] != [p['generated_token_ids'] for p in second]:
-                raise ValueError('FCP greedy answer repeat changed tokens')
+            verify_fcp_answer_repeats(pipeline, fixed, task, args.out)
             write_json(args.out / 'preflight.json', dict(passed=True, backend=args.backend,
                        batch=args.batch_size, resource_plan=plan, greedy_batch_repeat=True,
                        software=get_runtime_versions(query_device=False)))
