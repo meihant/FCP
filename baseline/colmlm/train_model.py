@@ -20,10 +20,14 @@ def training_auxiliary_token_ids(tokenizer):
     return tuple(tokenizer.convert_tokens_to_ids(marker) for marker in ('<FACT>', '</FACT>', '<FACT-q>'))
 
 def train_colmlm_model():
-    """Train colmlm model.
+    """Train Co-LMLM with bounded MHA scratch and the shared checkpoint workflow.
 
-Inputs: No explicit arguments; use the configured runtime state.
-Outputs: No return value; apply the documented operation to the supplied state or output files."""
+    Inputs: command-line corpus, architecture and runtime configuration.
+    Outputs: numerical smoke receipts, resumable checkpoints and training metrics.
+    """
+    from baseline.colmlm.attention import install_bounded_mha_attention
+    if not any(flag in sys.argv[1:] for flag in ('--check-imports', '--help', '-h')):
+        install_bounded_mha_attention()
     train_baseline_model('colmlm')
 if __name__ == '__main__':
     train_colmlm_model()
