@@ -37,6 +37,16 @@ python inference.py --evidence-triples "[Start]Marie Curie[Mid-SR]place_of_birth
 
 Default: FCP-360M. Change with `--model`. Interactive: [playground.ipynb](playground.ipynb).
 
+Baseline benchmark generation uses the same smoke checks and scoring:
+
+```bash
+python -m baseline.vanilla.generation --dataset nq --architecture smollm360m \
+  --checkpoint "$FCP_WORK_DIR/models/vanilla" --out "$FCP_WORK_DIR/results/vanilla-nq"
+```
+
+Use `baseline.kllm.generation` or `baseline.colmlm.generation` for the other methods;
+`--help` lists representation and Co-LMLM dependency options.
+
 ## Train
 
 ```bash

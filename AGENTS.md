@@ -1,3 +1,11 @@
+# Baseline generation entrypoints (2026-12-06)
+
+Latest user explicitly requests generation.py in each baseline directory. Keep
+baseline/{vanilla,kllm,colmlm}/generation.py as method-specific entrypoints that
+reuse eval/generation.py for decoding, smoke checks, resume integrity and scoring.
+This supersedes the older rule reserving the generation.py filename for eval/.
+Do not duplicate shared pipelines or change submitted immutable runtimes.
+
 # Repository layout (2026-12-05)
 
 Keep only playground.ipynb and inference.py as root usage entrypoints.

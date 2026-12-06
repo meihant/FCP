@@ -967,14 +967,19 @@ def generate_fcp_predictions(args, task, source_rows):
         reuse_triples=args.reuse_triples, pipeline_options=fcp_pipeline_options(args)))
 
 
-def build_generation_parser():
-    """Build generation parser.
+def build_generation_parser(method=None):
+    """Build the shared benchmark CLI with an optional fixed method.
 
-Inputs: No explicit arguments; use the configured runtime state.
-Outputs: Return the computed result; invalid inputs raise an exception."""
+    Inputs: method name, or None to require the caller's --method choice.
+    Outputs: an argument parser that rejects conflicting method selections.
+    """
+    methods = ['vanilla', 'fcp', 'kllm', 'colmlm']
+    if method is not None and method not in methods:
+        raise ValueError(f'Unknown generation method: {method}')
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--dataset', choices=TASKS, required=True)
-    p.add_argument('--method', choices=['vanilla', 'fcp', 'kllm', 'colmlm'], required=True)
+    p.add_argument('--method', choices=[method] if method else methods,
+                   default=method, required=method is None)
     p.add_argument('--architecture', choices=['smollm135m', 'smollm360m', 'smollm17b', 'gemma1b'], required=True)
     p.add_argument('--engine', '--backend', dest='backend', choices=['vllm', 'hf'],
                    help='FCP defaults to vllm; other methods retain their HF decoders')
@@ -994,12 +999,13 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     add_hub_arguments(p)
     return p
 
-def generate_benchmark_answers(argv=None):
-    """Generate benchmark answers.
+def generate_benchmark_answers(argv=None, *, method=None):
+    """Generate and score benchmark answers through the shared smoke-gated workflow.
 
-Inputs: argv
-Outputs: No return value; apply the documented operation to the supplied state or output files."""
-    args = build_generation_parser().parse_args(argv)
+    Inputs: CLI arguments and an optional method fixed by a baseline entrypoint.
+    Outputs: predictions, scores and validation receipts in the output directory.
+    """
+    args = build_generation_parser(method=method).parse_args(argv)
     if args.skip_smoke and (args.smoke or args.method != 'fcp'):
         raise ValueError('--skip-smoke applies to full FCP evaluation only')
     args.backend = args.backend or ('vllm' if args.method == 'fcp' else 'hf')
