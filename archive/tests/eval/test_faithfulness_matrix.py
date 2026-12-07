@@ -5,9 +5,25 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from eval import benchmark as inference
+from eval.generation import generate_benchmark_answers
 from eval.share import write_json,hash_file
 
 class FaithfulnessMatrix(unittest.TestCase):
+    def test_all_architectures_reach_shared_generation_data_loader(self):
+        """Accept every faithfulness cell. Inputs: 64 CLI selections. Outputs: shared loader calls."""
+        for architecture in ('smollm135m', 'smollm360m', 'smollm17b', 'gemma1b'):
+            for dataset in inference.FAITHFULNESS:
+                for method in ('vanilla', 'kllm', 'colmlm', 'fcp'):
+                    arguments = ['--dataset', dataset, '--architecture', architecture,
+                                 '--method', method, '--checkpoint', 'model', '--out', 'results',
+                                 '--vendor-src', 'vendor', '--annotator-model', 'annotator']
+                    with self.subTest(architecture=architecture, dataset=dataset, method=method):
+                        with patch('eval.generation.load_benchmark_arguments',
+                                   side_effect=RuntimeError('shared data loader reached')) as load:
+                            with self.assertRaisesRegex(RuntimeError, 'shared data loader reached'):
+                                generate_benchmark_answers(arguments)
+                            load.assert_called_once()
+
     def test_four_cells_and_macro_denominator(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);config=root/'assets.json';write_json(config,{})

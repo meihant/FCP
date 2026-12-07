@@ -179,10 +179,10 @@
   ],
   "scope": {
     "golden_groundedness": "all four architectures",
-    "golden_faithfulness": "smollm360m only",
+    "golden_faithfulness": "all four architectures",
     "retrieval_groundedness": false,
     "retrieval_faithfulness": false,
-    "total_cells": 112
+    "total_cells": 160
   },
   "colmlm_golden_input": {
     "generation_prompt": "context + \"\\n\\n\" + completion",

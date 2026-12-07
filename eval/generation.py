@@ -1011,8 +1011,6 @@ def generate_benchmark_answers(argv=None, *, method=None):
     args.backend = args.backend or ('vllm' if args.method == 'fcp' else 'hf')
     if args.backend == 'vllm' and args.method != 'fcp':
         raise ValueError('--backend vllm currently applies to FCP only')
-    if args.dataset in TASKS[6:] and args.architecture != 'smollm360m':
-        raise ValueError('The registered Faithfulness protocol uses 360M only')
     if args.method == 'colmlm' and (not args.vendor_src or not args.annotator_model):
         raise ValueError('Co-LMLM requires --vendor-src and --annotator-model')
     public, receipt = load_benchmark_arguments(args, args.dataset)
