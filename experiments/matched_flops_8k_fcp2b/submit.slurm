@@ -1,4 +1,6 @@
 #!/bin/bash
+#SBATCH --account=nn9851k
+#SBATCH --partition=accel
 #SBATCH --job-name=mf8k-base
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=4
