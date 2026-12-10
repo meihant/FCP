@@ -17,7 +17,8 @@ def validate_config(path):
     """Read the frozen configuration and verify all source/data file identities."""
     config = read_json(path)
     assert config['evaluation_threshold'] == 400 and config['templates'] == 3
-    assert config['training_frequency_threshold'] is None
+    threshold = config['training_frequency_threshold']
+    assert threshold is None or (type(threshold) is int and threshold >= 0), 'Invalid training frequency threshold'
     assert config['training_selection'] == 'candidate_avg_nll_top1_correct'
     assert config['negative_selection'] == 'lowest_nll_incorrect_candidate'
     assert config['models'] and all(s['method'] in ('vanilla', 'fcp') for s in config['models'].values())
@@ -30,7 +31,7 @@ def validate_config(path):
 
 
 def prepare_inputs(config, config_path):
-    """Prepare a frequency-unfiltered training population and fixed >400 evaluation sets."""
+    """Prepare the configured training population and fixed >400 evaluation sets."""
     out = Path(config['out'])
     receipt_path = out / 'INPUTS_READY.json'
     if receipt_path.exists():
@@ -202,7 +203,7 @@ def report_all(config, config_path, data):
     results = {name: report_model(config, config_path, name, data) for name in config['models']}
     out = Path(config['out'])
     save_json(out / 'summary.json', dict(passed=True, models=results, config_sha256=file_hash(config_path),
-              training_frequency_threshold=None, evaluation_threshold=400, templates=3,
+              training_frequency_threshold=config['training_frequency_threshold'], evaluation_threshold=400, templates=3,
               training_selection=config['training_selection'], negative_selection=config['negative_selection'],
               candidate_pools='unchanged historical full pools', upstream=config['upstream'],
               implementation='Independent candidate-ranking adaptation; upstream has not released code'))

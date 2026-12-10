@@ -84,6 +84,28 @@ class InsideOutTests(unittest.TestCase):
             self.assertEqual(data['audit']['training_frequency_le50'],1)
             self.assertEqual(data['audit']['training_frequency_unknown'],1)
             self.assertEqual(data['pools'],{'trex':{'R':['A','B']}})
+            # Strict threshold is applied to the same deduplicated population,
+            # including the 400/401 boundary and unknown-frequency exclusion.
+            frequency += [dict(dataset='trex', subject=s, object='A', document_count=n)
+                          for s, n in [('AtCutoff', 400), ('AboveCutoff', 401)]]
+            (root/'frequency.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in frequency))
+            source += [('trex', s, 'R', 'A') for s in ['AtCutoff', 'AboveCutoff']]
+            with patch('prepare_dataset.iter_source_facts', return_value=iter(source)):
+                unfiltered = build_probe_population(config)
+            config['training_frequency_threshold'] = 400
+            with patch('prepare_dataset.iter_source_facts', return_value=iter(source)):
+                filtered = build_probe_population(config)
+            self.assertEqual([r['subject'] for r in filtered['train']], ['AboveCutoff'])
+            self.assertEqual(filtered['audit']['training_frequency_unknown_excluded'], 1)
+            self.assertEqual(filtered['audit']['training_frequency_at_or_below_threshold_excluded'], 2)
+            self.assertEqual(filtered['train'], [r for r in unfiltered['train']
+                             if r['cooccurrence_document_count'] is not None and r['cooccurrence_document_count'] > 400])
+            for field in ['validation', 'test', 'recall', 'pools']:
+                self.assertEqual(filtered[field], unfiltered[field])
+            for invalid in [-1, True, 400.5, '400']:
+                with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
+                    build_probe_population(dict(config, training_frequency_threshold=invalid))
+
 
     def test_source_does_not_depend_on_private_cluster_paths(self):
         """Keep portable experiment Python files independent of private filesystem locations."""

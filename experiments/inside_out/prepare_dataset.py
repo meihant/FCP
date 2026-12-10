@@ -1,4 +1,4 @@
-"""Extend probe training without a frequency cutoff while preserving held-out facts."""
+"""Build probe training with an optional strict frequency cutoff and fixed held-out facts."""
 import hashlib
 import json
 import re
@@ -65,12 +65,14 @@ def iter_source_facts(source):
 
 
 def build_probe_population(config):
-    """Return unrestricted-frequency training, original validation/test and fixed recall inputs.
+    """Return frequency-filtered training, original validation/test and fixed recall inputs.
 
     Existing held-out subjects remain excluded from training across all datasets.
     Only facts expressible in the unchanged candidate pools and reviewed templates
     are usable; excluded facts and unknown frequency counts are recorded explicitly.
     """
+    threshold = config.get('training_frequency_threshold')
+    assert threshold is None or (type(threshold) is int and threshold >= 0), 'Invalid training frequency threshold'
     sources = config['data']
     old = json.loads(Path(sources['facts']).read_text())
     pools = json.loads(Path(sources['candidate_pools']).read_text())
@@ -131,6 +133,14 @@ def build_probe_population(config):
         if len(objects[key[:2]]) != 1:
             audit['ambiguous_training_subject_relation'] += 1
             continue
+        frequency = row['cooccurrence_document_count']
+        if threshold is not None:
+            if frequency is None:
+                audit['training_frequency_unknown_excluded'] += 1
+                continue
+            if frequency <= threshold:
+                audit['training_frequency_at_or_below_threshold_excluded'] += 1
+                continue
         train.append(row)
     validation, test = [], []
     for old_row in old:
