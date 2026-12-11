@@ -1,0 +1,53 @@
+{
+  "datasets": [
+    "nq",
+    "hotpotqa"
+  ],
+  "expected_n": {
+    "nq": 2735,
+    "hotpotqa": 5568
+  },
+  "ks": [
+    0,
+    5,
+    10,
+    15,
+    20
+  ],
+  "methods": [
+    "vanilla",
+    "fcp"
+  ],
+  "reranker_revision": "22e683669bc0f0bd69640a1354a6d0aebcfeede5",
+  "index_documents": 53643003,
+  "recall": "BM25 k1=.9 b=.4 top100 exact-text dedup then Qwen3-Reranker-4B official yes/no score; no answers or aliases",
+  "passage_tokens": 100,
+  "window": 8192,
+  "max_new_tokens": 32,
+  "zero_shot": true,
+  "greedy": true,
+  "use_cache": true,
+  "metric": "number-aware normalized answer/alias containment",
+  "dataset_repo": "meihant/factoid_qa_benchmarks_for_base_model",
+  "dataset_revision": "d7d8fc1a6960e4fc261e0cf6becfe55860a5c501",
+  "input_order": "golden evidence + ranked Wikipedia passages + completion",
+  "filter": "Common eligible source IDs across both methods and all K; no text truncation; FCP canonical raw fallback when triples overflow",
+  "expected_cells": 20,
+  "out": "/path/to/new/results",
+  "models": {
+    "vanilla": "/path/to/Vanilla-SmolLM2-360M-20B-8k/checkpoints/20B",
+    "fcp": "/path/to/FCP-SmolLM2-360M-20B-8k/checkpoints/20B"
+  },
+  "model_hashes": {
+    "vanilla": {},
+    "fcp": {}
+  },
+  "extractor": "/path/to/Qwen3-8B",
+  "extractor_hashes": {},
+  "reranker": "/path/to/Qwen3-Reranker-4B",
+  "reranker_content_hashes": {},
+  "index": "/path/to/full-wikipedia-lucene-index",
+  "hub_cache": "/path/to/huggingface/hub",
+  "candidate_k": 100,
+  "files": {}
+}
