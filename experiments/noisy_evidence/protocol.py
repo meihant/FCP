@@ -130,9 +130,9 @@ def pin_config(path):
     config = read_json(path)
     assert not (Path(config['out']) / 'CONFIG_BINDING.json').exists(), 'Cannot repin a started run'
     files = dict(config.get('files', {}))
-    for folder in ('eval', 'experiments/noisy_evidence', 'triples_extraction_pipeline'):
+    for folder in ('eval', 'experiments/noisy_evidence', 'triples_extraction_pipeline', 'train'):
         for source in (REPOSITORY / folder).rglob('*'):
-            if not source.is_file() or source.suffix not in ('.py', '.json', '.txt'):
+            if not source.is_file() or source.suffix not in ('.py', '.json', '.txt', '.jinja'):
                 continue
             files[str(source)] = file_hash(source)
     config['files'] = files
@@ -148,7 +148,7 @@ def hash_model_directory(path):
     assert (root / 'config.json').is_file() and (root / 'tokenizer.json').is_file(), root
     weights = list(root.glob('*.safetensors'))
     assert weights and all((p.stat().st_size > 0 for p in weights)), ('Missing weights', root)
-    return {p.name: file_hash(p) for p in sorted(root.iterdir()) if p.is_file() and p.suffix in ('.json', '.safetensors', '.model')}
+    return {p.name: file_hash(p) for p in sorted(root.iterdir()) if p.is_file() and p.suffix in ('.json', '.safetensors', '.model', '.jinja', '.txt')}
 
 def common_cohort(source, lengths):
     """Return one ordered population satisfying both method windows at every K."""
