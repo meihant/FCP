@@ -1,0 +1,2 @@
+# The patch deliberately preserves the evaluated upstream file bytes.
+scorer.patch -whitespace

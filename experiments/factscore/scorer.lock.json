@@ -1,0 +1,28 @@
+{
+  "repository": "https://github.com/lflage/OpenFActScore",
+  "revision": "35c08f1f6137726986da71f151f001366ca683db",
+  "files": {
+    "generate_facts.py": "f0324969d073440d580748620336c69e6526e176dfd009cfb1e3853404c09421",
+    "setup.py": "5b0e146d973f8091110351f3f46badd5a905dacb6bb08279014a00dbd8c9921f",
+    "envs.py": "8b60108bcf97af8fdbc7d6a15564da686e7f5d12c758703610a79bb86964cdfa",
+    "roberta_stopwords.txt": "a92a9bd3c4ba40cc537450dd2990abcd542a27bc1b2b82f1256ce4e821379365",
+    "download_database.py": "96f0495219b052516ba6c494b50cafefd5b423e42c5f7b1ad90f4c7227dcf43d",
+    "LICENSE": "fd147c8f9043573a6bc6be2261a7ee2fac513b8f2996c9088b01ba52f81d35a9",
+    "metrics/ck.py": "921d73948e1b53b617aac492bebaf56da4cfbb79e6f311554f750cb8ec80493f",
+    "metrics/bs.py": "d45d5d14a89dd91ff9602d13ca6e940532a361f6f703ef6d3c50265607e21ec3",
+    "factscore/retrieval.py": "6534a3617e068593247e660edb40439db8f9dd7e232191e9e3ee7186fc382899",
+    "factscore/utils.py": "3da0548910e49518dc8daf3fbf9c7a95b6545b27ceb059ca2023ec66c3f68ac9",
+    "factscore/openai_lm.py": "382afabaf96f6ddf79cb1d2c427774f3bc1c4d38874068a9e136a67e68811b41",
+    "factscore/clm.py": "25958dba98e96fa5984bb85b55cc11526bf949043ed2a0625bfe9f84afca7c7e",
+    "factscore/factscorer.py": "5a0d1ef49f1f69f1c890d7f0ff51b94f517dbaf31b42102b06b49d2786172592",
+    "factscore/lm.py": "99fc7e697593c2c4f893731d2960d1fd4bad282abbe53f15fcac5d67fb656018",
+    "factscore/download_data.py": "b1252a3d311715597a82e796eb2fd2713d07841e06abf49ccda8050f90025a65",
+    "factscore/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "factscore/atomic_facts.py": "2d34264591dd5a2a9e8b420e3e05c9366631860f50c4e66eb377bf53f4b9d138",
+    "factscore/Llama3LM.py": "69106d031c4e56d9843cecf77bc79a74c93b0b5abe7fa23f770cbdeff7e7470d",
+    "factscore/abstain_detection.py": "a84fbfd1fab16b2317900e8cd1131cef95be21072ea4ce672d6531da1e714a63",
+    "factscore/HFmodel.py": "013e519ce7a93983a27adc3091e3e6bcc65625ea6b6ee9f325936b33f4d40637",
+    "factscore/npm.py": "ecb48dd00eb323c548aa820a4f26ba73b7bac28f44e4cb3ea8b213225cbeaf9c",
+    "preprocessing/preprocess_acl.py": "b7ce7ec516a3536f56f9e848f851ec29bcc74c7f6ee2a168fd642db852a14550"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "topics": "official_all_500",
+  "frequency_filter": null,
+  "generation": {
+    "prompt_mode": "golden-evidence-completion",
+    "max_new_tokens": 128,
+    "decoding_strategy": "greedy",
+    "repetition_penalty": 1.1,
+    "no_repeat_ngram_size": 0,
+    "batch_size": 16,
+    "seed": 42
+  },
+  "scoring": {
+    "afg": "allenai/OLMo-2-1124-7B-SFT",
+    "afv": "google/gemma-3-4b-it",
+    "is_npm": true,
+    "gamma": 10,
+    "abstain_detection_type": "generic"
+  },
+  "golden_evidence": {
+    "database": "enwiki-20230401",
+    "scope": "all 500 official topics",
+    "budget_policy": "common leading article substring, at most 3072 tokens under every model and annotator tokenizer; record every truncation",
+    "generation_evidence": "same context for every architecture; method-specific representation",
+    "scoring_evidence": "full original Wikipedia article via unchanged FActScore retrieval"
+  },
+  "output": "/path/to/results/factscore-random-2b",
+  "resources": "/path/to/resources/factscore",
+  "scorer": "/path/to/OpenFActScore",
+  "extractor": "/path/to/Qwen3-8B",
+  "annotator": null,
+  "ner": null,
+  "colmlm_vendor_src": null,
+  "prepared_inputs": "/path/to/existing/prepared-factscore-inputs",
+  "evidence_tokenizers": [],
+  "scorer_model_revisions": {
+    "allenai/OLMo-2-1124-7B-SFT": "1de02c0175118a9de5854aec80a1f970e701e928",
+    "google/gemma-3-4b-it": "093f9f388b31de276ce2de164bdc2081324b9767",
+    "facebook/npm-single": "b06e8a3f1ddfc1f9d7027e98db3c2e0b8cd8b5ef",
+    "sentence-transformers/gtr-t5-large": "51aab2cd10b205ba0f3f1ebaf1d4d5460bbf728d",
+    "FacebookAI/roberta-large": "722cf37b1afa9454edce342e7895e588b6ff1d59"
+  },
+  "models": [
+    {
+      "name": "fcp_2b_native",
+      "method": "fcp",
+      "input_mode": "native",
+      "path": "/path/to/standard-fcp/checkpoints/2B"
+    },
+    {
+      "name": "random_2b_random_chatml",
+      "method": "fcp",
+      "input_mode": "random_chatml",
+      "path": "/path/to/random-triple/checkpoint-2B"
+    }
+  ],
+  "donor_pool": "/path/to/donors.pkl"
+}

@@ -1,0 +1,19 @@
+{
+  "base_fcp_commit": "ace526def8fd744bd496906a93a41d423ba5a096",
+  "protocol": "golden evidence; all 500 official topics; native four-method evaluation plus optional two-cell random-triple comparison",
+  "source_hashes": {
+    "standard": {
+      "generate.py": "6be059102617a979492789d139c4fb8fa2c286486ec489fc28eeb6159968ccb0",
+      "score.py": "e4b79953c8d9be401b26dd714fdaf6024ce0a188b4aac82bd5a743724cfa0bf0",
+      "prepare_inputs.py": "06403d74432a29bb2d20e2fb4723c2234b493ac2a5883e72460e3aae03b56fcd",
+      "config.json": "94f36541d16069536fed9f9098e7ad93f9a414b400e83da904d9f7359278fcbe"
+    },
+    "random_triple": {
+      "generate.py": "1baaaaddb214b1cd1dfc46beedf6e2a0801873a49018b28194794b448751fb97",
+      "score.py": "e4b79953c8d9be401b26dd714fdaf6024ce0a188b4aac82bd5a743724cfa0bf0",
+      "prepare_inputs.py": "06403d74432a29bb2d20e2fb4723c2234b493ac2a5883e72460e3aae03b56fcd",
+      "config.json": "c377291419a1f9ff57057708da4a0b503d009cf45d95be7a0d8832b183be6094"
+    }
+  },
+  "adaptation": "Portable staged CLI and asset paths; shared repository loaders and prompt/NER/Co-LMLM implementations; historical biography extraction parsing and OpenFActScore algorithm retained. Existing submitted jobs are not rebound by publication."
+}

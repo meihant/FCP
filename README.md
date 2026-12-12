@@ -64,3 +64,5 @@ torchrun --standalone --nproc_per_node=4 train/train.py --data-dir "$FCP_WORK_DI
 ```
 
 [Training](train/) · [Baselines](baseline/)
+
+[Golden-evidence FActScore](experiments/factscore/) · [Noisy-evidence evaluation](experiments/noisy_evidence/)
