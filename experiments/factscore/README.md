@@ -43,3 +43,14 @@ Repeat generation/scoring for each configured model. `anonymize` uses the shared
 Outputs include evidence/truncation receipts, exact generation inputs, GPU smoke receipts, resumable chunks, all 500 predictions/atomic-fact decisions, `SUMMARY.json` and `scores.csv`. Missing or all-abstention scores remain incomplete/null, never fabricated zeroes. Existing submitted cluster snapshots and their results are not changed by this publication; GPU validation of a new portable run occurs when it executes.
 
 For Co-LMLM without RAG, set `"retrieval_only": true` on that model entry and use a distinct model name. Evidence still builds each topic's retrieval index; generation starts with the completion alone. The default retains evidence in both the prompt and index. Factoid QA exposes the same option as `inference.py --colmlm-retrieval-only`.
+
+For the four matched-evidence arms, use `config.matched.example.json`: Vanilla/FCP each with `input_mode: raw` and `input_mode: guided_triples`. Set `extraction_mode: query_guided`. The shared public extractor uses `<topic> is` as its cue and extracts once for both models. Vanilla removes triple markers and relation underscores; FCP preserves markers and uses its native reconstruction ChatML for both representations. Empty triples stay empty; overflow fails instead of switching evidence. Decoding and scoring are unchanged.
+
+```bash
+python experiments/factscore/run.py --config matched.json --stage pin
+# With prepared_inputs, reuse only raw evidence; otherwise use --stage evidence.
+python experiments/factscore/run.py --config matched.json --stage import-inputs
+python experiments/factscore/run.py --config matched.json --stage extract
+python experiments/factscore/run.py --config matched.json --stage anonymize
+# Repeat generate, score-smoke and score for the four configured names, then report.
+```

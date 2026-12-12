@@ -53,12 +53,15 @@ def configure(path):
         assert m['method'] in ('vanilla', 'fcp', 'kllm', 'colmlm')
         assert isinstance(m.get('retrieval_only', False), bool)
         assert not m.get('retrieval_only', False) or m['method'] == 'colmlm'
-        assert m['input_mode'] in ('native', 'random_chatml')
-        assert m['input_mode'] == 'native' or m['method'] == 'fcp'
+        assert m['input_mode'] in ('native', 'random_chatml', 'raw', 'guided_triples')
+        assert m['input_mode'] != 'random_chatml' or m['method'] == 'fcp'
+        assert m['input_mode'] not in ('raw', 'guided_triples') or m['method'] in ('vanilla', 'fcp')
         assert m['name'] and Path(m['name']).name == m['name'] and m['name'] not in ('.', '..')
         assert Path(m['path']).is_absolute()
     for key in ('output', 'resources', 'scorer', 'extractor'):
         assert Path(CONFIG[key]).is_absolute(), key
+    assert CONFIG.get('extraction_mode', 'biography') in ('biography', 'query_guided')
+    assert not any(m['input_mode'] == 'guided_triples' for m in MODELS) or CONFIG.get('extraction_mode') == 'query_guided'
     OUT, RESOURCES, SCORER, EXTRACTOR = [Path(CONFIG[k]) for k in ('output', 'resources', 'scorer', 'extractor')]
     assert OUT != REPOSITORY and not OUT.is_relative_to(REPOSITORY), 'Keep results outside the checkout'
     ANNOTATOR = Path(CONFIG['annotator']) if CONFIG.get('annotator') else None
@@ -141,4 +144,14 @@ def verify_inputs():
     assert [r['source_id'] for r in rows] == [str(i) for i in range(500)]
     assert all(r['context'] and r['context_sha256'] == hashlib.sha256(r['context'].encode()).hexdigest()
                and r['completion'] == f"{r['topic']} is" for r in rows)
+    if any(m['input_mode'] == 'guided_triples' for m in MODELS):
+        assert receipt.get('extraction_mode') == 'query_guided', 'Expected newly prepared query-guided triples'
+        extraction = read(OUT / 'QUERY_EXTRACTION_READY.json')
+        assert extraction['passed'] and extraction['n'] == 500
+        assert extraction['raw_sha256'] == sha(OUT / 'raw_evidence.json')
+        assert extraction['extracted_sha256'] == sha(OUT / 'extracted_evidence.json')
+        assert extraction['attempts_sha256'] == sha(OUT / 'extractions.json')
+        extracted = read(OUT / 'extracted_evidence.json')
+        assert [(r['source_id'], r['context'], r['completion'], r['triples']) for r in rows] == [
+            (r['source_id'], r['context'], r['completion'], r['triples']) for r in extracted]
     return rows

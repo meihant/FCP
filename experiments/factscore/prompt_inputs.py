@@ -1,7 +1,22 @@
 """Input-only extension to the latest frozen FActScore generation driver."""
 import pickle
 import random
+import re
 from protocol import *
+
+def plain_triples(text):
+    """Remove triple markers and relation underscores, retaining entity punctuation and order."""
+    blocks = re.findall(r'\[Start\](?:(?!\[Start\]|\[End\]).)*\[End\]', text, re.S)
+    assert re.sub(r'\[Start\](?:(?!\[Start\]|\[End\]).)*\[End\]', '', text, flags=re.S).strip() == ''
+    result = []
+    for block in blocks:
+        body = block[len('[Start]'):-len('[End]')]
+        if '[Mid-SR]' in body:
+            subject, rest = body.split('[Mid-SR]', 1)
+            relation, separator, obj = rest.partition('[Mid-RO]')
+            body = subject + ' ' + relation.replace('_', ' ') + (' ' + obj if separator else '')
+        result.append(body.replace('[Mid-SR]', ' ').replace('[Mid-RO]', ' ').strip())
+    return '\n'.join(result)
 
 def digest(value):
     """Hash a seed/input payload using the historical compact JSON format."""
@@ -30,7 +45,7 @@ def prepare_prompts(tok, rows, model_spec, folder):
     from eval.share import build_generation_prompt as model_input
     from train.preprocessing import build_reconstruction_prompt as prompt
     mode = model_spec['input_mode']
-    assert mode in ('native', 'random_chatml')
+    assert mode in ('native', 'random_chatml', 'raw', 'guided_triples')
     if mode == 'random_chatml':
         expected = {'[Start]':49153, '[Mid-SR]':49154, '[Mid-RO]':49155, '[End]':49156, '<|im_end|>':2}
         assert all(tok.convert_tokens_to_ids(k) == v for k,v in expected.items()), 'Donor tokenizer mismatch'
@@ -49,7 +64,16 @@ def prepare_prompts(tok, rows, model_spec, folder):
         tail_text = r['context'] + '\n\n' + r['completion']
         evidence_ids = tok.encode(r['context'], add_special_tokens=False)
         extra = {}
-        if mode == 'native':
+        if mode in ('raw', 'guided_triples'):
+            content = r['context'] if mode == 'raw' else r['triples']
+            if model_spec['method'] == 'vanilla':
+                content = plain_triples(content) if mode == 'guided_triples' else content
+                text = content + '\n\n' + r['completion']
+            else:
+                text = prompt(content) + r['completion']
+            r['fallback_to_raw'] = False
+            ids = tok.encode(text)
+        elif mode == 'native':
             text = model_input(model_spec['method'], r, anonymous=r.get('anonymous'))
             if model_spec['method'] == 'fcp' and len(tok.encode(text)) + 128 > 8192:
                 r['fallback_to_raw'] = True

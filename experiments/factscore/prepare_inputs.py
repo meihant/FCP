@@ -57,6 +57,20 @@ def evidence():
 
 def extract():
     """Extract and retain evidence triples using the frozen biography extraction policy."""
+    if CONFIG.get('extraction_mode') == 'query_guided':
+        from eval.query_guided_triple_extraction_pipeline import extract_query_guided_records
+        rows = read(OUT / 'raw_evidence.json')
+        # Fresh raw rows have no labels or question; the public extractor uses the completion.
+        rows, attempts, chunks, seconds = extract_query_guided_records(
+            rows, EXTRACTOR, EXTRACTOR / 'tokenizer.json')
+        save(OUT / 'extractions.json', dict(attempts=attempts, chunks=chunks, seconds=seconds))
+        save(OUT / 'extracted_evidence.json', rows)
+        save(OUT / 'QUERY_EXTRACTION_READY.json', dict(passed=True, n=len(rows),
+            raw_sha256=sha(OUT / 'raw_evidence.json'),
+            extracted_sha256=sha(OUT / 'extracted_evidence.json'),
+            attempts_sha256=sha(OUT / 'extractions.json'), cue='completion',
+            empty_triples=sum(not r['triples'].strip() for r in rows)))
+        return
     from tokenizers import Tokenizer
     from transformers import AutoTokenizer
     from vllm import LLM, SamplingParams
@@ -143,7 +157,8 @@ def finalize_inputs(rows):
     save(OUT / 'evidence.json', rows)
     save(OUT / 'INPUTS_READY.json', dict(passed=True, n=len(rows),
          data_sha256=sha(OUT / 'evidence.json'), raw=read(OUT / 'EVIDENCE_READY.json'),
-         source_code=code_identity(), labels_used=False))
+         source_code=code_identity(), labels_used=False,
+         extraction_mode=CONFIG.get('extraction_mode', 'biography')))
     verify_inputs()
 
 
@@ -159,4 +174,7 @@ def import_inputs():
             assert sha(target) == sha(source / name)
         else:
             shutil.copyfile(source / name, target)
+    if CONFIG.get('extraction_mode') == 'query_guided':
+        # Reuse only the common raw evidence; extract fresh completion-guided triples next.
+        return
     finalize_inputs(read(OUT / 'evidence.json'))

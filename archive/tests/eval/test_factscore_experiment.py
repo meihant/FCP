@@ -52,6 +52,26 @@ class FactscoreProtocolTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.bind()
 
+    def test_matched_modes_require_guided_extraction_and_supported_models(self):
+        """Reject context-only triples mislabeled as guided and incompatible model methods."""
+        self.config['models'] = [dict(self.config['models'][0], input_mode='guided_triples')]
+        with self.assertRaises(AssertionError): self.bind()
+        self.config['extraction_mode'] = 'query_guided'
+        for method in ('vanilla', 'fcp'):
+            for mode in ('raw', 'guided_triples'):
+                self.config['models'][0].update(method=method, input_mode=mode)
+                self.bind()
+        self.config['models'][0]['method'] = 'kllm'
+        with self.assertRaises(AssertionError): self.bind()
+
+    def test_plain_triples_preserve_entity_text_and_empty_input(self):
+        """Simplification must not rewrite punctuation, entity underscores or empty evidence."""
+        inputs = module('prompt_inputs')
+        self.assertEqual(inputs.plain_triples('[Start]A_B, Jr.[Mid-SR]was_born_in[Mid-RO]C_D[End]'),
+                         'A_B, Jr. was born in C_D')
+        self.assertEqual(inputs.plain_triples(''), '')
+        with self.assertRaises(AssertionError): inputs.plain_triples('unstructured evidence')
+
     def test_retrieval_only_is_explicit_and_colmlm_only(self):
         """Inputs: model flags. Outputs: valid Co-LMLM config or rejection."""
         self.config['models'][0].update(method='colmlm', retrieval_only=True)
