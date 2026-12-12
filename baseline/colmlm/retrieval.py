@@ -21,6 +21,16 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     assert all((isinstance(c, str) for c in contexts))
     assert all((isinstance(q, str) and q.strip() for q in completions))
     return [c + '\n\n' + q for c, q in zip(contexts, completions)]
+
+def build_retrieval_only_prompts(completions):
+    """Build generation prefixes without evidence; evidence remains in the index.
+
+    Inputs: nonempty completion strings. Outputs: validated ordered prefixes.
+    """
+    prompts = list(completions)
+    assert prompts and all(isinstance(text, str) and text.strip() for text in prompts)
+    return prompts
+
 import torch
 
 def uses_sliding_attention(model):
@@ -412,7 +422,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         audit = [dict(index_id=i, context_sha256=hash_prompt_text(c), annotated_text=a, facts=len(groups[i])) for i, c, a in zip(identities, contexts, annotated)]
         return (indexes, audit, dict(annotation_seconds=annotation_s, encoding_seconds=encoding_s, index_build_seconds=build_s))
 
-    def run(self, contexts, completions, identities):
+    def run(self, contexts, completions, identities, retrieval_only=False):
         """Run.
 
 Inputs: contexts, completions, identities
@@ -421,7 +431,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         torch.cuda.synchronize()
         start = time.perf_counter()
         indexes, audit, times = self.prepare_indexes(contexts, identities)
-        prompts = build_golden_prompts(contexts, completions)
+        prompts = build_retrieval_only_prompts(completions) if retrieval_only else build_golden_prompts(contexts, completions)
         t = time.perf_counter()
         answers = self.batched.generate(prompts, indexes=indexes)
         torch.cuda.synchronize()
@@ -430,5 +440,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         for index, a in zip(indexes, answers):
             assert all((h['metadata']['question_index_id'] == index.identity for h in a['retrieved']))
         for item, prompt in zip(audit, prompts):
-            item.update(prompt_policy=GOLDEN_PROMPT_POLICY, generation_prompt_sha256=hash_prompt_text(prompt), context_usage='generation_and_index')
+            item.update(prompt_policy=('retrieval_only_query_v1' if retrieval_only else GOLDEN_PROMPT_POLICY),
+                        generation_prompt_sha256=hash_prompt_text(prompt),
+                        context_usage=('index_only' if retrieval_only else 'generation_and_index'))
         return (answers, audit, times)

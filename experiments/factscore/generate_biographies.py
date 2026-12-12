@@ -43,7 +43,8 @@ def run(index):
         def decode(group):
             """Decode a batch under the current method and return auditable token IDs."""
             predictions, audit, timing = system.run([r['context'] for r in group],
-                [r['completion'] for r in group], [r['source_id'] for r in group])
+                [r['completion'] for r in group], [r['source_id'] for r in group],
+                retrieval_only=model_spec.get('retrieval_only', False))
             return [dict(generated_text=p['answer'], generated_token_ids=p['content_tokens'],
                          retrieval=p, evidence_index=a) for p, a in zip(predictions, audit)]
     else:

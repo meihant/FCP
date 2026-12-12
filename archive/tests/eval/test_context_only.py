@@ -50,7 +50,8 @@ class ContextRAG(unittest.TestCase):
         tree=ast.parse((ROOT/'generation.py').read_text())
         assignments=[n for n in ast.walk(tree) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='prompts' for t in n.targets)]
         self.assertEqual(len(assignments),1)
-        self.assertEqual(assignments[0].value.func.id,'build_golden_prompts')
+        self.assertEqual(assignments[0].value.orelse.func.id,'build_golden_prompts')
+        self.assertEqual(assignments[0].value.body.func.id,'build_retrieval_only_prompts')
         self.assertNotIn("model_input('vanilla'",(ROOT/'generation.py').read_text())
         self.assertIn('BatchedRetrievalGenerator(self.native)',(R/'retrieval.py').read_text())
 if __name__=='__main__':unittest.main()

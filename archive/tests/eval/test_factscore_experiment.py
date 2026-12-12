@@ -52,6 +52,43 @@ class FactscoreProtocolTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.bind()
 
+    def test_retrieval_only_is_explicit_and_colmlm_only(self):
+        """Inputs: model flags. Outputs: valid Co-LMLM config or rejection."""
+        self.config['models'][0].update(method='colmlm', retrieval_only=True)
+        self.bind()
+        self.assertTrue(protocol.MODELS[0]['retrieval_only'])
+        self.config['models'][0]['method'] = 'vanilla'
+        with self.assertRaises(AssertionError): self.bind()
+        self.config['models'][0].update(method='colmlm', retrieval_only='false')
+        with self.assertRaises(AssertionError): self.bind()
+
+    def test_retrieval_only_keeps_index_evidence(self):
+        """Inputs: fake retrieval backend. Outputs: evidence indexed, prefix decoded."""
+        import ast
+        from types import SimpleNamespace
+        tree = ast.parse((ROOT / 'baseline/colmlm/retrieval.py').read_text())
+        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef)
+                 and n.name in ('build_golden_prompts', 'build_retrieval_only_prompts', 'hash_prompt_text')]
+        cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'OnlineSystem')
+        run = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == 'run')
+        import hashlib, time
+        env = dict(hashlib=hashlib, time=time, torch=SimpleNamespace(cuda=SimpleNamespace(synchronize=lambda: None)),
+                   GOLDEN_PROMPT_POLICY='context_completion_context_index_v1')
+        exec(compile(ast.Module(body=nodes+[run], type_ignores=[]), '<retrieval>', 'exec'), env)
+        observed = {}
+        def indexes(contexts, identities):
+            observed['indexed'] = contexts
+            return [SimpleNamespace(identity=identities[0])], [{}], {}
+        def generate(prompts, indexes):
+            observed['prompts'] = prompts
+            return [dict(retrieved=[])]
+        fake = SimpleNamespace(prepare_indexes=indexes, batched=SimpleNamespace(generate=generate))
+        _, audit, _ = env['run'](fake, ['Evidence marker'], ['The answer is'], ['0'], retrieval_only=True)
+        self.assertEqual(observed, dict(indexed=['Evidence marker'], prompts=['The answer is']))
+        self.assertEqual(audit[0]['context_usage'], 'index_only')
+        env['run'](fake, ['Evidence marker'], ['The answer is'], ['0'])
+        self.assertEqual(observed['prompts'], ['Evidence marker\n\nThe answer is'])
+
     def test_reject_empty_chatml_and_unsafe_model_name(self):
         """Unsupported arms and output path traversal fail configuration."""
         self.config['models'][1]['input_mode'] = 'empty_chatml'

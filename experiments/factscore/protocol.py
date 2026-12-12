@@ -51,6 +51,8 @@ def configure(path):
     assert MODELS and len({m['name'] for m in MODELS}) == len(MODELS)
     for m in MODELS:
         assert m['method'] in ('vanilla', 'fcp', 'kllm', 'colmlm')
+        assert isinstance(m.get('retrieval_only', False), bool)
+        assert not m.get('retrieval_only', False) or m['method'] == 'colmlm'
         assert m['input_mode'] in ('native', 'random_chatml')
         assert m['input_mode'] == 'native' or m['method'] == 'fcp'
         assert m['name'] and Path(m['name']).name == m['name'] and m['name'] not in ('.', '..')

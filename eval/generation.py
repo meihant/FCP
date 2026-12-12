@@ -690,10 +690,11 @@ Outputs: No return value; apply the documented operation to the supplied state o
     p.add_argument('--checkpoint', type=Path, required=True)
     p.add_argument('--vendor-src', type=Path, required=True)
     p.add_argument('--annotator-model', type=Path, required=True)
+    p.add_argument('--retrieval-only', action='store_true')
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--data', type=Path, required=True)
     a = p.parse_args()
-    a.prompt_policy = 'context_completion_context_index_v1'
+    a.prompt_policy = 'retrieval_only_query_v1' if a.retrieval_only else 'context_completion_context_index_v1'
     if validate_prediction_resume(a, task, 'colmlm'):
         return
     assert (a.vendor_src / 'lmlm').is_dir()
@@ -707,11 +708,12 @@ Outputs: No return value; apply the documented operation to the supplied state o
     from baseline.colmlm.retrieval_validation import verify_retrieval_generation
     from baseline.colmlm.retrieval import GOLDEN_PROMPT_POLICY
     from baseline.colmlm.retrieval import OnlineSystem
-    from baseline.colmlm.retrieval import build_golden_prompts
+    from baseline.colmlm.retrieval import build_golden_prompts, build_retrieval_only_prompts
     system = OnlineSystem(a.checkpoint)
     install_retrieval_decoder(system)
     tok = system.loaded.tokenizer
-    prompts = build_golden_prompts((r['context'] for r in rows), (r['completion'] for r in rows))
+    prompts = (build_retrieval_only_prompts([r['completion'] for r in rows]) if a.retrieval_only
+               else build_golden_prompts((r['context'] for r in rows), (r['completion'] for r in rows)))
     lengths = [len(tok.encode(t, add_special_tokens=True)) for t in prompts]
     assert max(lengths) <= 4096 - MAX_ANSWER_TOKENS
     chosen = sorted(range(len(rows)), key=lambda i: lengths[i], reverse=True)[:32]
@@ -745,7 +747,7 @@ Outputs: No return value; apply the documented operation to the supplied state o
             result += existing['predictions']
             timings.append(existing['timing'])
             continue
-        pp, aa, tt = system.run([r['context'] for r in group], [r['completion'] for r in group], [task + ':' + r['source_id'] for r in group])
+        pp, aa, tt = system.run([r['context'] for r in group], [r['completion'] for r in group], [task + ':' + r['source_id'] for r in group], retrieval_only=a.retrieval_only)
         batch_rows = [dict(source_id=r['source_id'], contextual=o, index_audit=x, match=score_dataset_prediction(task, o['answer'], r)) for r, o, x in zip(group, pp, aa)]
         tt = dict(n=len(group), **tt)
         save_prediction_batch(a.out, off, group, batch_rows, tt)
@@ -755,7 +757,7 @@ Outputs: No return value; apply the documented operation to the supplied state o
     path = a.out / 'predictions.jsonl'
     path.write_text(''.join((json.dumps(r, ensure_ascii=False) + '\n' for r in result)))
     write_json(a.out / 'timings.json', timings)
-    write_json(a.out / 'completed.json', dict(passed=True, **rescore_predictions(task, result, rows), protocol='evidence20b_32_v1', method='colmlm_online', cache_rollback_policy='compact_sliding_attention_v1', checkpoint=str(a.checkpoint), checkpoint_config_sha256=hash_file(a.checkpoint / 'config.json'), tokenizer_sha256=hash_file(a.checkpoint / 'tokenizer.json'), input_sha256=hash_file(a.data), predictions_sha256=hash_file(path), batch=32, dtype='bfloat16', greedy=True, use_cache=True, max_content_tokens=MAX_ANSWER_TOKENS, index_scope='per_question_supplied_context', context_cache=False, prompt_policy=GOLDEN_PROMPT_POLICY, context_usage='generation_and_index', retrieval_policy=dict(retrieval_top_k=1, similarity_threshold=0.7, max_retrievals=None, version='top1_cosine07_unlimited_v1', fallback='native rollback and ordinary greedy generation', raw_budget='remaining 4096-token window'), seconds_per_query=sum((t['seconds'] for t in timings)) / len(rows), timing_scope='Online context annotation, encoding, index build, retrieval, fact injection and generation; resident loading and preflight excluded.'))
+    write_json(a.out / 'completed.json', dict(passed=True, **rescore_predictions(task, result, rows), protocol='evidence20b_32_v1', method='colmlm_online', cache_rollback_policy='compact_sliding_attention_v1', checkpoint=str(a.checkpoint), checkpoint_config_sha256=hash_file(a.checkpoint / 'config.json'), tokenizer_sha256=hash_file(a.checkpoint / 'tokenizer.json'), input_sha256=hash_file(a.data), predictions_sha256=hash_file(path), batch=32, dtype='bfloat16', greedy=True, use_cache=True, max_content_tokens=MAX_ANSWER_TOKENS, index_scope='per_question_supplied_context', context_cache=False, prompt_policy=('retrieval_only_query_v1' if a.retrieval_only else GOLDEN_PROMPT_POLICY), context_usage=('index_only' if a.retrieval_only else 'generation_and_index'), retrieval_policy=dict(retrieval_top_k=1, similarity_threshold=0.7, max_retrievals=None, version='top1_cosine07_unlimited_v1', fallback='native rollback and ordinary greedy generation', raw_budget='remaining 4096-token window'), seconds_per_query=sum((t['seconds'] for t in timings)) / len(rows), timing_scope='Online context annotation, encoding, index build, retrieval, fact injection and generation; resident loading and preflight excluded.'))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from eval.factoid_qa_eval.prepare_dataset import TASKS
 from eval.factoid_qa_eval.prepare_dataset import add_hub_arguments
@@ -987,6 +989,8 @@ def build_generation_parser(method=None):
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--vendor-src', type=Path)
     p.add_argument('--annotator-model', type=Path)
+    p.add_argument('--retrieval-only', action='store_true',
+                   help='Co-LMLM: build the evidence index but generate from query/completion only')
     p.add_argument('--representations', type=Path)
     p.add_argument('--reuse-triples', action=argparse.BooleanOptionalAction, default=True,
                    help='Reuse checked FCP representations by default; --no-reuse-triples builds fresh representations for this run')
@@ -1028,7 +1032,7 @@ def generate_benchmark_answers(argv=None, *, method=None):
     elif args.plan:
         print(json.dumps(dict(required_gpus=1, method=args.method)))
         return
-    identity = dict(data=receipt, code=get_evaluation_code_identity(), checkpoint=get_model_identity(args.checkpoint), method=args.method, backend=args.backend, architecture=args.architecture, batch=32, max_answer_tokens=32, repeat_policy='diagnostic_only', prompt_policy='context_completion_context_index_v1' if args.method == 'colmlm' else args.method)
+    identity = dict(data=receipt, code=get_evaluation_code_identity(), checkpoint=get_model_identity(args.checkpoint), method=args.method, backend=args.backend, architecture=args.architecture, batch=32, max_answer_tokens=32, repeat_policy='diagnostic_only', prompt_policy=('retrieval_only_query_v1' if args.method == 'colmlm' and args.retrieval_only else ('context_completion_context_index_v1' if args.method == 'colmlm' else args.method)))
     if args.skip_smoke:
         identity['smoke_policy'] = 'skipped_by_request'
     if args.method == 'colmlm':
@@ -1068,6 +1072,8 @@ def generate_benchmark_answers(argv=None, *, method=None):
                     cmd += ['--' + name.replace('_', '-'), str(value)]
                 if not args.reuse_triples:
                     cmd += ['--no-reuse-triples']
+            if args.method == 'colmlm' and args.retrieval_only:
+                cmd += ['--retrieval-only']
             cmd += ['--revision', receipt['revision'], '--out', str(smoke), '--smoke']
             if args.local_files_only:
                 cmd += ['--local-files-only']
@@ -1094,6 +1100,8 @@ def generate_benchmark_answers(argv=None, *, method=None):
         forwarded = ['--checkpoint', str(args.checkpoint), '--out', str(args.out), '--data', str(datafile)]
         if args.method == 'colmlm':
             forwarded += ['--vendor-src', str(args.vendor_src), '--annotator-model', str(args.annotator_model)]
+            if args.retrieval_only:
+                forwarded += ['--retrieval-only']
         else:
             forwarded += ['--method', args.method, '--backend', args.backend]
             if anonymous is not None:
@@ -1128,8 +1136,10 @@ def generate_benchmark_answers(argv=None, *, method=None):
             if args.method == 'colmlm':
                 audit = prediction['index_audit']
                 generated = prediction['contextual']
-                expected = hashlib.sha256((row['context'] + '\n\n' + row['completion']).encode()).hexdigest()
-                if audit['generation_prompt_sha256'] != expected or audit['context_usage'] != 'generation_and_index':
+                expected_text = row['completion'] if args.retrieval_only else (row['context'] + '\n\n' + row['completion'])
+                expected = hashlib.sha256(expected_text.encode()).hexdigest()
+                expected_usage = 'index_only' if args.retrieval_only else 'generation_and_index'
+                if audit['generation_prompt_sha256'] != expected or audit['context_usage'] != expected_usage:
                     raise ValueError('Co-LMLM prompt policy changed')
                 if len(generated['content_tokens']) > 32:
                     raise ValueError('Answer budget exceeded')

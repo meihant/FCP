@@ -79,6 +79,8 @@ def run_benchmark_dataset(args, config, dataset):
     if getattr(args, 'skip_smoke', False):
         identity['smoke_policy'] = 'skipped_by_request'
     identity['pipeline_options'] = fcp_pipeline_options(args)
+    if getattr(args, 'colmlm_retrieval_only', False):
+        identity['colmlm_retrieval_only'] = True
     identity['fcp_engine'] = args.engine
     identity['triple_cache'] = str(args.triple_cache) if args.triple_cache else None
     folder = args.out / dataset
@@ -118,6 +120,8 @@ def run_benchmark_dataset(args, config, dataset):
                         command += ['--' + name.replace('_', '-'), str(value)]
                 if method == 'colmlm':
                     command += ['--vendor-src', config['vendor_src'], '--annotator-model', config['annotator_model']]
+                    if getattr(args, 'colmlm_retrieval_only', False):
+                        command += ['--retrieval-only']
                 if getattr(args, 'skip_smoke', False):
                     command += ['--skip-smoke']
                 if args.plan:
@@ -186,6 +190,8 @@ def main(argv=None):
     parser.add_argument('--datasets', nargs='+', choices=TASKS, default=list(GROUNDEDNESS))
     parser.add_argument('--architectures', nargs='+', choices=ARCHITECTURES, default=list(ARCHITECTURES))
     parser.add_argument('--methods', nargs='+', choices=METHODS, default=list(METHODS))
+    parser.add_argument('--colmlm-retrieval-only', action='store_true',
+                        help='Run Co-LMLM with evidence used only for index construction')
     parser.add_argument('--reuse-triples', action=argparse.BooleanOptionalAction, default=True,
                         help='Default: share cached FCP triples; disable only for fresh-extraction runs')
     parser.add_argument('--collect', action='store_true')
