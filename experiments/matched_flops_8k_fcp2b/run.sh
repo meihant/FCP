@@ -1,5 +1,5 @@
 #!/bin/bash
+# Submit through the public Python driver, which records exact afterok dependencies.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-python3 "$HERE/plan.py" --out "$HERE/PLAN.json"
-for m in vanilla kllm colmlm; do sbatch "$HERE/submit.slurm" "$m"; done
+exec python3.11 -B "$HERE/submit_jobs.py" --plan "$1"

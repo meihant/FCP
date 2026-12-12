@@ -253,13 +253,12 @@ class PublicEntrypointTests(unittest.TestCase):
     def test_fcp_entrypoints_are_complete_without_baseline_imports(self):
         """Check the ownership boundary. Inputs: public source tree. Outputs: complete FCP and separate baseline adapters."""
         root = Path(__file__).resolve().parents[2]
-        self.assertFalse((root / 'train/common').exists())
+        self.assertEqual({p.name for p in (root / 'train/common').glob('*.py')}, {'warm_start.py'})
         self.assertEqual({p.name for p in (root / 'baseline/common').glob('*.py')},
                          {'corpus_preparation.py', 'distributed_training.py'})
         for stage in ['preprocessing', 'train']:
             text = (root / 'train' / (stage + '.py')).read_text()
             self.assertNotIn('baseline.', text)
-            self.assertNotIn('train.common', text)
         self.assertIn('def prepare_training_shard(', (root/'train/preprocessing.py').read_text())
         self.assertIn('def train_distributed_model(', (root/'train/train.py').read_text())
 

@@ -278,12 +278,21 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
     preprocessing.validate_training_special_tokens(tok)
     ck = out / 'recovery'
     resume = (ck / 'READY.json').exists()
+    warm_start = (preprocessing.RUNTIME or {}).get('warm_start')
+    warm_metadata = None
+    if warm_start:
+        from train.common.warm_start import validate_warm_start, make_warm_start_state
+        warm_metadata = validate_warm_start(warm_start, preprocessing.C, data if not a.smoke else None)
     model_type = AutoConfig.from_pretrained(str(architecture or preprocessing.ROOT / 'architecture')).model_type
     _apply_liger_kernel_for_model(model_type)
     if resume:
         state = preprocessing.read_json(ck / 'READY.json')
         assert state['code'] == preprocessing.get_training_code_identity() and state['hyperparameters'] == preprocessing.C
         model = AutoModelForCausalLM.from_pretrained(ck, dtype=torch.bfloat16, attn_implementation='flash_attention_2')
+    elif warm_start:
+        model = AutoModelForCausalLM.from_pretrained(warm_start['path'], dtype=torch.bfloat16, attn_implementation='flash_attention_2')
+        assert model.get_input_embeddings().num_embeddings == len(tok)
+        state = make_warm_start_state(warm_start, warm_metadata, smoke=a.smoke)
     else:
         model = _build_model(cfg)
         model.resize_token_embeddings(len(tok))
@@ -309,6 +318,15 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
         if a.smoke:
             assert hash_training_state(base, trainer.optimizer, trainer.lr_scheduler) == state['state_hash']
             state['resume_verified'] = True
+    elif warm_start:
+        # The original constant schedule has already finished its warmup. Fresh
+        # Adam moments are deliberate; do not import a later optimizer checkpoint.
+        trainer.global_step = state['step']
+        trainer.lr_scheduler.step(warm_metadata['step'])
+        assert all(abs(group['lr'] - preprocessing.C['learning_rate']) < 1e-12
+                   for group in trainer.optimizer.param_groups)
+    if warm_start:
+        assert state['warm_start'] == warm_start
     if not a.smoke:
         state['smoke_resume_verified'] = True
     if acc.is_main_process:
