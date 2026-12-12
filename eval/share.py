@@ -589,14 +589,5 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     nltk_data = Path(os.environ.setdefault('NLTK_DATA', str(work / 'cache/nltk')))
     nltk_data.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault('LMLM_PROJECT_DIR', str(work / 'runtime'))
-    vendor_src = Path(vendor_src).resolve()
-    if not (vendor_src / 'lmlm').is_dir():
-        raise FileNotFoundError(vendor_src)
-    sys.path.insert(0, str(vendor_src))
-    common = sys.modules.get('common')
-    if common is not None and (not hasattr(common, 'register_pyrallis_encoders')):
-        spec = importlib.util.spec_from_file_location('_colmlm_dependency_common', vendor_src / 'common.py')
-        upstream = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(upstream)
-        common.register_pyrallis_encoders = upstream.register_pyrallis_encoders
-    return vendor_src
+    from baseline.colmlm.generation import prepare_generation_dependencies
+    return prepare_generation_dependencies(vendor_src)
