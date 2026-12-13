@@ -1,6 +1,7 @@
 """Run one FActScore stage using a pinned local experiment configuration."""
 import argparse
 import importlib
+import os
 import protocol
 
 
@@ -12,6 +13,10 @@ def main():
         'evidence', 'extract', 'anonymize', 'generate', 'score-smoke', 'score', 'report'])
     parser.add_argument('--model', help='Configured model name; required for generation and scoring')
     args = parser.parse_args()
+    # vLLM extraction needs compilation; Gemma scoring retains the protocol's
+    # Dynamo-disabled default. Set this before importing any GPU dependencies.
+    if args.stage == 'extract':
+        os.environ['TORCHDYNAMO_DISABLE'] = '0'
     protocol.configure(args.config)
     if args.stage in ('generate', 'score-smoke', 'score'):
         names = [m['name'] for m in protocol.MODELS]
