@@ -2,6 +2,19 @@
 from protocol import CONFIG_FILE, OUTPUT, DATASETS, read_json, write_json, file_hash, object_hash, verify_config
 import time, math
 
+def pad_ranked_hits(hits, size=20):
+    """Repeat a nonempty ranked prefix cyclically, recording every copied rank."""
+    assert hits and 0 < len(hits) <= size, 'Cannot pad an empty or oversized list'
+    top = [dict(hit) for hit in hits]
+    count = len(top)
+    repeats = []
+    while len(top) < size:
+        rank = (len(top) - count) % count
+        repeats.append(dict(position=len(top)+1, source_rank=rank+1, id=top[rank]['id']))
+        top.append(dict(top[rank], repeated_from_rank=rank+1))
+    return top, repeats
+
+
 def main():
     """Rank the cached candidates and retain one nested Top-20 list per question."""
     import torch
@@ -53,6 +66,11 @@ def main():
                 assert len(ss) == len(c['hits']) and all((math.isfinite(x) for x in ss))
                 ranked = sorted(range(len(ss)), key=lambda i: (-ss[i], i))
                 top = [dict(c['hits'][i], rerank_score=ss[i], candidate_rank=i + 1) for i in ranked[:20]]
-                write_json(OUTPUT / dataset / 'ranked' / (object_hash(r['question']) + '.json'), dict(question=r['question'], hits=top, candidate_sha256=object_hash(c), ranked_candidate_positions=ranked, scores=ss, plan_sha256=file_hash(CONFIG_FILE)))
+                metadata = {}
+                if p.get('repeat_short_lists', False):
+                    count = len(top)
+                    top, repeats = pad_ranked_hits(top)
+                    metadata = dict(unique_top_count=count, repeated_positions=repeats)
+                write_json(OUTPUT / dataset / 'ranked' / (object_hash(r['question']) + '.json'), dict(question=r['question'], hits=top, candidate_sha256=object_hash(c), ranked_candidate_positions=ranked, scores=ss, plan_sha256=file_hash(CONFIG_FILE), **metadata))
             print('RERANK', dataset, start + len(batch), '/', len(rows), 'seconds', time.monotonic() - t, flush=True)
     write_json(OUTPUT / 'RERANK_READY.json', dict(passed=True, plan_sha256=file_hash(CONFIG_FILE)))

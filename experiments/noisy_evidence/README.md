@@ -25,3 +25,43 @@ python experiments/noisy_evidence/run.py --config config.json --stage report
 `config.example.json` records the dataset release and protocol; replace placeholder paths before `pin`. All dataset/model assets must already be local. `pin` hashes source, model, tokenizer and extraction/ranking assets and refuses to repin a started output directory. Keep config/source immutable after starting. Models and large output files belong outside the checkout. `--method vanilla` or `--method fcp` selects one evaluation arm; `report` requires all 20 cells.
 
 Outputs include pinned data receipts, candidate/ranking scores, extraction attempts, common cohorts, GPU smoke evidence, resumable predictions, `results.csv` and independently rescored `summary.json`. GPU results are produced by execution, not by publishing this code.
+
+## Noisy FActScore biographies
+
+`run_factscore.py` owns the biography top-k orchestration here. It reuses this
+folder's evidence concatenation, hashes, artifact writer and Qwen3 reranker.
+All extraction, native input construction, generation, GPU checks and FActScore
+scoring delegate to `experiments/factscore/run.py` in separate processes. QA
+inference and report validation both call `eval.evaluation.score_dataset_prediction`;
+there is no separate noisy-evidence scoring metric.
+
+Prepare a fresh launch directory outside the checkout with `PLAN.json`,
+`configs/k{5,10,15,20}_{vanilla,fcp}.json` (standard FActScore configurations,
+one model named `vanilla` or `fcp` per file, `input_mode: native`, unique output
+paths), and an audited BM25 candidate manifest. The plan contains
+`baseline_config`, `baseline_raw`, `baseline_files` (path-to-SHA256 map including
+all baseline and candidate files), `candidate_audit`, `reranker`, and
+`reranker_hashes`. The audit's `ALL_COUNTS.json` has ordered `source_id`, `query`,
+`unique_candidates` and `candidate_file` records; each candidate file has
+`question` and distinct `hits` with `id` and `text`. Queries are `<topic> is`.
+Use all 500 official topics and the same shared-code identity as the top0 run.
+
+```bash
+python experiments/noisy_evidence/run_factscore.py --run-root /path/to/launch --stage seal
+# Use the existing CPU, reranker, extraction and scorer environments respectively.
+python experiments/noisy_evidence/run_factscore.py --run-root /path/to/launch --stage prepare
+python experiments/noisy_evidence/run_factscore.py --run-root /path/to/launch --stage rank
+python experiments/noisy_evidence/run_factscore.py --run-root /path/to/launch --stage inputs
+# For each K=5,10,15,20: vanilla generate/score-smoke/score;
+# FCP extract/anonymize/generate/score-smoke/score. Example:
+python experiments/noisy_evidence/run_factscore.py --run-root /path/to/launch --stage score --k 5 --method vanilla
+python experiments/noisy_evidence/run_factscore.py --run-root /path/to/launch --stage report
+```
+
+Golden evidence stays first, followed by nested ranked prefixes. Short nonempty
+ranked lists repeat cyclically from rank 1 to reach 20; receipts record copied
+positions. Zero-hit queries fail. Keep all topics and reuse validated top0 scores;
+scoring still uses the original full article. Vanilla receives raw text; FCP uses
+the existing ChatML/triple path and its audited fallback. Noisy evidence changes
+neither the 128-token biography generation protocol nor the FActScore metric.
+Submitted runtime snapshots remain immutable; this entrypoint is for fresh launches.
