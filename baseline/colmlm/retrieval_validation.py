@@ -9,6 +9,37 @@ from contextlib import contextmanager
 import torch
 
 @contextmanager
+def precise_attention_accumulation():
+    """Accumulate reference attention in FP64 while preserving FP32 outputs.
+
+    Inputs: FP32 audit attention calls, including masks and GQA settings.
+    Outputs: original-dtype attention results; restore the implementation on exit.
+    This context is used only by the shadow audit, never by production decoding.
+    """
+    functional = torch.nn.functional
+    original = functional.scaled_dot_product_attention
+
+    def attention(query, key, value, attn_mask=None, dropout_p=0.0,
+                  is_causal=False, *, scale=None, enable_gqa=False):
+        """Inputs: SDPA tensors/options. Outputs: accurately accumulated attention."""
+        if query.dtype == key.dtype == value.dtype == torch.float32:
+            assert dropout_p == 0.0, 'Reference attention must be deterministic'
+            mask = attn_mask
+            if mask is not None and mask.is_floating_point():
+                mask = mask.double()
+            return original(query.double(), key.double(), value.double(), mask,
+                            dropout_p, is_causal, scale=scale,
+                            enable_gqa=enable_gqa).to(query.dtype)
+        return original(query, key, value, attn_mask, dropout_p, is_causal,
+                        scale=scale, enable_gqa=enable_gqa)
+
+    functional.scaled_dot_product_attention = attention
+    try:
+        yield
+    finally:
+        functional.scaled_dot_product_attention = original
+
+@contextmanager
 def checked_native(system):
     """Compare each native cached forward with its uncached logical prefix.
 
@@ -160,7 +191,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.allow_tf32 = False
         shadow = BatchedRetrievalGenerator(system.native)
-        with sdpa_kernel(SDPBackend.MATH), precise_linear_accumulation(), bounded_math_attention():
+        with sdpa_kernel(SDPBackend.MATH), precise_linear_accumulation(), bounded_math_attention(), precise_attention_accumulation():
             singleton_reference = verify_native_singleton(system, prompts, indexes, type(shadow))
             shadow.generate(prompts, indexes=indexes, audit=True)
         reference = dict(shadow.audit)
@@ -173,4 +204,4 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         model.set_attn_implementation(model_backend)
         torch.backends.cuda.matmul.allow_tf32 = old_tf32
         torch.backends.cudnn.allow_tf32 = old_cudnn_tf32
-    return dict(passed=True, policy='native_and_batched_fp32_cache_reference_v3', production_dtype='bfloat16', production_attention=model_backend, bf16_full_prefix_diagnostics=bf16_audit, bf16_native_vs_batch32=native_parity, fp32_native_singleton=singleton_reference, fp32_cache_reference=reference, fp32_rtol=0.0001, fp32_atol=0.0001, linear_accumulation='FP64 linear products rounded to FP32 outputs during audit only', fp32_query_cosine_minimum=0.99999, validation_seconds=time.perf_counter() - started, runtime_code_sha256=get_retrieval_code_identity(), note='BF16 native/singleton and batch differences are recorded as diagnostics: native fallback recomputes a token while batching reuses prefix logits and removes rollback holes for local-attention models. Exact native/singleton content and retrieval parity is required in stable FP32, together with independent native, singleton and batch-32 full-prefix state checks. Production answers and timing remain BF16 with no shadow work in scored calls.')
+    return dict(passed=True, policy='native_and_batched_fp32_cache_reference_v4', production_dtype='bfloat16', production_attention=model_backend, bf16_full_prefix_diagnostics=bf16_audit, bf16_native_vs_batch32=native_parity, fp32_native_singleton=singleton_reference, fp32_cache_reference=reference, fp32_rtol=0.0001, fp32_atol=0.0001, linear_accumulation='FP64 linear products rounded to FP32 outputs during audit only', attention_accumulation='FP64 attention rounded to FP32 outputs during audit only', fp32_query_cosine_minimum=0.99999, validation_seconds=time.perf_counter() - started, runtime_code_sha256=get_retrieval_code_identity(), note='BF16 native/singleton and batch differences are recorded as diagnostics: native fallback recomputes a token while batching reuses prefix logits and removes rollback holes for local-attention models. Exact native/singleton content and retrieval parity is required in stable FP32, together with independent native, singleton and batch-32 full-prefix state checks. Production answers and timing remain BF16 with no shadow work in scored calls.')
