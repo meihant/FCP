@@ -1,15 +1,31 @@
+"""Shared data loading, prompt preparation, answer engines and benchmark I/O."""
 from __future__ import annotations
-from pathlib import Path
-EVALUATION_ROOT = Path(__file__).resolve().parent
-SHARED_ROOT = EVALUATION_ROOT.parent
-from train.preprocessing import build_reconstruction_prompt
-from eval.evaluation import rescore_predictions
+
+import argparse
+import fcntl
 import gzip
 import hashlib
+import importlib.metadata
 import json
+import math
+from dataclasses import dataclass, asdict
 import os
-import re
+import platform
+import subprocess
+import sys
+import time
 import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+from eval.device_placement import select_cuda_device
+from eval.evaluation import rescore_predictions
+from train.preprocessing import build_reconstruction_prompt
+
+EVALUATION_ROOT = Path(__file__).resolve().parent
+SHARED_ROOT = EVALUATION_ROOT.parent
+
+
 def resolve_model_directory(model, *, cache_dir):
     """Use local model files or download a Hub snapshot into the selected cache.
 
@@ -83,49 +99,22 @@ def load_runtime_records(task, path=None):
 Inputs: task, path
 Outputs: Return the computed result; invalid inputs raise an exception."""
     if path is None:
-        raise ValueError('Use eval/generation.py to load a pinned HF dataset')
+        raise ValueError('Pass a runtime input file or use load_generation_data for a pinned dataset')
     rows = read_json(path)
     assert rows and len(rows) == len({r['source_id'] for r in rows})
     assert all((r['completion'].strip() and 'The answer to the question' not in r['completion'] for r in rows))
     return rows
 
 
-def build_generation_prompt(method, row, anonymous=None, force_raw=False):
-    """Build generation prompt.
-
-Inputs: method, row, anonymous, force_raw
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    if method == 'raw_fact':
-        return '<fact>' + row['context'] + '</fact>' + row['completion']
-    if method == 'vanilla':
-        return row['context'] + '\n\n' + row['completion']
-    if method == 'kllm':
-        return anonymous['context'] + '\n\n' + anonymous['query']
-    assert method == 'fcp'
-    if force_raw or row.get('fallback_to_raw') or (not row.get('triples', '').strip()):
-        return build_reconstruction_prompt('') + row['context'] + '\n\n' + row['completion']
-    return build_reconstruction_prompt(row['triples']) + row['completion']
+def encode_prompt(tokenizer, row, prompt, budget, window):
+    """Encode one prompt without truncation and reserve space for the answer."""
+    ids = tokenizer.encode(prompt, add_special_tokens=True)
+    if not 0 < len(ids) <= window - budget:
+        raise AssertionError((row['source_id'], 'input overflow: no truncation or item dropping'))
+    return dict(row, ids=ids, input_overflow_fallback=False)
 
 
-def prepare_generation_inputs(method, rows, tokenizer, anonymous=None, budget=32):
-    """Encode generation inputs and apply the evaluated FCP raw-evidence fallback.
-
-    Inputs: method, runtime rows, tokenizer, optional ID-keyed maps and answer budget.
-    Outputs: copied rows with token IDs and fallback flags; overflow raises an error.
-    """
-    anonymous = anonymous or {}
-    prepared = [dict(row) for row in rows]
-    for row in prepared:
-        row['input_overflow_fallback'] = False
-        text = build_generation_prompt(method, row, anonymous.get(row['source_id']))
-        ids = tokenizer.encode(text, add_special_tokens=True)
-        if method == 'fcp' and len(ids) > 4096 - budget:
-            row.update(fallback_to_raw=True, input_overflow_fallback=True)
-            text = build_generation_prompt('fcp', row, force_raw=True)
-            ids = tokenizer.encode(text, add_special_tokens=True)
-        row['ids'] = ids
-        assert 0 < len(row['ids']) <= 4096 - budget, (row['source_id'], 'input overflow: no truncation or item dropping')
-    return prepared
+# Benchmark resume checks
 
 def validate_prediction_resume(args, task, method):
     """Validate prediction resume.
@@ -133,21 +122,16 @@ def validate_prediction_resume(args, task, method):
 Inputs: args, task, method
 Outputs: Return the computed result; invalid inputs raise an exception."""
     cp = args.checkpoint
-    signature = dict(backend=getattr(args, 'backend', 'hf'), protocol='evidence20b_32_v1', task=task, method=method, checkpoint=str(cp), configuration={p.name: hash_file(p) for p in cp.glob('*.json')}, weights={p.name: [p.stat().st_size, p.stat().st_mtime_ns] for p in cp.glob('*.safetensors')}, data=hash_file(args.data), runtime=get_evaluation_code_identity(), batch=32, dtype='bfloat16', greedy=True, use_cache=True, answer_tokens=MAX_ANSWER_TOKENS, frozen_plan=hash_file(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json'))
-    if method == 'fcp' and hasattr(args, 'batch_size'):
-        signature['batch'] = args.batch_size
-        signature['reuse_triples'] = args.reuse_triples
-        signature['pipeline_options'] = {key: getattr(args, key) for key in ('extraction_batch_size', 'extraction_max_num_batched_tokens', 'answer_batch_wait_ms', 'extraction_memory_utilization')}
-        signature['extractor'] = str(args.extractor)
-    if method == 'kllm':
-        signature['anonymous_data'] = hash_file(args.anonymous_data)
-    if method == 'colmlm':
-        signature['vendor_src'] = str(args.vendor_src)
-        signature['retrieval_policy'] = read_json(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json')['colmlm_retrieval']
-        signature['generation_input'] = 'completion_only' if getattr(args, 'index_manifest', None) else 'context_plus_completion'
-        signature['prompt_policy'] = getattr(args, 'prompt_policy', 'completion_only_global_index_v1')
-    if getattr(args, 'index_manifest', None):
-        signature['index_manifest_sha256'] = hash_file(args.index_manifest)
+    signature = dict(
+        backend=getattr(args, 'backend', 'hf'), protocol='evidence_generation_v2', task=task,
+        method=method, checkpoint=str(cp), configuration={p.name: hash_file(p) for p in cp.glob('*.json')},
+        weights={p.name: [p.stat().st_size, p.stat().st_mtime_ns] for p in cp.glob('*.safetensors')},
+        data=hash_file(args.data), runtime=get_evaluation_code_identity(), batch=getattr(args, 'batch_size', 32),
+        dtype='bfloat16', greedy=getattr(args, 'temperature', 0) == 0, use_cache=True, answer_tokens=getattr(args, 'answer_budget', MAX_ANSWER_TOKENS),
+        frozen_plan=hash_file(EVALUATION_ROOT / 'factoid_qa_eval/protocol.json'))
+    if hasattr(args, 'decoding'):
+        signature.update(decoding=asdict(args.decoding), window=args.window)
+    signature.update(getattr(args, 'resume_settings', {}))
     path = args.out / 'signature.json'
     if path.exists():
         assert read_json(path) == signature, 'Resume signature changed'
@@ -182,59 +166,14 @@ def save_prediction_batch(out, offset, group, predictions, timing):
 Inputs: out, offset, group, predictions, timing
 Outputs: No return value; apply the documented operation to the supplied state or output files."""
     write_json(out / 'chunks' / f'{offset:06d}.json', dict(source_ids=[r['source_id'] for r in group], predictions=predictions, timing=timing))
+
+
+# HF reference path used by historical experiments
+
 MAX_ANSWER_TOKENS = int(os.environ.get('EVAL_ANSWER_TOKENS', '32'))
 if MAX_ANSWER_TOKENS not in (16, 32):
     raise ValueError('EVAL_ANSWER_TOKENS must be 16 or 32')
-import importlib.metadata
-import platform
-MAX_OUTPUT = 10
 
-def whitespace(text):
-    """Whitespace.
-
-Inputs: text
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    return bool(text) and text.isspace()
-
-def decode(tok, ids):
-    """Decode.
-
-Inputs: tok, ids
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    return tok.decode(ids, skip_special_tokens=False, clean_up_tokenization_spaces=False)
-
-def continue_batch(next_tokens, tok, prompts, eos_ids, window):
-    """Continue batch.
-
-Inputs: next_tokens, tok, prompts, eos_ids, window
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    sequences = [list(ids) for ids in prompts]
-    assert all((0 < len(ids) <= window - MAX_OUTPUT for ids in sequences))
-    generated = [[] for _ in prompts]
-    stops = [None] * len(prompts)
-    active = list(range(len(prompts)))
-    for _ in range(MAX_OUTPUT):
-        if not active:
-            break
-        assert all((len(sequences[i]) < window for i in active))
-        tokens = select_next_tokens([sequences[i] for i in active])
-        assert len(tokens) == len(active)
-        remaining = []
-        for i, token in zip(active, tokens):
-            token = int(token)
-            generated[i].append(token)
-            sequences[i].append(token)
-            if token in eos_ids:
-                stops[i] = 'eos'
-            elif whitespace(decode(tok, [token])):
-                remaining.append(i)
-            else:
-                stops[i] = 'non_whitespace'
-        active = remaining
-    for i in active:
-        stops[i] = 'whitespace_budget_exhausted'
-    assert all(stops)
-    return [dict(generated_token_ids=g, generated_text=decode(tok, g), first_token_id=g[0], first_token=decode(tok, g[:1]), scored_token_id=g[-1], scored_token=decode(tok, g[-1:]), stop=s, skipped_whitespace_tokens=len(g) if s == 'whitespace_budget_exhausted' else len(g) - 1) for g, s in zip(generated, stops)]
 
 def get_runtime_versions(*, query_device=True):
     """Record runtime versions, optionally inspecting the current CUDA device.
@@ -284,36 +223,6 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
             eos_ids.update(value if isinstance(value, list) else [value])
     assert eos_ids
     return (model, tok, eos_ids, restored)
-
-def compute_next_token_distribution(model, tok, sequences):
-    """Compute next token distribution.
-
-Inputs: model, tok, sequences
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    import torch
-    width = max(map(len, sequences))
-    ids = torch.tensor([[tok.pad_token_id] * (width - len(x)) + x for x in sequences], device='cuda')
-    mask = torch.tensor([[0] * (width - len(x)) + [1] * len(x) for x in sequences], device='cuda')
-    positions = (mask.cumsum(-1) - 1).clamp_min(0)
-    with torch.inference_mode():
-        logits = model(input_ids=ids, attention_mask=mask, position_ids=positions, use_cache=False, logits_to_keep=1).logits[:, -1, :].float()
-        assert torch.isfinite(logits).all(), 'Nonfinite next-token logits'
-        return logits.softmax(-1).cpu()
-
-def is_unsupported_convolution_error(error):
-    """Is unsupported convolution error.
-
-Inputs: error
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    text = str(error)
-    return 'FIND was unable to find an engine' in text or 'GET was unable to find an engine' in text
-
-def select_next_tokens(model, tok, sequences):
-    """Select next tokens.
-
-Inputs: model, tok, sequences
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    return compute_next_token_distribution(model, tok, sequences).argmax(-1).tolist()
 
 def generate_cached_answers(model, tok, eos, rows, budget=10):
     """Generate cached answers.
@@ -418,7 +327,6 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         torch.backends.cudnn.allow_tf32 = cudnn
     audit.update(production_dtype=str(dtype), production_attention=backend)
     return audit
-from contextlib import contextmanager
 
 @contextmanager
 def precise_linear_accumulation():
@@ -501,93 +409,583 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
         yield
     finally:
         F.scaled_dot_product_attention = original
-import string
-KID = re.compile('<KID_[A-Z0-9]+>')
-ENTITY = re.compile('(?:<[A-Z_]+>\\s*)?(<KID_[A-Z0-9]+>)')
 
-def normalize_entity_text(text):
-    """Normalize entity text.
 
-Inputs: text
+@dataclass(frozen=True)
+class DecodingOptions:
+    """Sampling policy for answer generation. Extraction uses its own settings."""
+    temperature: float = 0.0
+    top_p: float = 1.0
+    top_k: int = -1
+    repetition_penalty: float = 1.0
+    seed: int = 42
+
+    def __post_init__(self):
+        """Reject invalid settings before starting a GPU worker."""
+        if not math.isfinite(self.temperature) or self.temperature < 0:
+            raise ValueError('temperature must be finite and nonnegative')
+        if not 0 < self.top_p <= 1 or self.top_k < -1:
+            raise ValueError('top_p must be in (0, 1] and top_k must be -1, 0 or positive')
+        if not math.isfinite(self.repetition_penalty) or self.repetition_penalty <= 0:
+            raise ValueError('repetition_penalty must be finite and positive')
+        if self.seed < 0 or self.seed >= 2**32:
+            raise ValueError('seed must be in [0, 2**32)')
+        if self.temperature == 0 and (self.top_p != 1 or self.top_k > 0):
+            raise ValueError('Set a positive temperature to sample with top_p or top_k')
+
+    @classmethod
+    def from_args(cls, args):
+        """Read the shared answer parameters from a parsed CLI namespace."""
+        return cls(**{name: getattr(args, name) for name in cls.__dataclass_fields__})
+
+
+def configured_argv(config, argv):
+    """Use the editable script settings for a no-argument run, or explicit CLI flags."""
+    argv = sys.argv[1:] if argv is None else argv
+    if argv:
+        return list(argv)
+    flags = []
+    for key, value in config.items():
+        if value is None or value is False:
+            continue
+        flags.append('--' + key.replace('_', '-'))
+        if value is not True:
+            flags.append(str(value))
+    return flags
+
+
+def parse_generation_args(parser, argv):
+    """Validate the budget, window and model-specific policy before loading data."""
+    args = parser.parse_args(argv)
+    try:
+        args.decoding = DecodingOptions.from_args(args)
+    except ValueError as err:
+        parser.error(str(err))
+    if args.batch_size < 1:
+        parser.error('--batch-size must be positive')
+    if not 0 < args.max_new_tokens < args.window:
+        parser.error('Require 0 < max_new_tokens < window')
+    if args.backend == 'hf' and args.decoding != DecodingOptions():
+        parser.error('The HF reference engine only supports default greedy decoding. Use vllm.')
+    return args
+
+
+class GenerationPipeline:
+    """Load an answer model and decode already-tokenized prompts for any method."""
+
+    def __init__(self, model, tokenizer, eos_ids, *, backend='vllm', async_mode=False, batch_size=32,
+                 window=4096, decoding=DecodingOptions()):
+        """Bind a resident engine, its tokenizer and all configured EOS IDs."""
+        if backend not in {'vllm', 'hf'} or (async_mode and backend != 'vllm'):
+            raise ValueError('Async decoding requires the vLLM backend')
+        if type(batch_size) is not int or batch_size < 1:
+            raise ValueError('batch_size must be a positive integer')
+        self.window = window
+        self.decoding = decoding
+        self.model = model
+        self.tokenizer = tokenizer
+        self.eos_ids = set(eos_ids)
+        self.backend = backend
+        self.async_mode = async_mode
+        self._closed = False
+        self._active = set()
+        self.batch_size = batch_size
+
+    @classmethod
+    def from_pretrained(cls, checkpoint, *, engine='vllm', batch_size=32, answer_device=None,
+                        window=4096, decoding=DecodingOptions(), **engine_options):
+        """Return a synchronous answer engine for a local checkpoint."""
+        model, tokenizer, eos = cls._load_backend(checkpoint, engine, False, batch_size,
+                                                   answer_device, engine_options, window, decoding)
+        return cls(model, tokenizer, eos, backend=engine, batch_size=batch_size,
+                   window=window, decoding=decoding)
+
+    @staticmethod
+    def _load_backend(checkpoint, backend, async_mode, batch_size, answer_device, engine_options,
+                      window=4096, decoding=DecodingOptions()):
+        """Load HF or vLLM once and return the model, tokenizer and stop IDs."""
+        if type(batch_size) is not int or batch_size < 1:
+            raise ValueError('batch_size must be a positive integer')
+        if backend not in {'vllm', 'hf'} or (async_mode and backend != 'vllm'):
+            raise ValueError('Choose vllm or hf; async_mode requires vllm')
+        if type(window) is not int or window < 2:
+            raise ValueError('Invalid context window')
+        if backend == 'hf' and decoding != DecodingOptions():
+            raise ValueError('Sampling requires vLLM')
+        checkpoint = Path(checkpoint).expanduser().resolve()
+        if not checkpoint.is_dir():
+            raise ValueError('Resolve the checkpoint to a local model directory first')
+        if backend == 'hf':
+            if engine_options:
+                raise ValueError('Engine options apply only to vLLM')
+            import torch
+            torch.manual_seed(42)
+            if answer_device is not None and torch.cuda.is_initialized():
+                raise RuntimeError('Select the HF answer device before initializing CUDA')
+            with select_cuda_device(answer_device):
+                model, tokenizer, eos_ids, _ = load_generation_model(checkpoint)
+            return model, tokenizer, eos_ids
+        fixed = dict(model=str(checkpoint), tokenizer=str(checkpoint),
+                     dtype='bfloat16', seed=decoding.seed, max_model_len=window,
+                     generation_config='vllm', trust_remote_code=False)
+        reserved = set(fixed) | {'tokenizer_revision', 'revision', 'skip_tokenizer_init',
+                                 'hf_overrides', 'override_generation_config'}
+        if reserved.intersection(engine_options):
+            raise ValueError('Cannot override the checkpoint or evaluation decoding policy')
+        from transformers import AutoConfig, AutoTokenizer
+        tokenizer = AutoTokenizer.from_pretrained(checkpoint, local_files_only=True,
+                                                  padding_side='left')
+        config = AutoConfig.from_pretrained(checkpoint, local_files_only=True)
+        generation_config = checkpoint / 'generation_config.json'
+        extra_eos = read_json(generation_config).get('eos_token_id') if generation_config.exists() else None
+        eos_ids = set()
+        for value in (tokenizer.eos_token_id, config.eos_token_id, extra_eos):
+            if value is not None:
+                eos_ids.update(value if isinstance(value, list) else [value])
+        if not eos_ids:
+            raise ValueError('Checkpoint has no EOS token')
+        # Fixed-input GPU repeats diverged with async scheduling plus CUDA graphs.
+        # Keep graph acceleration and use the validated synchronous scheduler.
+        options = dict(gpu_memory_utilization=0.90, max_num_seqs=batch_size,
+                       enable_prefix_caching=False, async_scheduling=False,
+                       enforce_eager=False)
+        options.update(engine_options)
+        options.update(fixed)
+        with select_cuda_device(answer_device):
+            if async_mode:
+                from vllm.engine.arg_utils import AsyncEngineArgs
+                from vllm.v1.engine.async_llm import AsyncLLM
+                model = AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
+            else:
+                from vllm import LLM
+                model = LLM(**options)
+        return model, tokenizer, eos_ids
+
+    def generate_rows(self, rows, budget=32):
+        """Decode prepared token IDs in input order, returning text, IDs and stop reasons."""
+        if self._closed:
+            raise RuntimeError('Pipeline is closed')
+        if type(budget) is not int or not 0 < budget < self.window:
+            raise ValueError('Invalid answer budget')
+        if any(not 0 < len(row['ids']) <= self.window - budget for row in rows):
+            raise ValueError('Invalid prompt length for the answer budget')
+        answers = []
+        for start in range(0, len(rows), self.batch_size):
+            answers.extend(self._generate_rows(rows[start:start + self.batch_size], budget))
+        return answers
+
+    def _sampling_params(self, budget):
+        """Return the configured vLLM sampling settings with the evaluated EOS/budget."""
+        from vllm.sampling_params import SamplingParams, RequestOutputKind
+        return SamplingParams(temperature=self.decoding.temperature, top_p=self.decoding.top_p,
+                              top_k=self.decoding.top_k or -1, max_tokens=budget,
+                              stop_token_ids=sorted(self.eos_ids),
+                              repetition_penalty=self.decoding.repetition_penalty, detokenize=False,
+                              output_kind=RequestOutputKind.FINAL_ONLY)
+
+    def _decode_output(self, output, row, budget):
+        """Validate one finished vLLM response and return the shared prediction schema."""
+        if not output.finished or len(output.outputs) != 1:
+            raise RuntimeError('vLLM did not return one completed answer')
+        if list(output.prompt_token_ids) != row['ids']:
+            raise RuntimeError('vLLM changed the prepared input tokens')
+        answer = output.outputs[0]
+        tokens = list(answer.token_ids)
+        if not 0 < len(tokens) <= budget or any(t in self.eos_ids for t in tokens[:-1]):
+            raise RuntimeError('vLLM violated the answer budget or EOS boundary')
+        if answer.finish_reason not in {'stop', 'length'}:
+            raise RuntimeError(f'Unexpected vLLM finish reason: {answer.finish_reason}')
+        return dict(generated_token_ids=tokens,
+                    generated_text=self.tokenizer.decode(tokens, skip_special_tokens=True,
+                                                         clean_up_tokenization_spaces=False),
+                    stop='eos' if tokens[-1] in self.eos_ids else 'max_new_tokens')
+
+    def _generate_rows(self, rows, budget):
+        """Decode already-prepared rows for the pipeline and batch evaluator."""
+        if self.async_mode:
+            raise RuntimeError('Use await pipeline.agenerate(...) with async_mode=True')
+        if not rows:
+            return []
+        if self.backend == 'hf':
+            return generate_cached_answers(self.model, self.tokenizer, self.eos_ids,
+                                           rows, budget=budget)
+        outputs = self.model.generate([dict(prompt_token_ids=r['ids']) for r in rows],
+                                      self._sampling_params(budget), use_tqdm=False)
+        if len(outputs) != len(rows):
+            raise RuntimeError('vLLM returned the wrong number of answers')
+        return [self._decode_output(out, row, budget) for out, row in zip(outputs, rows)]
+
+    def close(self):
+        """Release the engine after all requests finish; repeated calls do nothing."""
+        if self._active:
+            raise RuntimeError('Await or cancel active requests before closing the pipeline')
+        if not self._closed:
+            if self.backend == 'vllm':
+                engine = self.model if self.async_mode else self.model.llm_engine.engine_core
+                engine.shutdown()
+            self.model = None
+            self._closed = True
+
+    def __enter__(self):
+        """Return this pipeline for use in a synchronous context manager."""
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        """Close the pipeline on context exit without suppressing exceptions."""
+        self.close()
+
+    async def __aenter__(self):
+        """Return this pipeline for use in an asynchronous context manager."""
+        return self
+
+    async def __aexit__(self, exc_type, exc_value, traceback):
+        """Close the asynchronous engine after the caller has awaited its requests."""
+        self.close()
+
+
+def get_model_identity(path):
+    """Get model identity.
+
+Inputs: path
 Outputs: Return the computed result; invalid inputs raise an exception."""
-    text = ''.join((c for c in str(text).casefold() if c not in string.punctuation))
-    return ' '.join(re.sub('\\b(a|an|the)\\b', ' ', text).split())
+    path = Path(path).resolve()
+    if not (path / 'config.json').is_file() or not list(path.glob('*.safetensors')):
+        raise ValueError('Checkpoint must contain config.json and local safetensors weights')
+    return dict(path=str(path), configuration={p.name: hash_file(p) for p in path.glob('*.json')}, weights={p.name: [p.stat().st_size, p.stat().st_mtime_ns] for p in path.glob('*.safetensors')})
+
+def representation_receipt(folder, args, receipt):
+    """Validate a prepared representation directory against the selected data release."""
+    proof = read_json(folder / 'READY.json')
+    if proof.get('smoke') and not args.smoke:
+        raise ValueError('Smoke representations cannot serve a full run')
+    if not proof['passed'] or proof['method'] != args.method or proof['dataset'] != args.dataset:
+        raise ValueError('Wrong representations')
+    if proof['data_sha256'] != receipt['data_sha256']:
+        raise ValueError('Representations belong to other inputs')
+    return proof
+
+
+def representation_index(folder, proof):
+    """Check file integrity and return one representation per source ID."""
+    path = folder / 'rows.json'
+    if hash_file(path) != proof['sha256']:
+        raise ValueError('Representations changed')
+    values = read_json(path)
+    index = {row['source_id']: row for row in values}
+    if len(values) != len(index):
+        raise ValueError('Duplicate representations')
+    return index
+
+
+# Dataset selection, generation and scoring
+
+def common_parser(method, *, engines=('vllm',), batch_size=32):
+    """Return the CLI for one method. Baselines can omit architecture for generation only."""
+    from eval.factoid_qa_eval.prepare_dataset import TASKS, add_hub_arguments
+
+    parser = argparse.ArgumentParser(description=f'Generate {method} predictions')
+    parser.add_argument('--method', choices=[method], default=method)
+    parser.add_argument('--dataset', choices=TASKS, required=True)
+    parser.add_argument('--checkpoint', type=Path, required=True)
+    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--architecture', required=False,
+                        choices=['smollm135m', 'smollm360m', 'smollm17b', 'gemma1b'],
+                        help='Enable the full benchmark with smoke, resume and scoring')
+    parser.add_argument('--max-new-tokens', type=int, default=32, help='Visible answer budget (default 32)')
+    parser.add_argument('--temperature', type=float, default=0.0, help='Zero selects greedy decoding')
+    parser.add_argument('--top-p', type=float, default=1.0)
+    parser.add_argument('--top-k', type=int, default=-1, help='-1 disables top-k sampling')
+    parser.add_argument('--repetition-penalty', type=float, default=1.0)
+    parser.add_argument('--seed', type=int, default=42)
+    if engines:
+        parser.add_argument('--window', type=int, default=4096, help='Total prompt and answer tokens')
+        parser.add_argument('--engine', '--backend', dest='backend', choices=engines, default=engines[0])
+    if batch_size is not None:
+        parser.add_argument('--batch-size', type=int, default=batch_size)
+        parser.add_argument('--plan', action='store_true')
+    parser.add_argument('--smoke', action='store_true', help='Run a small scored benchmark')
+    parser.set_defaults(skip_smoke=False)
+    add_hub_arguments(parser)
+    return parser
+
+
+def load_generation_data(args):
+    """Resolve one pinned release and return its public examples and receipt."""
+    from eval.factoid_qa_eval.prepare_dataset import load_benchmark_arguments
+    return load_benchmark_arguments(args, args.dataset)
+
+
+def generation_entrypoint(method):
+    """Return the same script for individual runs, matrix cells and smoke subprocesses."""
+    if method == 'fcp':
+        return EVALUATION_ROOT / 'generation.py'
+    return SHARED_ROOT / 'baseline' / method / 'generation.py'
+
+
+def _check_smoke(args, argv, receipt, identity):
+    """Require a real smoke run and an unchanged resume on the pinned dataset."""
+    smoke = args.out / 'smoke'
+    cmd = [sys.executable, str(generation_entrypoint(args.method)), *argv,
+           '--revision', receipt['revision'], '--out', str(smoke), '--smoke']
+    if getattr(args, 'triple_cache', None) is not None:
+        cmd += ['--triple-cache', str(args.triple_cache)]
+    subprocess.run(cmd, check=True)
+    before = hash_file(smoke / 'predictions.jsonl')
+    subprocess.run(cmd, check=True)
+    if hash_file(smoke / 'predictions.jsonl') != before:
+        raise ValueError('Smoke resume changed predictions')
+    gate = read_json(smoke / 'SMOKE_PASSED.json')
+    if not gate['passed'] or gate['identity'] != identity:
+        raise ValueError('Stale or failed GPU smoke')
+
+
+def _score_run(args, rows, identity):
+    """Rescore the completed file and check integrity before publishing a smoke receipt."""
+    predictions = args.out / 'predictions.jsonl'
+    command = [sys.executable, str(EVALUATION_ROOT / 'evaluation.py'), str(predictions),
+               '--output', str(args.out / 'score.json')]
+    if args.smoke:
+        command.append('--allow-smoke')
+    if args.cache_dir:
+        command += ['--cache-dir', str(args.cache_dir)]
+    if args.local_files_only:
+        command.append('--local-files-only')
+    subprocess.run(command, check=True)
+    score = read_json(args.out / 'score.json')
+    done = read_json(args.out / 'completed.json')
+    if score['n'] != len(rows) or not done['passed'] or score['predictions_sha256'] != done['predictions_sha256']:
+        raise ValueError('Generation/scoring integrity failure')
+    if not args.skip_smoke and not read_json(args.out / 'preflight.json')['passed']:
+        raise ValueError('Missing runtime preflight')
+    records = read_json_lines(predictions)
+    for item in records:
+        tokens = item['contextual']['content_tokens'] if 'contextual' in item else item['generated_token_ids']
+        if len(tokens) > args.max_new_tokens:
+            raise ValueError('Answer budget exceeded')
+    if args.smoke:
+        if not any(p['generated_text'].strip() for p in records):
+            raise ValueError('Smoke generated only empty answers')
+        write_json(args.out / 'SMOKE_PASSED.json', dict(passed=True, identity=identity,
+                   n=len(rows), predictions_sha256=score['predictions_sha256']))
+    print('COMPLETE', args.dataset, args.method, score['alias_hit_percent'], flush=True)
+
+
+def run_generation(args, argv, public, receipt, predict, settings, *, prepare=None):
+    """Prepare inputs and call a method's predictor. Full benchmarks also validate and score."""
+    from eval.factoid_qa_eval.prepare_dataset import build_runtime_records
+    args.out.mkdir(parents=True, exist_ok=True)
+    args.full_run = bool(args.architecture or args.smoke)
+    args.answer_budget = args.max_new_tokens
+    args.resume_settings = dict(settings)
+    with (args.out / 'run.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        identity_file = args.out / 'run_identity.json'
+        if args.full_run:
+            identity = dict(data=receipt, code=get_evaluation_code_identity(),
+                            checkpoint=get_model_identity(args.checkpoint), method=args.method,
+                            backend=args.backend, architecture=args.architecture,
+                            batch=args.batch_size, max_answer_tokens=args.max_new_tokens, window=args.window,
+                            decoding=asdict(args.decoding), **settings)
+            if getattr(args, 'representations', None) and getattr(args, 'reuse_triples', True):
+                identity['representations'] = hash_file(args.representations / 'READY.json')
+            if args.skip_smoke:
+                identity['smoke_policy'] = 'skipped_by_request'
+            if identity_file.exists() and read_json(identity_file) != identity:
+                raise ValueError('Inputs, code or model changed: use a new output directory')
+            write_json(identity_file, identity)
+            if args.skip_smoke:
+                write_json(args.out / 'SMOKE_SKIPPED.json', dict(skipped=True, identity=identity))
+            elif not args.smoke:
+                _check_smoke(args, sys.argv[1:] if argv is None else argv, receipt, identity)
+        elif identity_file.exists():
+            raise ValueError('Use a separate output directory for generation-only predictions')
+
+        if args.smoke:
+            order = sorted(range(len(public)), key=lambda i: len(public[i]['evidence']))
+            count = min(32, len(order))
+            indices = sorted(order[round(i * (len(order)-1) / max(1, count-1))] for i in range(count))
+            public = [public[i] for i in indices]
+        rows = build_runtime_records(public, receipt['completion_version'])
+        if prepare is not None:
+            rows = prepare(args, rows, receipt)
+        if args.full_run:
+            args.data = args.out / 'runtime_input.json'
+            write_json(args.data, rows)
+        predict(args, args.dataset, rows)
+        write_json(args.out / 'generation_config.json', dict(method=args.method, dataset=args.dataset,
+                   checkpoint=str(args.checkpoint), backend=args.backend, batch_size=args.batch_size,
+                   max_new_tokens=args.max_new_tokens, window=args.window, **asdict(args.decoding)))
+        write_json(args.out / 'data_receipt.json', dict(receipt, smoke=args.smoke,
+                   selected_ids=[r['id'] for r in public] if args.smoke else None))
+        if args.full_run:
+            _score_run(args, rows, identity)
+        else:
+            print(args.out / 'predictions.jsonl')
+
+
+def _baseline_preflight(args, sample, predict):
+    """Run both batch and singleton inference. Record token differences as diagnostics."""
+    def tokens(group):
+        """Return answer IDs after checking that every requested sample was decoded in order."""
+        outputs = predict(group)
+        if [out['source_id'] for out in outputs] != [row['source_id'] for row in group]:
+            raise ValueError('Preflight returned missing or reordered predictions')
+        return [p['contextual']['content_tokens'] if 'contextual' in p
+                else p['generated_token_ids'] for p in outputs]
+
+    batch = tokens(sample)
+    single = tokens(sample[:1])
+    repeated = tokens(sample)
+    diagnostic = dict(singleton_parity=single[0] == batch[0], batch_tokens=batch[0],
+                      singleton_tokens=single[0], source_id=sample[0]['source_id'])
+    write_json(args.out / 'bf16_batch_diagnostic.json', diagnostic)
+    write_json(args.out / 'preflight.json', dict(
+        passed=True, backend=args.backend, batch=args.batch_size, repeat_policy='diagnostic_only',
+        greedy_batch_repeat=batch == repeated, software=get_runtime_versions(query_device=False),
+        **diagnostic))
+
+
+def write_predictions(args, rows, predict):
+    """Stream predictions in dataset order. Benchmark runs save resumable batches."""
+    from eval.evaluation import score_dataset_prediction
+    path = args.out / 'predictions.jsonl'
+    tmp = path.with_suffix('.jsonl.tmp')
+    seconds = 0.0
+    if args.full_run:
+        sample = sorted(rows, key=lambda r: len(r['context']), reverse=True)[:args.batch_size]
+        _baseline_preflight(args, sample, predict)
+    with tmp.open('w', encoding='utf-8') as stream:
+        for start in range(0, len(rows), args.batch_size):
+            batch = rows[start:start + args.batch_size]
+            cached = load_prediction_batch(args.out, start, batch) if args.full_run else None
+            if cached:
+                outputs = cached['predictions']
+                seconds += cached['timing']['seconds']
+            else:
+                before = time.perf_counter()
+                outputs = predict(batch)
+                elapsed = time.perf_counter() - before
+                seconds += elapsed
+                if [o['source_id'] for o in outputs] != [r['source_id'] for r in batch]:
+                    raise ValueError('Missing or reordered generation outputs')
+                if args.full_run:
+                    for row, out in zip(batch, outputs, strict=True):
+                        out['match'] = score_dataset_prediction(args.dataset, out['generated_text'], row)
+                        if 'first_10_text' in out:
+                            out['first_10_match'] = score_dataset_prediction(args.dataset, out['first_10_text'], row)
+                    save_prediction_batch(args.out, start, batch, outputs, dict(seconds=elapsed))
+            for prediction in outputs:
+                stream.write(json.dumps(prediction, ensure_ascii=False) + '\n')
+            print(args.method, start + len(batch), '/', len(rows), flush=True)
+    tmp.replace(path)
+    if args.full_run:
+        result = read_json_lines(path)
+        tokens = sum(len(p['contextual']['content_tokens'] if 'contextual' in p
+                         else p['generated_token_ids']) for p in result)
+        write_json(args.out / 'completed.json', dict(
+            passed=True, **rescore_predictions(args.dataset, result, rows), method=args.method,
+            backend=args.backend, predictions_sha256=hash_file(path), batch=args.batch_size,
+            max_new_tokens=args.max_new_tokens, seconds=seconds, output_tokens=tokens,
+            timing_scope='Batch preparation and generation excluding initial load and scoring'))
+
+
+# Compatibility for the matrix, speed and evidence scripts. Their method-specific
+# implementations live in the four generation modules, loaded only when requested.
+def method_module(method):
+    """Return the generation module for a supported method."""
+    from importlib import import_module
+    if method not in ('fcp', 'vanilla', 'kllm', 'colmlm'):
+        raise ValueError(f'Unknown generation method: {method}')
+    return import_module('eval.generation' if method == 'fcp' else f'baseline.{method}.generation')
+
+
+def generation_parser(method):
+    """Expose a method's parser to callers outside its CLI."""
+    return method_module(method).build_generation_parser()
+
+
+def run_baseline(method, argv=None):
+    """Delegate existing Python callers to the selected method entrypoint."""
+    return method_module(method).main(argv)
+
+
+def build_generation_prompt(method, row, anonymous=None, force_raw=False):
+    """Select the same prompt builder for external evidence experiments."""
+    if method == 'raw_fact':
+        return '<fact>' + row['context'] + '</fact>' + row['completion']
+    if method == 'kllm':
+        return method_module(method).build_prompt(anonymous)
+    if method == 'fcp':
+        return method_module(method).build_prompt(row, force_raw=force_raw)
+    return method_module(method).build_prompt(row)
+
+
+def prepare_generation_inputs(method, rows, tokenizer, anonymous=None, budget=32, window=4096):
+    """Route existing pre-tokenization callers to the method's input policy."""
+    module = method_module(method)
+    if method == 'fcp':
+        return module.prepare_inputs(rows, tokenizer, budget, window)
+    return [encode_prompt(tokenizer, row, build_generation_prompt(
+        method, row, (anonymous or {}).get(row['source_id'])), budget, window) for row in rows]
+
+
+def decode_baseline_batch(engine, method, rows, anonymous=None, *, first_ten=False, budget=32):
+    """Expose the same Vanilla and KLLM batch implementations to speed measurement."""
+    options = dict(anonymous=anonymous) if method == 'kllm' else {}
+    return method_module(method).generate_batch(engine, rows, budget, first_ten=first_ten, **options)
+
+
+def completion_extraction_input(row):
+    """Expose the FCP extraction boundary to shared preparation scripts."""
+    return method_module('fcp').completion_extraction_input(row)
+
 
 def anonymize_inputs(context, query, audit):
-    """No target/alias argument: only input NER spans can affect inputs or IDs.
+    """Expose KLLM preprocessing to the dataset and biography preparation scripts."""
+    return method_module('kllm').anonymize_inputs(context, query, audit)
 
-Inputs: context, query, audit
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    bundle = context + '\n\n' + query
-    query_start = len(context) + 2
-    spans, mapping, previous_end, crossing = ([], {}, 0, 0)
-    for item in sorted(audit, key=lambda s: s['start']):
-        start, end = (item['start'], item['end'])
-        if not previous_end <= start < end <= len(bundle) or bundle[start:end] != item['surface']:
-            raise ValueError('Invalid NER offsets/surface')
-        previous_end = end
-        if not (end <= len(context) or start >= query_start):
-            crossing += 1
-            continue
-        spans.append(item)
-        name = item['placeholder']
-        if name not in mapping:
-            mapping[name] = dict(placeholder=name, surface=item['surface'], field='context' if end <= len(context) else 'query', observed_surfaces=[])
-        if item['surface'] not in mapping[name]['observed_surfaces']:
-            mapping[name]['observed_surfaces'].append(item['surface'])
-
-    def render(text, offset):
-        """Render.
-
-Inputs: text, offset
-Outputs: Return the computed result; invalid inputs raise an exception."""
-        parts, cursor = ([], 0)
-        for s in spans:
-            if offset <= s['start'] < s['end'] <= offset + len(text):
-                start, end = (s['start'] - offset, s['end'] - offset)
-                parts.extend((text[cursor:start], s['placeholder']))
-                cursor = end
-        return ''.join(parts) + text[cursor:]
-    return dict(context=render(context, 0), query=render(query, query_start), reverse_mapping=list(mapping.values()), crossing_spans_skipped=crossing)
 
 def restore_prediction(prediction, mapping):
-    """Restore first-observed names; never choose a restoration using gold aliases.
+    """Expose KLLM restoration to the biography and timing scripts."""
+    return method_module('kllm').restore_prediction(prediction, mapping)
 
-Inputs: prediction, mapping
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    typed, bare = ({}, {})
-    for entry in mapping:
-        typed.setdefault(entry['placeholder'], entry['surface'])
-        for kid in KID.findall(entry['placeholder']):
-            bare.setdefault(kid, []).append(entry['surface'])
-    unknown = []
-
-    def replace(match):
-        """Replace.
-
-Inputs: match
-Outputs: Return the computed result; invalid inputs raise an exception."""
-        full, kid = (match.group(), match.group(1))
-        canonical = ' '.join(full.split())
-        if canonical in typed:
-            return typed[canonical]
-        surfaces = bare.get(kid, [])
-        if surfaces and len({s.casefold() for s in surfaces}) == 1:
-            return surfaces[0]
-        unknown.append(kid)
-        return full
-    return (ENTITY.sub(replace, prediction), unknown)
-import sys
-import importlib.util
 
 def activate_colmlm_dependency(vendor_src):
-    """Activate colmlm dependency.
+    """Expose Co-LMLM dependency setup to existing experiment scripts."""
+    return method_module('colmlm').activate_colmlm_dependency(vendor_src)
 
-Inputs: vendor_src
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    work = Path(os.environ.get('FCP_WORK_DIR', Path.cwd() / 'fcp-work'))
-    nltk_data = Path(os.environ.setdefault('NLTK_DATA', str(work / 'cache/nltk')))
-    nltk_data.mkdir(parents=True, exist_ok=True)
-    os.environ.setdefault('LMLM_PROJECT_DIR', str(work / 'runtime'))
-    from baseline.colmlm.generation import prepare_generation_dependencies
-    return prepare_generation_dependencies(vendor_src)
+
+def open_evidence_pipeline(method, checkpoint, *, window, batch_size, decoding=DecodingOptions()):
+    """Load the answer engine for experiment rows with precomputed evidence and token IDs."""
+    if method == 'fcp':
+        from eval.generation import FCPPipeline
+        pipeline = FCPPipeline
+    elif method in {'vanilla', 'kllm'}:
+        pipeline = GenerationPipeline
+    else:
+        raise ValueError(f'Unsupported vLLM method: {method}')
+    return pipeline.from_pretrained(checkpoint, window=window, batch_size=batch_size,
+                                    decoding=decoding)
+
+
+def check_evidence_decoding(engine, rows, budget, folder, validate_outputs, *, signature=None):
+    """Decode the longest inputs twice. Reject mutated prompts and invalid token boundaries."""
+    stress = sorted(rows, key=lambda row: len(row['ids']), reverse=True)[:engine.batch_size]
+    if not stress:
+        raise ValueError('No eligible examples for the experiment')
+    before = hash_json(stress)
+    state = dict(backend=engine.backend, window=engine.window, max_new_tokens=budget,
+                 batch=len(stress), inputs_sha256=before, decoding=asdict(engine.decoding))
+    write_json(folder / 'state.json', state)
+    repeats = []
+    for name in ('first', 'second'):
+        answers = engine.generate_rows(stress, budget)
+        if len(answers) != len(stress) or hash_json(stress) != before:
+            raise ValueError('Incomplete outputs or modified inputs during smoke')
+        validate_outputs(answers, engine.eos_ids)
+        write_json(folder / f'{name}.json', answers)
+        repeats.append(answers)
+    differences = sum(a['generated_token_ids'] != b['generated_token_ids'] for a, b in zip(*repeats))
+    write_json(folder / 'PASSED.json', dict(passed=True, state=state, signature=signature,
+               ids=[row['source_id'] for row in stress], repeat_policy='diagnostic only',
+               differing_rows=differences, different_answers=differences))
