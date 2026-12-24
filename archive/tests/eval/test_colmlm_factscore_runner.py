@@ -26,7 +26,7 @@ class CoLMLMRunner(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.out = Path(folder.name).resolve()
-        script = share.SHARED_ROOT / 'experiment/co-lmlm/run_colmlm_factscore.py'
+        script = share.SHARED_ROOT / 'baseline/colmlm/run_colmlm_factscore.py'
         with patch.dict(os.environ), patch.object(sys, 'path', sys.path.copy()):
             self.runner = runpy.run_path(str(script))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
