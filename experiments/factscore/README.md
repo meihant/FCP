@@ -1,18 +1,18 @@
 # Golden-evidence FActScore
 
-FCP completes `<topic> is` for all 500 official topics in order, without a frequency filter. It uses a Wikipedia excerpt for generation. OpenFActScore retrieves evidence from the full article for verification.
+FCP and Vanilla complete `<topic> is` for all 500 official topics in order, without a frequency filter. Vanilla uses the Wikipedia excerpt directly. FCP uses its cached triples. OpenFActScore retrieves evidence from the full article for verification.
 
 ## Generate and score
 
-On one GPU, set `FACTSCORE_CONFIG` to the prepared JSON file and `FCP_TRIPLE_CACHE` to the cache root.
+On one GPU, set `FACTSCORE_CONFIG` to the prepared JSON file. For FCP, also set `FCP_TRIPLE_CACHE` to the cache root.
 
 ```bash
-python eval/generation.py --dataset factscore \
-    --checkpoint "$FCP_WORK_DIR/models/FCP-SmolLM2-360M-20B-8k/checkpoints/20B" \
+python eval/generation.py --method fcp --dataset factscore \
+    --checkpoint "$FCP_WORK_DIR/models" --architecture smollm360m \
     --max-new-tokens 128 --repetition-penalty 1.1
 ```
 
-The standard checkpoint path selects the architecture. Read `factscore_percent` in `score.json` under the printed output directory. Use `--out` to override the generated path.
+Switch to `--method vanilla` for raw evidence. FCP is the default. A full standard checkpoint path also selects the architecture. Read `factscore_percent` in `score.json` under the printed output directory. Use `--out` to override the generated path.
 
 For multiple architectures, pass `--checkpoint "$FCP_WORK_DIR/models"` and edit `CONFIG["architectures"]` or pass `--architecture smollm135m smollm360m smollm17b gemma1b`. Each score is saved under `<out>/<architecture>/factscore/score.json`. Set `show_examples=True` or pass `--show-examples` for three examples per dataset after the summary.
 

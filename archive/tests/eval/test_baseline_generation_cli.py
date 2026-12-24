@@ -293,6 +293,53 @@ class BaselineGenerationCLI(unittest.TestCase):
                 self.assertEqual(output.getvalue().count('[nq] Example'), 6)
                 self.assertLess(output.getvalue().rindex('Alias Hit='), output.getvalue().index('Example 1'))
 
+    def test_shared_vanilla_factscore(self):
+        """Run Vanilla through the shared CLI and print three biographies without triples."""
+        from eval import generation
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            checkpoint = root / 'Vanilla-SmolLM2-360M-20B-8k/checkpoints/20B'
+            checkpoint.mkdir(parents=True)
+            rows = [dict(source_id=str(i), context=f'Evidence {i}', completion=f'Person {i} is')
+                    for i in range(4)]
+            with (root / 'predictions.jsonl').open('w') as stream:
+                for row in rows:
+                    print(json.dumps(dict(source_id=row['source_id'], generated_text=' a scientist.')), file=stream)
+            flags = ['--dataset', 'factscore', '--checkpoint', folder, '--out', folder,
+                     '--max-new-tokens', '128', '--repetition-penalty', '1.1', '--show-examples']
+            with (patch.dict(generation.CONFIG, triple_cache=None, architectures=['smollm360m']),
+                  patch.object(share, 'get_model_identity', return_value={}),
+                  patch.object(share, 'load_generation_data', return_value=(rows, {'completion_version': 'factscore_biography_v1'})),
+                  patch.object(share, 'run_generation') as run,
+                  contextlib.redirect_stdout(io.StringIO()) as output):
+                generation.main(['--method', 'vanilla'] + flags)
+                args = run.call_args.args[0]
+                self.assertEqual(args.checkpoint, checkpoint)
+                self.assertIs(run.call_args.args[4], vanilla.generate)
+                self.assertEqual(run.call_args.kwargs, {'settings': {}})
+                self.assertEqual(args.max_new_tokens, 128)
+                self.assertEqual(args.decoding.repetition_penalty, 1.1)
+                self.assertEqual(output.getvalue().count('Biography:'), 3)
+                self.assertIn('Biography: Person 0 is a scientist.', output.getvalue())
+                self.assertNotIn('Triples:', output.getvalue())
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                    generation.main(['--method', 'vanilla', '--prepare-only'] + flags)
+
+    def test_shared_vanilla_workers(self):
+        """Vanilla selected in CONFIG sends no extraction flags to dataset workers."""
+        from eval import generation
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.dict(generation.CONFIG, method='vanilla', triple_cache='cache', datasets=['factscore', 'nq']),
+              patch.object(share, 'get_model_identity', return_value={}),
+              patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as worker,
+              patch('eval.baseline_cli.print_results')):
+            generation.main(['--checkpoint', 'model', '--out', folder])
+            self.assertEqual(worker.call_count, 2)
+            for call in worker.call_args_list:
+                args = vanilla.build_generation_parser().parse_args(call.args[0][3:])
+                self.assertEqual(args.method, 'vanilla')
+                self.assertFalse(hasattr(args, 'triple_cache'))
+
     def test_factscore_checkpoint_only(self):
         """Infer each release, ignore stale OUT, and keep explicit output paths."""
         from eval import generation as fcp

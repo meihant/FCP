@@ -1,4 +1,4 @@
-"""Prepare completion-guided FCP triples or generate and score answers from the cache."""
+"""Generate and score FCP or Vanilla responses with a shared configuration."""
 import argparse
 import os
 import sys
@@ -24,7 +24,8 @@ from eval.run_inference import (
 
 
 CONFIG = dict(
-    checkpoint=os.getenv("MODEL"),  # Local FCP checkpoint directory.
+    method="fcp",  # "fcp" uses cached triples. "vanilla" uses raw evidence.
+    checkpoint=os.getenv("MODEL"),  # Models root or a checkpoint for the selected method.
     out=os.getenv("OUT"),           # Output root with one subdirectory per dataset.
     triple_cache=os.getenv("FCP_TRIPLE_CACHE"),  # Shared across answer models.
     extractor=os.getenv("FCP_EXTRACTOR"),        # Local Qwen3-8B directory for preparation.
@@ -75,7 +76,7 @@ def generate(args, task, rows):
 
 def build_generation_parser():
     """Add the offline evidence options to the shared baseline CLI."""
-    parser = build_parser('fcp', CONFIG)
+    parser = build_parser(CONFIG['method'], CONFIG, methods=('fcp', 'vanilla'))
     parser.add_argument('--prepare-only', action='store_true', help='Extract triples without loading the answer model')
     parser.add_argument('--extractor', type=Path, default=CONFIG['extractor'] or None)
     parser.add_argument('--extraction-batch-size', type=int, default=CONFIG['extraction_batch_size'])
@@ -89,10 +90,16 @@ def main(argv=None):
     """Prepare the selected datasets or run the baseline-style answer workers."""
     parser = build_generation_parser()
     args = share.parse_generation_args(parser, argv)
-    if not args.triple_cache:
-        parser.error('Set FCP_TRIPLE_CACHE or pass --triple-cache.')
     args.local_files_only = args.local_files_only or CONFIG['local_files_only']
-    if args.prepare_only or args.plan:
+    if args.method == 'vanilla':
+        if args.prepare_only or not args.reuse_triples or args.representations:
+            parser.error('Triple preparation and representations require --method fcp.')
+        # Vanilla workers accept only the shared generation flags.
+        del args.prepare_only, args.extractor, args.extraction_batch_size
+        del args.triple_cache, args.reuse_triples, args.representations
+    elif not args.triple_cache:
+        parser.error('Set FCP_TRIPLE_CACHE or pass --triple-cache.')
+    elif args.prepare_only or args.plan:
         datasets = args.dataset or CONFIG['datasets']
         if len(set(datasets)) != len(datasets) or args.extraction_batch_size < 1:
             parser.error('Select distinct datasets and a positive extraction batch size.')
@@ -102,13 +109,17 @@ def main(argv=None):
             for name, path in checkpoints.items():
                 print(f'{name}: {path}', file=sys.stderr)
         return prepare_triples(args, datasets)
-    if not args.reuse_triples:
+    elif not args.reuse_triples:
         parser.error('Use --no-reuse-triples with --prepare-only to refresh the cache.')
     if dispatch_batch(parser, args, CONFIG):
         return
     public, receipt = share.load_generation_data(args)
-    settings = dict(extraction_cue='completion', triple_cache=str(args.triple_cache))
-    share.run_generation(args, argv, public, receipt, generate, settings, prepare=load_triples)
+    if args.method == 'vanilla':
+        from baseline.vanilla.generation import generate as generate_vanilla
+        share.run_generation(args, argv, public, receipt, generate_vanilla, settings={})
+    else:
+        settings = dict(extraction_cue='completion', triple_cache=str(args.triple_cache))
+        share.run_generation(args, argv, public, receipt, generate, settings, prepare=load_triples)
     if args.show_examples:
         rows = build_runtime_records(public[:3], receipt['completion_version'])
         print_examples(args.dataset, args.out, rows)

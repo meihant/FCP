@@ -21,8 +21,8 @@ MODEL_NAMES = {
 
 
 def dataset_choices(method):
-    """Expose biography evaluation only on the offline FCP entrypoint."""
-    return TASKS + ('factscore',) if method == 'fcp' else TASKS
+    """Return the datasets supported by the selected method."""
+    return TASKS + ('factscore',) if method in ('fcp', 'vanilla') else TASKS
 
 
 def print_examples(dataset, out, rows, *, anonymous=None):
@@ -37,8 +37,9 @@ def print_examples(dataset, out, rows, *, anonymous=None):
             print(f"\n[{dataset}] Example {index} ({row['source_id']})")
             if dataset == 'factscore':
                 print("Context:", row['context'])
-                print("Triples:", prediction['triples'])
-                print("Completion:", row['completion'])
+                if "triples" in prediction:
+                    print("Triples:", prediction["triples"])
+                print("Completion:", row["completion"])
                 print("Biography:", row['completion'] + text)
                 continue
             match = prediction.get('match') or score_dataset_prediction(dataset, text, row)
@@ -90,9 +91,13 @@ def print_results(outputs, datasets, show_examples=False):
                 print_examples(dataset, out, share.read_json(out / 'runtime_input.json'))
 
 
-def build_parser(method, config):
+def build_parser(method, config, *, methods=None):
     """Build a method-specific parser using the supplied batch defaults."""
-    parser = argparse.ArgumentParser(description=f'Generate and score {method} answers', allow_abbrev=False)
+    methods = methods or (method,)
+    description = f'Generate and score {" or ".join(methods)} answers'
+    parser = argparse.ArgumentParser(description=description, allow_abbrev=False)
+    if method not in methods:
+        parser.error(f'Unknown method {method!r}. Choose from {methods}.')
     parser.add_argument('--dataset', nargs='+', choices=dataset_choices(method), help='Defaults to CONFIG datasets')
     parser.add_argument('--checkpoint', type=Path,
                         help='Local checkpoint or models root containing the 8k releases')
@@ -101,7 +106,7 @@ def build_parser(method, config):
                         help='Run the selected architectures in order')
     parser.add_argument('--show-examples', action=argparse.BooleanOptionalAction,
                         default=config['show_examples'], help='Show three examples per dataset after scoring')
-    parser.add_argument('--method', choices=[method], default=method)
+    parser.add_argument('--method', choices=methods, default=method)
     parser.add_argument('--engine', '--backend', dest='backend', choices=['vllm'], default='vllm')
     parser.add_argument('--plan', action='store_true')
     for name in ('window', 'batch_size', 'max_new_tokens', 'top_k', 'seed'):
@@ -143,7 +148,9 @@ def resolve_runs(parser, args, config, datasets):
         parser.error('Select one or more distinct supported architectures.')
 
     root = path
-    if path.parts[-2:] == ('checkpoints', '20B') and path.parent.parent.name in folders.values():
+    if path.parts[-2:] == ('checkpoints', '20B') and path.parent.parent.name.endswith('-20B-8k'):
+        if path.parent.parent.name not in folders.values():
+            parser.error(f'Expected a {prefix} checkpoint. Pass --checkpoint {path.parent.parent.parent} to select from the models root.')
         root = path.parent.parent.parent
         inferred = next(a for a, folder in folders.items() if folder == path.parent.parent.name)
         if args.checkpoint and args.architecture and len(names) == 1 and names[0] != inferred:
