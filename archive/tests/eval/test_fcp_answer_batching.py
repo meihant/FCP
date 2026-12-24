@@ -4,7 +4,7 @@ import types
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
-from eval.generation import FCPPipeline, _collect_answer_batch
+from inference import FCPPipeline, _collect_answer_batch
 from test_fcp_vllm import Tokenizer
 
 
@@ -16,7 +16,7 @@ class AnswerBatching(unittest.IsolatedAsyncioTestCase):
         queue = asyncio.Queue()
         for row in ('b', 'c', 'd'):
             queue.put_nowait([row])
-        with patch('eval.generation.asyncio.wait_for', side_effect=AssertionError('must not wait')):
+        with patch('inference.asyncio.wait_for', side_effect=AssertionError('must not wait')):
             group, finished = await _collect_answer_batch(queue, ['a'], 3, 10)
         self.assertEqual(group, ['a', 'b', 'c'])
         self.assertFalse(finished)
@@ -27,7 +27,7 @@ class AnswerBatching(unittest.IsolatedAsyncioTestCase):
         queue = asyncio.Queue()
         queue.put_nowait(['b'])
         queue.put_nowait(None)
-        with patch('eval.generation.asyncio.wait_for', side_effect=AssertionError('must not wait')):
+        with patch('inference.asyncio.wait_for', side_effect=AssertionError('must not wait')):
             self.assertEqual(await _collect_answer_batch(queue, ['a'], 128, 10), (['a', 'b'], True))
 
     async def test_arrivals_do_not_reset_deadline(self):
@@ -41,7 +41,7 @@ class AnswerBatching(unittest.IsolatedAsyncioTestCase):
             timeouts.append(timeout)
             return await awaitable
         clock = types.SimpleNamespace(perf_counter=Mock(side_effect=[0, 0.001, 0.006, 0.011]))
-        with patch('eval.generation.time', clock), patch('eval.generation.asyncio.wait_for', deliver):
+        with patch('inference.time', clock), patch('inference.asyncio.wait_for', deliver):
             group, finished = await _collect_answer_batch(queue, ['a'], 128, 10)
         self.assertEqual(group, ['a', 'b', 'c'])
         self.assertFalse(finished)
@@ -61,7 +61,7 @@ class AnswerBatching(unittest.IsolatedAsyncioTestCase):
         """Zero waits only for the initial record and drains already-ready peers."""
         queue = asyncio.Queue()
         queue.put_nowait(['b'])
-        with patch('eval.generation.asyncio.wait_for', side_effect=AssertionError('must not wait')):
+        with patch('inference.asyncio.wait_for', side_effect=AssertionError('must not wait')):
             self.assertEqual(await _collect_answer_batch(queue, ['a'], 128, 0), (['a', 'b'], False))
 
     def test_invalid_delay_rejected_before_loading(self):

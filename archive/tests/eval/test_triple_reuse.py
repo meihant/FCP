@@ -78,18 +78,18 @@ class ReuseCLI(unittest.TestCase):
                 """Build a checked representation fixture for one exact input."""
                 write_json(folder/'rows.json', [dict(row, triples=triple)])
                 write_json(folder/'READY.json', dict(passed=True, method='fcp', dataset='nq',
-                    data_sha256='source', sha256=hash_file(folder/'rows.json'),
+                    data_sha256='source', extraction_cue='completion', sha256=hash_file(folder/'rows.json'),
                     chunk_tokenizer_sha256=protocol['chunk_tokenizer_sha256'], merge_policy=protocol['merge_policy']))
             save(external, 'OLD')
             args = argparse.Namespace(method='fcp', dataset='nq', representations=external,
                 reuse_triples=True, smoke=False, repo_id='r', repo_type='model', prefix='p',
                 extractor=Path('/extractor'), chunk_tokenizer=Path('/extractor/tokenizer.json'),
                 ner_model=None, cache_dir=None, local_files_only=True)
-            with patch('eval.generation.subprocess.run') as run:
+            with patch('subprocess.run') as run:
                 selected, _ = load_evidence_representations(args, [row], receipt, out)
                 self.assertEqual(selected[0]['triples'], 'OLD');run.assert_not_called()
             args.reuse_triples=False
-            with patch('eval.generation.subprocess.run') as run:
+            with patch('subprocess.run') as run:
                 selected, _ = load_evidence_representations(args, [row], receipt, out)
                 self.assertNotIn('triples', selected[0])
                 run.assert_not_called()  # The resident FCPPipeline now owns extraction.

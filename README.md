@@ -25,7 +25,7 @@ Evidence in text (two GPUs):
 
 ```bash
 python inference.py --evidence-text "Marie Curie was born in Warsaw." \
-  --question "Where was Marie Curie born?" --completion "Marie Curie was born in"
+  --completion "Marie Curie was born in"
 ```
 
 Evidence in triples (one GPU):

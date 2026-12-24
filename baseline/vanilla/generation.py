@@ -1,70 +1,96 @@
-"""Generate vanilla predictions from a pinned factoid QA dataset using vLLM."""
+"""Generate and score Vanilla answers from the original evidence and completion."""
+import os
 import sys
-import json
+from functools import partial
 from pathlib import Path
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from eval import share
+from eval.baseline_cli import build_parser, dispatch_batch, print_examples, print_results
+from eval.factoid_qa_eval.prepare_dataset import build_runtime_records
 
 
-# Edit these settings and run without arguments, or supply the complete CLI instead.
 CONFIG = dict(
-    checkpoint=None, dataset="nq", out="results/vanilla/nq",
-    window=4096,
-    batch_size=32, max_new_tokens=32, temperature=0.0,
-    top_p=1.0, top_k=-1, repetition_penalty=1.0, seed=42,
+    checkpoint=os.getenv("MODEL"),  # Set MODEL or enter a local checkpoint directory here.
+    out=os.getenv("OUT"),           # Output root with one subdirectory per dataset.
+
+    # Choose the architecture that matches the checkpoint. The checkpoint path selects the weights.
+    # "smollm135m"  → SmolLM2-135M
+    # "smollm360m"  → SmolLM2-360M
+    # "smollm17b"   → SmolLM2-1.7B
+    # "gemma1b"     → Gemma-3-1B
+    architecture="smollm360m",
+
+    # Datasets run in the order listed. Use datasets=["nq"] to run only NQ.
+    datasets=[
+        "nq",
+        "squad",
+        "triviaqa",
+        "hotpotqa",
+        "2wikimultihopqa",
+        # "sealqa",
+        # "counterfact",
+        # "zsre",
+        # "nq_swap",
+        # "faithfulnessqa",
+    ],
+
+    window=8192,             # Maximum total tokens for the prompt and answer.
+    batch_size=128,          # Number of examples per batch. Must be positive.
+    max_new_tokens=32,       # Maximum tokens per answer. Must be less than window.
+    temperature=0.0,         # Use 0 for greedy decoding or a positive value for sampling.
+    top_p=1.0,               # Range (0, 1]. Use 1.0 for greedy decoding.
+    top_k=-1,                # Use -1 to disable or a positive integer for top-k sampling.
+    repetition_penalty=1.0,  # Use 1.0 to disable or a value above 1 to discourage repetition.
+    frequency_penalty=0.0,   # Range [-2, 2]. Positive values penalize frequent output tokens. Zero disables the penalty.
+    seed=42,                 # Random seed for generation.
+    local_files_only=True,   # Use cached datasets only. Set to False to allow downloads.
 )
 
 
 def build_prompt(row):
-    """Continue the original prefix immediately after the raw evidence."""
+    """Combine a record's raw evidence and completion into the model prompt."""
     return row['context'] + '\n\n' + row['completion']
 
 
-def generate_batch(engine, rows, budget, *, first_ten=False):
-    """Encode the raw prompts, call vLLM and attach the original example IDs."""
-    tokenizer = engine.tokenizer
-    inputs = [share.encode_prompt(tokenizer, row, build_prompt(row), budget, engine.window)
+def generate_batch(engine, rows, budget, **_):
+    """Return full answers in input order, ignoring legacy shared decoder options."""
+    inputs = [share.encode_prompt(engine.tokenizer, row, build_prompt(row), budget, engine.window)
               for row in rows]
     answers = engine.generate_rows(inputs, budget)
     for row, answer in zip(rows, answers, strict=True):
         answer['source_id'] = row['source_id']
-        if first_ten:
-            answer['first_10_text'] = tokenizer.decode(
-                answer['generated_token_ids'][:10], skip_special_tokens=True,
-                clean_up_tokenization_spaces=False)
     return answers
 
 
 def generate(args, task, rows):
-    """Keep one Vanilla checkpoint resident while streaming batches to predictions.jsonl."""
+    """Resume a completed dataset or stream new batches through one vLLM engine."""
     if args.full_run and share.validate_prediction_resume(args, task, 'vanilla'):
         return
     with share.GenerationPipeline.from_pretrained(
-            args.checkpoint, batch_size=args.batch_size, window=args.window,
-            decoding=args.decoding) as engine:
-        def predict(batch):
-            return generate_batch(engine, batch, args.max_new_tokens, first_ten=args.full_run)
-
+        args.checkpoint, batch_size=args.batch_size, window=args.window, decoding=args.decoding
+    ) as engine:
+        predict = partial(generate_batch, engine, budget=args.max_new_tokens)
         share.write_predictions(args, rows, predict)
 
 
 def build_generation_parser():
-    """Return the Vanilla CLI with the shared dataset and vLLM options."""
-    return share.common_parser('vanilla')
+    """Build the Vanilla CLI from the editable defaults."""
+    return build_parser('vanilla', CONFIG)
 
 
 def main(argv=None):
-    """Read one benchmark release and generate Vanilla answers in dataset order."""
-    argv = share.configured_argv(CONFIG, argv)
-    args = share.parse_generation_args(build_generation_parser(), argv)
-    if args.plan:
-        print(json.dumps(dict(required_gpus=1, method='vanilla')))
+    """Run the configured batch or generate directly into a single dataset's output directory."""
+    parser = build_generation_parser()
+    args = share.parse_generation_args(parser, argv)
+    if dispatch_batch(parser, args, CONFIG):
         return
     public, receipt = share.load_generation_data(args)
     share.run_generation(args, argv, public, receipt, generate, settings={})
+    rows = build_runtime_records(public[:3], receipt['completion_version'])
+    print_examples(args.dataset, args.out, rows)
 
 
 if __name__ == '__main__':

@@ -1,23 +1,58 @@
-"""Generate kllm predictions from a pinned factoid QA dataset using vLLM."""
-import sys
-import json
+"""Generate and score KLLM answers using anonymized evidence and completions."""
+import os
 import re
 import subprocess
+import sys
+from functools import partial
 from pathlib import Path
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from eval import share
+from eval.baseline_cli import build_parser, dispatch_batch, print_examples, print_results
+from eval.factoid_qa_eval.prepare_dataset import build_runtime_records
 
 
-# Edit these settings and run without arguments, or supply the complete CLI instead.
 CONFIG = dict(
-    checkpoint=None, dataset="nq", out="results/kllm/nq",
-    ner_model=None, representations=None,  # Set one of these paths.
-    window=4096,
-    batch_size=32, max_new_tokens=32, temperature=0.0,
-    top_p=1.0, top_k=-1, repetition_penalty=1.0, seed=42,
+    checkpoint=os.getenv("MODEL"),  # Set MODEL or enter a local checkpoint directory here.
+    out=os.getenv("OUT"),           # Output root with one subdirectory per dataset.
+
+    # Set NER_MODEL to a Flair checkpoint or reuse existing per-dataset KLLM maps.
+    ner_model=os.getenv("NER_MODEL"),
+    representations=os.getenv("KLLM_REPRESENTATIONS"),  # A READY.json folder or a shared cache root.
+
+    # Choose the architecture that matches the checkpoint. The checkpoint path selects the weights.
+    # "smollm135m"  → SmolLM2-135M
+    # "smollm360m"  → SmolLM2-360M
+    # "smollm17b"   → SmolLM2-1.7B
+    # "gemma1b"     → Gemma-3-1B
+    architecture="smollm360m",
+
+    # Datasets run in the order listed. Use datasets=["nq"] to run only NQ.
+    datasets=[
+        "nq",
+        "squad",
+        "triviaqa",
+        "hotpotqa",
+        "2wikimultihopqa",
+        # "sealqa",
+        # "counterfact",
+        # "zsre",
+        # "nq_swap",
+        # "faithfulnessqa",
+    ],
+
+    window=8192,             # Maximum total tokens for the prompt and answer.
+    batch_size=128,          # Number of examples per batch. Must be positive.
+    max_new_tokens=32,       # Maximum tokens per answer. Must be less than window.
+    temperature=0.0,         # Use 0 for greedy decoding or a positive value for sampling.
+    top_p=1.0,               # Range (0, 1]. Use 1.0 for greedy decoding.
+    top_k=-1,                # Use -1 to disable or a positive integer for top-k sampling.
+    repetition_penalty=1.0,  # Use 1.0 to disable or a value above 1 to discourage repetition.
+    frequency_penalty=0.0,   # Range [-2, 2]. Positive values penalize frequent output tokens. Zero disables the penalty.
+    seed=42,                 # Random seed for generation.
+    local_files_only=True,   # Use cached datasets only. Set to False to allow downloads.
 )
 
 
@@ -78,6 +113,15 @@ def restore_prediction(prediction, mapping):
     return (ENTITY.sub(replace, prediction), unknown)
 
 
+def representation_folder(root, dataset):
+    """Locate a direct, per-dataset or benchmark cache before shared integrity checks."""
+    root = root.expanduser()
+    for folder in (root, root / dataset / 'kllm', root / f'{dataset}.representations', root / dataset):
+        if (folder / 'READY.json').is_file():
+            return folder
+    raise FileNotFoundError(f'No KLLM READY.json for {dataset} under {root}')
+
+
 def prepare_anonymous_rows(args, rows, receipt):
     """Run the repository's NER preparation once or use an existing input-bound result."""
     folder = args.representations
@@ -115,7 +159,7 @@ def build_prompt(anonymous):
     return anonymous['context'] + '\n\n' + anonymous['query']
 
 
-def generate_batch(engine, rows, budget, *, anonymous, first_ten=False):
+def generate_batch(engine, rows, budget, *, anonymous, **_):
     """Decode anonymized prompts, then restore each answer with its own reverse map."""
     tokenizer = engine.tokenizer
     mapped = [anonymous[row['source_id']] for row in rows]
@@ -123,20 +167,13 @@ def generate_batch(engine, rows, budget, *, anonymous, first_ten=False):
               for row, item in zip(rows, mapped, strict=True)]
     answers = engine.generate_rows(inputs, budget)
 
-    def decode(ids):
-        # The KID markers are special tokens and must survive until restoration.
-        return tokenizer.decode([t for t in ids if t not in engine.eos_ids],
-                                skip_special_tokens=False, clean_up_tokenization_spaces=False)
-
     for row, item, answer in zip(rows, mapped, answers, strict=True):
-        ids = answer['generated_token_ids']
-        mapping = item['reverse_mapping']
-        raw = decode(ids)
-        text, unknown = restore_prediction(raw, mapping)
+        # KID markers are special tokens. Drop only EOS before restoring the names.
+        ids = [token for token in answer['generated_token_ids'] if token not in engine.eos_ids]
+        raw = tokenizer.decode(ids, skip_special_tokens=False, clean_up_tokenization_spaces=False)
+        text, unknown = restore_prediction(raw, item['reverse_mapping'])
         answer.update(source_id=row['source_id'], raw_generated_text=raw,
                       generated_text=text, unknown_identifiers=unknown)
-        if first_ten:
-            answer['first_10_text'] = restore_prediction(decode(ids[:10]), mapping)[0]
     return answers
 
 
@@ -145,36 +182,36 @@ def generate(args, task, rows):
     if args.full_run and share.validate_prediction_resume(args, task, 'kllm'):
         return
     with share.GenerationPipeline.from_pretrained(
-            args.checkpoint, batch_size=args.batch_size, window=args.window,
-            decoding=args.decoding) as engine:
-        def predict(batch):
-            return generate_batch(engine, batch, args.max_new_tokens,
-                                  anonymous=args.anonymous, first_ten=args.full_run)
-
+        args.checkpoint, batch_size=args.batch_size, window=args.window, decoding=args.decoding
+    ) as engine:
+        predict = partial(generate_batch, engine, budget=args.max_new_tokens, anonymous=args.anonymous)
         share.write_predictions(args, rows, predict)
 
 
 def build_generation_parser():
-    """Accept precomputed maps or a local Flair NER model."""
-    parser = share.common_parser('kllm')
-    parser.add_argument('--ner-model')
-    parser.add_argument('--representations', type=Path)
+    """Accept a Flair model or precomputed KLLM maps alongside the shared generation options."""
+    parser = build_parser('kllm', CONFIG)
+    parser.add_argument('--ner-model', default=CONFIG['ner_model'] or None)
+    parser.add_argument('--representations', type=Path, default=CONFIG['representations'] or None)
     return parser
 
 
 def main(argv=None):
-    """Load the benchmark, anonymize inputs and generate restored answers."""
-    argv = share.configured_argv(CONFIG, argv)
+    """Run a batch or anonymize, generate and restore answers for one dataset."""
     parser = build_generation_parser()
     args = share.parse_generation_args(parser, argv)
-    if args.plan:
-        print(json.dumps(dict(required_gpus=1, method='kllm')))
+    if not args.plan and not (args.ner_model or args.representations):
+        parser.error('Set NER_MODEL or KLLM_REPRESENTATIONS, or pass --ner-model or --representations.')
+    if dispatch_batch(parser, args, CONFIG):
         return
-    if not (args.ner_model or args.representations):
-        parser.error('KLLM requires --ner-model or --representations')
+
+    if args.representations:
+        args.representations = representation_folder(args.representations, args.dataset)
     public, receipt = share.load_generation_data(args)
     share.run_generation(args, argv, public, receipt, generate,
                          settings=dict(ner_model=args.ner_model), prepare=prepare_anonymous_rows)
+    rows = build_runtime_records(public[:3], receipt['completion_version'])
+    print_examples(args.dataset, args.out, rows, anonymous=args.anonymous)
 
 
 if __name__ == '__main__':

@@ -24,7 +24,7 @@
     "max_answer_tokens": 32,
     "total_window": 4096
   },
-  "fcp": "original-question-guided Qwen3-8B high-recall v4; guided-only triples",
+  "fcp": "Completion-guided Qwen3-8B high-recall v4",
   "colmlm": "Co-LMLM+RAG: supplied golden context plus completion as generation input; independent per-question index from the same context, including counterfactual contexts.",
   "datasets": {
     "nq": {

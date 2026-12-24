@@ -2,17 +2,37 @@
 import contextlib
 import importlib
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
-from eval.generation import build_generation_parser, generate_benchmark_answers
+from baseline.kllm import generation as kllm
+from baseline.vanilla import generation as vanilla
+from eval import share
 
 ARGUMENTS = ['--dataset', 'nq', '--architecture', 'smollm360m',
              '--checkpoint', 'model', '--out', 'results']
+METHOD_OPTIONS = {
+    'vanilla': [],
+    'kllm': ['--ner-model', 'ner'],
+    'colmlm': ['--vendor-src', 'vendor', '--annotator-model', 'annotator'],
+}
+
+
+def write_example_fixture(out, count):
+    """Write aligned inputs and predictions for a simulated worker with the requested row count."""
+    rows = [dict(source_id=str(i), context=f'Evidence {i}\nSecond line', completion='The answer is',
+                 answers=['Paris', 'City of Paris']) for i in range(count)]
+    share.write_json(out / 'runtime_input.json', rows)
+    with (out / 'predictions.jsonl').open('w', encoding='utf-8') as stream:
+        for row in rows:
+            print(json.dumps(dict(source_id=row['source_id'], generated_text=' Paris',
+                                  match=dict(correct=True))), file=stream)
 
 
 class BaselineGenerationCLI(unittest.TestCase):
@@ -20,25 +40,245 @@ class BaselineGenerationCLI(unittest.TestCase):
 
     def test_entrypoints_select_their_method(self):
         """Inputs: baseline modules. Outputs: matching fixed-method shared calls."""
-        for method in ('vanilla', 'kllm', 'colmlm'):
+        for method, options in METHOD_OPTIONS.items():
             entry = importlib.import_module(f'baseline.{method}.generation')
-            with self.subTest(method=method), patch('eval.generation.generate_benchmark_answers') as run:
-                entry.main(ARGUMENTS)
-                run.assert_called_once_with(ARGUMENTS, method=method)
-                self.assertEqual(build_generation_parser(method).parse_args(ARGUMENTS).method, method)
+            with (self.subTest(method=method),
+                  patch.object(share, 'load_generation_data', return_value=([], {'completion_version': 'v1'})),
+                  patch.object(share, 'get_model_identity', return_value={}),
+                  patch.object(share, 'run_generation', side_effect=lambda args, *a, **kw: setattr(args, 'anonymous', {})) as run,
+                  patch.object(entry, 'build_runtime_records', create=True),
+                  patch.object(entry, 'print_examples', create=True)):
+                entry.main(ARGUMENTS + options)
+                run.assert_called_once()
+                args, argv, _, _, predict = run.call_args.args[:5]
+                self.assertEqual(args.method, method)
+                self.assertEqual(argv, ARGUMENTS + options)
+                self.assertIs(predict, entry.generate)
+                self.assertEqual(args.skip_smoke, method in ('vanilla', 'kllm'))
 
-    def test_conflicting_methods_and_smoke_bypass_are_rejected(self):
-        """Inputs: conflicting choices and bypass flags. Outputs: failure before data loading."""
-        for method in ('vanilla', 'kllm', 'colmlm'):
+    def test_conflicting_methods_and_smoke_flags_are_rejected(self):
+        """Reject conflicting method or smoke options before loading any data."""
+        for method, options in METHOD_OPTIONS.items():
             with self.subTest(method=method), contextlib.redirect_stderr(io.StringIO()):
+                parser = share.generation_parser(method)
                 with self.assertRaises(SystemExit):
-                    build_generation_parser(method).parse_args(ARGUMENTS + ['--method', 'fcp'])
-                with patch('eval.generation.load_benchmark_arguments') as load, self.assertRaises(ValueError):
-                    generate_benchmark_answers(ARGUMENTS + ['--skip-smoke'], method=method)
+                    parser.parse_args(ARGUMENTS + options + ['--method', 'fcp'])
+                flags = ['--skip-smoke']
+                with patch.object(share, 'load_generation_data') as load, self.assertRaises(SystemExit):
+                    share.run_baseline(method, ARGUMENTS + options + flags)
                 load.assert_not_called()
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            build_generation_parser().parse_args(ARGUMENTS)
-        self.assertEqual(build_generation_parser().parse_args(ARGUMENTS + ['--method', 'fcp']).method, 'fcp')
+        self.assertEqual(share.generation_parser('fcp').parse_args(ARGUMENTS).method, 'fcp')
+
+    def test_vanilla_full_answers_only(self):
+        """Return only full model outputs with source IDs, without a second decode."""
+        rows = [dict(source_id=str(i), context='Paris', completion='The city is') for i in range(2)]
+        tokenizer = SimpleNamespace(encode=lambda prompt, **kwargs: [1, 2])
+        engine = SimpleNamespace(tokenizer=tokenizer, window=8192, generate_rows=lambda inputs, budget: [
+            dict(generated_text=' Paris', generated_token_ids=[3] * budget) for _ in inputs])
+        answers = vanilla.generate_batch(engine, rows, 32)
+        self.assertEqual(answers, [dict(source_id=str(i), generated_text=' Paris',
+                                        generated_token_ids=[3] * 32) for i in range(2)])
+
+    def test_kllm_batch_restores_each_answer(self):
+        """Preserve KID markers through decoding and restore each record's own name."""
+        prompts = []
+        def encode(prompt, **kwargs):
+            """Collect the anonymized model inputs and return a token."""
+            prompts.append(prompt)
+            return [1]
+
+        def decode(ids, **kwargs):
+            """Check EOS filtering and return the shared placeholder."""
+            self.assertEqual(ids, [2])
+            self.assertFalse(kwargs['skip_special_tokens'])
+            return '<GPE> <KID_A>'
+
+        engine = SimpleNamespace(window=8192, eos_ids={0}, tokenizer=SimpleNamespace(encode=encode, decode=decode),
+                                 generate_rows=lambda batch, budget: [dict(generated_token_ids=[2, 0]) for _ in batch])
+        rows = [dict(source_id=name) for name in ('Paris', 'Rome')]
+        maps = {name: kllm.anonymize_inputs(name, 'The city is', [
+            dict(start=0, end=len(name), surface=name, placeholder='<GPE> <KID_A>')
+        ]) for name in ('Paris', 'Rome')}
+        answers = kllm.generate_batch(engine, rows, 32, anonymous=maps)
+        self.assertEqual(prompts, ['<GPE> <KID_A>\n\nThe city is'] * 2)
+        self.assertEqual([a['generated_text'] for a in answers], ['Paris', 'Rome'])
+        self.assertTrue(all('first_10_text' not in a for a in answers))
+
+    def test_kllm_examples_show_original_and_anonymized_text(self):
+        """Match saved and in-memory KLLM prompts by ID and score only the restored answer."""
+        rows = [dict(source_id='one', context='Paris is in France.', completion='The capital of France is',
+                     target='Paris', answers=['Paris'])]
+        item = dict(source_id='one', context='<KID_A> is in <KID_B>.', query='The capital of <KID_B> is')
+        prediction = dict(source_id='one', raw_generated_text=' <KID_A>', generated_text=' Paris')
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            (out / 'predictions.jsonl').write_text(json.dumps(prediction) + '\n')
+            with contextlib.redirect_stdout(io.StringIO()) as direct:
+                kllm.print_examples('nq', out, rows, anonymous={'one': item})
+            share.write_json(out / 'anonymous.json', [dict(item, source_id='other', context='wrong'), item])
+            with contextlib.redirect_stdout(io.StringIO()) as saved:
+                kllm.print_examples('nq', out, rows)
+            self.assertEqual(direct.getvalue(), saved.getvalue())
+            self.assertIn('Original Context: Paris is in France.', saved.getvalue())
+            self.assertIn('Original Completion: The capital of France is', saved.getvalue())
+            self.assertIn('Anonymized Context: <KID_A> is in <KID_B>.', saved.getvalue())
+            self.assertIn('Anonymized Completion: The capital of <KID_B> is', saved.getvalue())
+            self.assertIn('Raw Prediction:  <KID_A>', saved.getvalue())
+            self.assertIn('Restored Prediction:  Paris', saved.getvalue())
+            self.assertIn('Correct: True', saved.getvalue())
+
+    def test_kllm_configured_workers(self):
+        """Check method-specific commands, shared cache lookup, logs and restored examples."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            config = dict(checkpoint='model', out=root, datasets=['nq', 'squad'],
+                          representations=root / 'maps', ner_model=None)
+            for dataset in config['datasets']:
+                out = root / dataset
+                share.write_json(root / 'maps' / dataset / 'kllm' / 'READY.json', {})
+                write_example_fixture(out, 4)
+                share.write_json(out / 'completed.json', dict(n=4, alias_hit_percent=100))
+            with (patch.dict(kllm.CONFIG, config),
+                  patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run,
+                  contextlib.redirect_stdout(io.StringIO()) as output):
+                kllm.main([])
+            summary, examples = output.getvalue().split('Prediction Examples')
+            self.assertEqual(summary.count('Alias Hit=100.00%'), 2)
+            for call, dataset in zip(run.call_args_list, config['datasets'], strict=True):
+                command = call.args[0]
+                self.assertEqual(Path(command[2]), Path(kllm.__file__))
+                args = share.parse_generation_args(kllm.build_generation_parser(), command[3:])
+                self.assertEqual(args.method, 'kllm')
+                self.assertEqual(kllm.representation_folder(args.representations, dataset),
+                                 root / 'maps' / dataset / 'kllm')
+                self.assertEqual(examples.count(f'[{dataset}] Example '), 3)
+                self.assertTrue((root / 'logs' / f'kllm_{dataset}.log').is_file())
+
+    def test_removed_vanilla_flags(self):
+        """Reject obsolete benchmark options before launching any dataset."""
+        parser = vanilla.build_generation_parser()
+        for flag in ('--smoke', '--skip-smoke', '--report-speed'):
+            self.assertNotIn(flag, parser.format_help())
+            with self.subTest(flag=flag), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                vanilla.main(ARGUMENTS + [flag])
+
+    def test_vanilla_config_separates_logs_and_results(self):
+        """Verify per-task workers and logs, then all scores before the full-context examples."""
+        def simulate_worker(command, *, stdout, stderr):
+            """Parse a worker command and write a small completion receipt without a GPU."""
+            self.assertEqual(stderr, subprocess.STDOUT)
+            args = share.parse_generation_args(vanilla.build_generation_parser(), command[3:])
+            dataset, = args.dataset
+            self.assertEqual(args.out, Path(folder) / dataset)
+            self.assertEqual(args.checkpoint, Path('local model'))
+            self.assertTrue(args.local_files_only)
+            self.assertEqual(args.decoding.frequency_penalty, 0.2)
+            print(f'worker {dataset}', file=stdout)
+            write_example_fixture(args.out, 4)
+            share.write_json(args.out / 'completed.json', dict(n=4, alias_hit_percent=25))
+            return subprocess.CompletedProcess(command, 0)
+
+        with tempfile.TemporaryDirectory() as folder:
+            config = dict(checkpoint='local model', out=folder, datasets=['nq', 'squad'], frequency_penalty=0.2)
+            with (patch.dict(vanilla.CONFIG, config),
+                  patch.object(subprocess, 'run', side_effect=simulate_worker) as worker,
+                  contextlib.redirect_stdout(io.StringIO()) as output):
+                vanilla.main([])
+            self.assertEqual(worker.call_count, 2)
+            summary, examples = output.getvalue().split('Prediction Examples')
+            self.assertEqual(summary.count('Alias Hit=25.00%'), 2)
+            self.assertNotIn('Example 1', summary)
+            self.assertNotIn('tokens/s', summary)
+            self.assertEqual(examples.count('Context: Evidence 0\nSecond line'), 2)
+            self.assertNotIn('Evidence 3', examples)
+            self.assertLess(examples.index('[nq] Example 3'), examples.index('[squad] Example 1'))
+            for name in config['datasets']:
+                self.assertEqual(examples.count(f'[{name}] Example '), 3)
+                log = Path(folder) / 'logs' / f'vanilla_{name}.log'
+                self.assertEqual(log.read_text().splitlines()[-1], f'worker {name}')
+
+    def test_vanilla_rejects_invalid_config_before_launch(self):
+        """Reject missing paths and invalid dataset lists before spawning a worker."""
+        config = dict(vanilla.CONFIG, checkpoint='model', out='out')
+        with patch.object(subprocess, 'run') as worker:
+            for invalid in (dict(checkpoint=''), dict(out=''), dict(datasets=[]),
+                            dict(datasets=['nq', '../bad']), dict(datasets=['nq', 'nq'])):
+                with (self.subTest(invalid=invalid), patch.dict(vanilla.CONFIG, dict(config, **invalid)),
+                      contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit)):
+                    vanilla.main([])
+            worker.assert_not_called()
+
+    def test_vanilla_batch_cli_overrides(self):
+        """Check path-only and multi-name CLI inputs against the generated worker arguments."""
+        with tempfile.TemporaryDirectory() as folder:
+            paths = ['--checkpoint', 'model path', '--out', folder]
+            config = dict(datasets=['nq', 'triviaqa'])
+            for extra, datasets in [([], config['datasets']),
+                                    (['--dataset', 'squad', 'hotpotqa'], ['squad', 'hotpotqa'])]:
+                with (self.subTest(extra=extra), patch.dict(vanilla.CONFIG, config),
+                      patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run,
+                      contextlib.redirect_stdout(io.StringIO()) as output):
+                    for dataset in datasets:
+                        write_example_fixture(Path(folder) / dataset, 1)
+                        share.write_json(Path(folder) / dataset / 'completed.json',
+                                         dict(n=1, alias_hit_percent=100))
+                    vanilla.main(paths + extra + ['--batch-size', '16', '--frequency-penalty', '0.35'])
+                    self.assertEqual(run.call_count, len(datasets))
+                    self.assertEqual(output.getvalue().count('Example 1'), len(datasets))
+                    for call, dataset in zip(run.call_args_list, datasets, strict=True):
+                        args = share.parse_generation_args(vanilla.build_generation_parser(),
+                                                           call.args[0][3:])
+                        self.assertEqual(args.dataset, [dataset])
+                        self.assertEqual(args.checkpoint, Path('model path'))
+                        self.assertEqual(args.out, Path(folder) / dataset)
+                        self.assertEqual(args.batch_size, 16)
+                        self.assertEqual(args.decoding.frequency_penalty, 0.35)
+                        self.assertEqual(args.architecture, vanilla.CONFIG['architecture'])
+                        self.assertEqual(call.args[0].count('--frequency-penalty'), 1)
+
+    def test_frequency_penalty_reaches_vllm(self):
+        """Pass CLI penalties through shared decoding to vLLM and reject nonfinite or invalid values."""
+        parser = vanilla.build_generation_parser()
+        self.assertEqual(share.parse_generation_args(parser, ARGUMENTS).decoding.frequency_penalty, 0)
+        sampling = SimpleNamespace(SamplingParams=dict, RequestOutputKind=SimpleNamespace(FINAL_ONLY=1))
+        with patch.dict(sys.modules, {'vllm.sampling_params': sampling}):
+            for value in (-2.0, 0.2, 2.0):
+                args = share.parse_generation_args(parser, ARGUMENTS + ['--frequency-penalty', str(value)])
+                engine = share.GenerationPipeline(None, None, [0], decoding=args.decoding)
+                params = engine._sampling_params(32)
+                self.assertEqual(params['frequency_penalty'], value)
+                self.assertEqual(params['repetition_penalty'], 1.0)
+        for value in ('nan', 'inf', '-2.1', '3'):
+            with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                share.parse_generation_args(parser, ARGUMENTS + ['--frequency-penalty', value])
+
+    def test_single_dataset_preview_without_saved_scores(self):
+        """Use the task scorer for unscored CLI predictions and reject misaligned inputs."""
+        row = dict(id='one', evidence='Paris is in France.', question='Which city?',
+                   completion='The city is', answer='Paris', alias=['City of Paris'],
+                   required_alias_groups=[['Paris', 'City of Paris']])
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            prediction = dict(source_id='one', generated_text=' Paris')
+            (out / 'predictions.jsonl').write_text(json.dumps(prediction) + '\n')
+            with (patch.object(share, 'load_generation_data', return_value=([row], {'completion_version': 'v1'})),
+                  patch.object(share, 'run_generation'), contextlib.redirect_stdout(io.StringIO()) as output):
+                vanilla.main(['--dataset', 'nq', '--checkpoint', 'model', '--out', folder])
+                self.assertIn('Context: Paris is in France.', output.getvalue())
+                self.assertIn('City of Paris', output.getvalue())
+                self.assertIn('Correct: True', output.getvalue())
+            with self.assertRaisesRegex(ValueError, 'mismatched'):
+                vanilla.print_examples('nq', out, [dict(source_id='other')])
+
+    def test_vanilla_batch_plan_uses_environment_without_writing(self):
+        """Verify an environment-only batch plan lists the selected tasks without starting workers."""
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / 'results'
+            command = [sys.executable, vanilla.__file__, '--plan', '--dataset', 'nq', 'hotpotqa']
+            result = subprocess.run(command, env=dict(os.environ, MODEL='unused', OUT=str(out)),
+                                    capture_output=True, text=True, check=True)
+            self.assertEqual(json.loads(result.stdout)['datasets'], ['nq', 'hotpotqa'])
+            self.assertFalse(out.exists())
 
     def test_script_and_module_help_work_outside_repo(self):
         """Inputs: direct scripts and modules. Outputs: method-bound help from any directory."""

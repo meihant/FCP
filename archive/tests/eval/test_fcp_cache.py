@@ -58,7 +58,7 @@ class TripleCache(unittest.TestCase):
 
     def test_model_loading_decision_happens_before_cuda(self):
         """All hits skip the extractor and work on one GPU; missing rows fail without a model."""
-        with patch('eval.generation.select_cuda_device',side_effect=AssertionError('GPU selected')):
+        with patch('inference.select_cuda_device',side_effect=AssertionError('GPU selected')):
             with self.assertRaisesRegex(ValueError,'Resolve the checkpoint'):
                 FCPPipeline.from_pretrained('/nonexistent-fcp-test',records=[dict(row(),triples='')],extractor_model='/unused')
             with self.assertRaisesRegex(ValueError,'Missing triples'):

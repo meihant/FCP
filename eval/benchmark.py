@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from eval.share import EVALUATION_ROOT, get_evaluation_code_identity, hash_file, read_json, write_json
 from eval.factoid_qa_eval.prepare_dataset import add_hub_arguments, load_benchmark_arguments, TASKS
-from eval.generation import add_fcp_arguments, fcp_pipeline_options
+from eval.run_inference import add_fcp_arguments, fcp_pipeline_options
 
 ARCHITECTURES = ('smollm360m', 'smollm135m', 'smollm17b', 'gemma1b')
 METHODS = ('vanilla', 'kllm', 'colmlm', 'fcp')
@@ -111,7 +111,7 @@ def run_benchmark_dataset(args, config, dataset):
                     command += ['--representations', str(representations)]
                 if method == 'fcp':
                     cache = (args.triple_cache or args.out / 'triple_cache') / dataset
-                    command += ['--triple-cache', str(cache), '--engine', args.engine]
+                    command += ['--online', '--triple-cache', str(cache), '--engine', args.engine]
                     if config.get('extractor'):
                         command += ['--extractor', str(config['extractor'])]
                     if not reuse:

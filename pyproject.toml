@@ -8,6 +8,9 @@ version = "0.1.0"
 description = "Anonymous research code for factual reconstruction pretraining and evaluation"
 requires-python = ">=3.11"
 
+[tool.setuptools]
+py-modules = ["inference"]
+
 [tool.setuptools.packages.find]
 include = ["eval*", "baseline*", "train*", "archive*", "triples_extraction_pipeline*"]
 exclude = ["archive.evaluation.parametric_knowledge_probing.factscore.vendor*"]

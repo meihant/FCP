@@ -31,7 +31,7 @@ def _model(extractor):
     """Record the local extractor's configuration and weight identity, without loading it."""
     if extractor is None:
         return None
-    from eval.generation import get_model_identity
+    from eval.share import get_model_identity
     return get_model_identity(extractor)
 
 

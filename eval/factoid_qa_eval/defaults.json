@@ -1,8 +1,8 @@
 {
-  "repo_id": "meihant/factoid_qa_benchmarks_for_base_model",
-  "repo_type": "dataset",
-  "revision": "main",
-  "prefix": "",
-  "completion_version": "published_completion_v1",
-  "interface_version": "factoid_qa_eval_v1"
+    "repo_id": "meihant/factoid_qa_benchmarks_for_base_model",
+    "repo_type": "dataset",
+    "revision": "d7d8fc1a6960e4fc261e0cf6becfe55860a5c501",
+    "prefix": "",
+    "completion_version": "published_completion_v1",
+    "interface_version": "factoid_qa_eval_v1"
 }

@@ -419,6 +419,7 @@ class DecodingOptions:
     top_k: int = -1
     repetition_penalty: float = 1.0
     seed: int = 42
+    frequency_penalty: float = 0.0
 
     def __post_init__(self):
         """Reject invalid settings before starting a GPU worker."""
@@ -428,6 +429,8 @@ class DecodingOptions:
             raise ValueError('top_p must be in (0, 1] and top_k must be -1, 0 or positive')
         if not math.isfinite(self.repetition_penalty) or self.repetition_penalty <= 0:
             raise ValueError('repetition_penalty must be finite and positive')
+        if not -2.0 <= self.frequency_penalty <= 2.0:
+            raise ValueError('frequency_penalty must be between -2 and 2')
         if self.seed < 0 or self.seed >= 2**32:
             raise ValueError('seed must be in [0, 2**32)')
         if self.temperature == 0 and (self.top_p != 1 or self.top_k > 0):
@@ -580,6 +583,7 @@ class GenerationPipeline:
         return SamplingParams(temperature=self.decoding.temperature, top_p=self.decoding.top_p,
                               top_k=self.decoding.top_k or -1, max_tokens=budget,
                               stop_token_ids=sorted(self.eos_ids),
+                              frequency_penalty=self.decoding.frequency_penalty,
                               repetition_penalty=self.decoding.repetition_penalty, detokenize=False,
                               output_kind=RequestOutputKind.FINAL_ONLY)
 
@@ -704,7 +708,7 @@ def common_parser(method, *, engines=('vllm',), batch_size=32):
         parser.add_argument('--batch-size', type=int, default=batch_size)
         parser.add_argument('--plan', action='store_true')
     parser.add_argument('--smoke', action='store_true', help='Run a small scored benchmark')
-    parser.set_defaults(skip_smoke=False)
+    parser.set_defaults(skip_smoke=False, frequency_penalty=0.0)
     add_hub_arguments(parser)
     return parser
 

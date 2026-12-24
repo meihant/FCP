@@ -18,7 +18,7 @@ class InferenceCLI(unittest.TestCase):
         for text_mode in (True, False):
             with self.subTest(text_mode=text_mode), tempfile.TemporaryDirectory() as folder:
                 argv = ['--completion', 'Marie Curie was born in', '--work-dir', folder]
-                argv += (['--evidence-text', 'Marie Curie was born in Warsaw.', '--question', 'Where?']
+                argv += (['--evidence-text', 'Marie Curie was born in Warsaw.']
                          if text_mode else ['--evidence-triples', triple])
                 args = run_inference.parse_args(argv)
                 with patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()), \
@@ -31,12 +31,14 @@ class InferenceCLI(unittest.TestCase):
                     self.assertEqual(factory.call_args.kwargs['reuse_triples'], not text_mode)
                     self.assertEqual(factory.call_args.kwargs['extractor_model'], Path(folder) if text_mode else None)
                     record = pipeline.generate_batch.call_args.args[0][0]
+                    self.assertNotIn('question', record)
+                    self.assertEqual(record['completion'], 'Marie Curie was born in')
                     self.assertEqual('triples' in record, not text_mode)
                     self.assertEqual(result['generated_text'], ' Warsaw')
 
     def test_invalid_evidence_fails_before_loading(self):
-        """Reject an absent text query and malformed triple serialization at argument parsing."""
-        for argv in (['--evidence-text', 'Text'], ['--evidence-triples', 'not a triple']):
+        """Reject empty text and malformed triple serialization at argument parsing."""
+        for argv in (['--evidence-text', '  '], ['--evidence-triples', 'not a triple']):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 run_inference.parse_args(argv + ['--completion', 'Answer'])
 
