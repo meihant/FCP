@@ -17,18 +17,20 @@
 export FCP_WORK_DIR=/path/to/work
 conda create -p "$FCP_WORK_DIR/envs/inference" python=3.12 -y
 conda activate "$FCP_WORK_DIR/envs/inference"
-pip install -r eval/requirements.txt
-pip install -e . --no-deps
+python -m pip install -r eval/requirements.txt
+python -m pip install -e . --no-deps
 ```
 
-Evidence in text (two GPUs):
+For [FActScore setup and evaluation](experiments/factscore/README.md), use the same Python environment for generation and scoring.
+
+### Text evidence (two GPUs)
 
 ```bash
 python inference.py --evidence-text "Marie Curie was born in Warsaw." \
   --completion "Marie Curie was born in"
 ```
 
-Evidence in triples (one GPU):
+### Triple evidence (one GPU)
 
 ```bash
 python inference.py --evidence-triples "[Start]Marie Curie[Mid-SR]place_of_birth[Mid-RO]Warsaw[End]" \
@@ -37,7 +39,7 @@ python inference.py --evidence-triples "[Start]Marie Curie[Mid-SR]place_of_birth
 
 Default: FCP-360M. Change with `--model`. Interactive: [playground.ipynb](playground.ipynb).
 
-Baseline benchmark generation uses the same smoke checks and scoring:
+### Baseline evaluation
 
 ```bash
 python -m baseline.vanilla.generation --dataset nq --architecture smollm360m \

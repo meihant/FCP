@@ -2,3 +2,6 @@ vllm
 accelerate
 jupyterlab
 datasets>=4.7
+huggingface-hub
+pyarrow
+-r ../experiments/factscore/requirements.txt

@@ -1,6 +1,7 @@
 """Use the retained OpenFActScore algorithm on golden-conditioned biographies."""
 import argparse
 import math
+import os
 import sys
 from protocol import *
 sys.path.insert(0, str(SCORER))
@@ -15,13 +16,28 @@ def score_texts(rows, cache_dir):
     os.chdir(SCORER)
     os.environ['FACTSCORE_NPM_MODEL'] = str(RESOURCES / 'models/npm-single')
     os.environ['FACTSCORE_RETRIEVAL_MODEL'] = str(RESOURCES / 'models/gtr-t5-large')
+    retrieval_batch = int(os.environ.get('FACTSCORE_RETRIEVAL_BATCH_SIZE', '256'))
+    afg_batch = int(os.environ.get('FACTSCORE_AFG_BATCH_SIZE', '64'))
+    afv_batch = int(os.environ.get('FACTSCORE_AFV_BATCH_SIZE', '64'))
+    if min(afg_batch, afv_batch, retrieval_batch) < 1:
+        raise ValueError('FActScore batch sizes must be positive')
+    batched = afg_batch > 1 or afv_batch > 1
+    if batched:
+        cache_dir = Path(cache_dir) / f'afg{afg_batch}-afv{afv_batch}-retrieval{retrieval_batch}'
     fs = FactScorer(afg_model=str(RESOURCES / 'models/OLMo-2-1124-7B-SFT'),
         afv_model=str(RESOURCES / 'models/gemma-3-4b-it'), is_npm=True,
         data_dir=str(RESOURCES / 'eval_data'), model_dir=str(RESOURCES / 'models'),
-        cache_dir=str(cache_dir),
+        cache_dir=str(cache_dir), batch_size=retrieval_batch,
         abstain_detection_type='generic')
-    result = fs.get_score([r['topic'] for r in rows], [r['output'] for r in rows],
-                          gamma=10, verbose=True)
+    topics = [r['topic'] for r in rows]
+    texts = [r['output'] for r in rows]
+    if batched:
+        from batch_scoring import score_batched
+        result = score_batched(fs, topics, texts, afg_batch, afv_batch)
+    else:
+        result = fs.get_score(topics, texts, gamma=10, verbose=True)
+    result.update(afg_batch_size=afg_batch, afv_batch_size=afv_batch,
+                  retrieval_batch_size=retrieval_batch)
     assert len(result['decisions']) == len(rows)
     # JSON null means no scored response, never a fabricated zero.
     for key in ['score', 'init_score', 'respond_ratio', 'num_facts_per_response']:

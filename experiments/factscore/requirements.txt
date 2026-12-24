@@ -1,0 +1,10 @@
+# Additional packages for an existing PyTorch + Transformers environment.
+# Install the English pipeline and NLTK data as described in README.md.
+spacy==3.8.21
+thinc==8.3.14
+weasel==1.0.1
+nltk>=3.9
+rank-bm25==0.2.2
+sentence-transformers==5.4.1
+openai
+gdown==5.2.0
