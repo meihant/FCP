@@ -132,7 +132,7 @@ class BaselineGenerationCLI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             config = dict(checkpoint='model', out=root, datasets=['nq', 'squad'],
-                          representations=root / 'maps', ner_model=None)
+                          representations=root / 'maps', ner_model=None, show_examples=True)
             for dataset in config['datasets']:
                 out = root / dataset
                 share.write_json(root / 'maps' / dataset / 'kllm' / 'READY.json', {})
@@ -183,7 +183,7 @@ class BaselineGenerationCLI(unittest.TestCase):
             with (patch.dict(vanilla.CONFIG, config),
                   patch.object(subprocess, 'run', side_effect=simulate_worker) as worker,
                   contextlib.redirect_stdout(io.StringIO()) as output):
-                vanilla.main([])
+                vanilla.main(['--show-examples'])
             self.assertEqual(worker.call_count, 2)
             summary, examples = output.getvalue().split('Prediction Examples')
             self.assertEqual(summary.count('Alias Hit=25.00%'), 2)
@@ -224,7 +224,7 @@ class BaselineGenerationCLI(unittest.TestCase):
                                          dict(n=1, alias_hit_percent=100))
                     vanilla.main(paths + extra + ['--batch-size', '16', '--frequency-penalty', '0.35'])
                     self.assertEqual(run.call_count, len(datasets))
-                    self.assertEqual(output.getvalue().count('Example 1'), len(datasets))
+                    self.assertNotIn('Prediction Examples', output.getvalue())
                     for call, dataset in zip(run.call_args_list, datasets, strict=True):
                         args = share.parse_generation_args(vanilla.build_generation_parser(),
                                                            call.args[0][3:])
@@ -233,8 +233,104 @@ class BaselineGenerationCLI(unittest.TestCase):
                         self.assertEqual(args.out, Path(folder) / dataset)
                         self.assertEqual(args.batch_size, 16)
                         self.assertEqual(args.decoding.frequency_penalty, 0.35)
-                        self.assertEqual(args.architecture, vanilla.CONFIG['architecture'])
+                        self.assertEqual(args.architecture, vanilla.CONFIG['architectures'])
                         self.assertEqual(call.args[0].count('--frequency-penalty'), 1)
+
+    def test_ordered_architectures(self):
+        """Check checkpoint selection, isolated results and opt-in examples across architectures."""
+        from eval import generation as fcp
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            paths = {}
+            for name, model in [('gemma1b', 'Gemma-3-1B'), ('smollm135m', 'SmolLM2-135M'),
+                                ('smollm17b', 'SmolLM2-1.7B'), ('smollm360m', 'SmolLM2-360M')]:
+                paths[name] = root / f'FCP-{model}-20B-8k/checkpoints/20B'
+                share.write_json(paths[name] / 'config.json', {})
+                (paths[name] / 'model.safetensors').touch()
+            datasets = ['factscore', 'nq']
+            out = root / 'out'
+            flags = ['--out', str(out), '--triple-cache', 'triples', '--max-new-tokens', '128']
+            calls = []
+
+            def simulate(command, **kwargs):
+                """Parse the child flags and save minimal scores for both metric types."""
+                args = share.parse_generation_args(fcp.build_generation_parser(), command[3:])
+                name, = args.architecture
+                dataset, = args.dataset
+                self.assertFalse(args.show_examples)
+                self.assertEqual(args.checkpoint, paths[name])
+                self.assertEqual(args.out, out / name / dataset)
+                self.assertEqual(args.triple_cache, Path('triples'))
+                self.assertEqual(args.max_new_tokens, 128)
+                calls.append((name, dataset))
+                share.write_json(args.out / 'score.json', dict(n=1, factscore_percent=50))
+                share.write_json(args.out / 'completed.json', dict(n=1, alias_hit_percent=25))
+                return subprocess.CompletedProcess(command, 0)
+
+            with (patch.dict(fcp.CONFIG, architectures=list(paths), datasets=datasets,
+                             checkpoint=paths['smollm360m']),
+                  patch.object(subprocess, 'run', side_effect=simulate),
+                  contextlib.redirect_stdout(io.StringIO()) as output):
+                fcp.main(flags)
+                self.assertEqual(calls, [(name, task) for name in paths for task in datasets])
+                self.assertEqual(output.getvalue().count('FActScore=50.00%'), 4)
+                self.assertEqual(output.getvalue().count('Alias Hit=25.00%'), 4)
+                self.assertNotIn('Prediction Examples', output.getvalue())
+                calls.clear()
+                with (patch.dict(fcp.CONFIG, architectures=['gemma1b']),
+                      patch.object(share, 'load_generation_data', return_value=([], {})),
+                      patch.object(share, 'run_generation') as single):
+                    fcp.main(flags + ['--checkpoint', str(root), '--dataset', 'factscore'])
+                    args = single.call_args.args[0]
+                    self.assertEqual(args.architecture, 'gemma1b')
+                    self.assertEqual(args.checkpoint, paths['gemma1b'])
+                    self.assertEqual(args.out, out)
+                for name in ('smollm17b', 'gemma1b'):
+                    write_example_fixture(out / name / 'nq', 4)
+                fcp.main(flags + ['--checkpoint', str(root), '--architecture', 'smollm17b', 'gemma1b',
+                                  '--dataset', 'nq', '--show-examples'])
+                self.assertEqual(calls, [('smollm17b', 'nq'), ('gemma1b', 'nq')])
+                self.assertEqual(output.getvalue().count('[nq] Example'), 6)
+                self.assertLess(output.getvalue().rindex('Alias Hit='), output.getvalue().index('Example 1'))
+
+    def test_factscore_checkpoint_only(self):
+        """Infer each release, ignore stale OUT, and keep explicit output paths."""
+        from eval import generation as fcp
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.dict(fcp.CONFIG, out='stale-output'),
+              patch.object(share, 'load_generation_data', return_value=([], {})) as load,
+              patch.object(share, 'run_generation') as run,
+              patch.object(fcp, 'print_examples') as examples,
+              contextlib.redirect_stdout(io.StringIO())):
+            root = Path(folder)
+            for name, model in [('smollm135m', 'SmolLM2-135M'), ('smollm360m', 'SmolLM2-360M'),
+                                ('smollm17b', 'SmolLM2-1.7B'), ('gemma1b', 'Gemma-3-1B')]:
+                checkpoint = root / f'models/FCP-{model}-20B-8k/checkpoints/20B'
+                share.write_json(checkpoint / 'config.json', {})
+                (checkpoint / 'model.safetensors').touch()
+                flags = ['--dataset', 'factscore', '--checkpoint', str(checkpoint), '--triple-cache', 'cache']
+                fcp.main(flags)
+                args = run.call_args.args[0]
+                self.assertEqual(args.architecture, name)
+                self.assertEqual(args.checkpoint, checkpoint)
+                self.assertEqual(args.out.parent, root / 'results')
+                self.assertTrue(args.out.name.startswith(f'factscore-fcp-{name}-'))
+            examples.assert_not_called()
+            fcp.main(flags + ['--out', str(root / 'custom')])
+            self.assertEqual(run.call_args.args[0].out, root / 'custom')
+            load.reset_mock()
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                fcp.main(flags + ['--architecture', 'smollm360m'])
+            load.assert_not_called()
+
+    def test_invalid_architecture_selection(self):
+        """Reject duplicates and missing checkpoints before launching the first worker."""
+        with tempfile.TemporaryDirectory() as folder, patch.object(subprocess, 'run') as run:
+            flags = ['--checkpoint', folder, '--out', folder, '--dataset', 'nq', '--architecture']
+            for other in ['gemma1b', 'smollm135m']:
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    vanilla.main(flags + ['gemma1b', other])
+            run.assert_not_called()
 
     def test_frequency_penalty_reaches_vllm(self):
         """Pass CLI penalties through shared decoding to vLLM and reject nonfinite or invalid values."""
@@ -263,7 +359,10 @@ class BaselineGenerationCLI(unittest.TestCase):
             (out / 'predictions.jsonl').write_text(json.dumps(prediction) + '\n')
             with (patch.object(share, 'load_generation_data', return_value=([row], {'completion_version': 'v1'})),
                   patch.object(share, 'run_generation'), contextlib.redirect_stdout(io.StringIO()) as output):
-                vanilla.main(['--dataset', 'nq', '--checkpoint', 'model', '--out', folder])
+                flags = ['--dataset', 'nq', '--checkpoint', 'model', '--out', folder]
+                vanilla.main(flags)
+                self.assertNotIn('Example', output.getvalue())
+                vanilla.main(flags + ['--show-examples'])
                 self.assertIn('Context: Paris is in France.', output.getvalue())
                 self.assertIn('City of Paris', output.getvalue())
                 self.assertIn('Correct: True', output.getvalue())

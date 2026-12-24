@@ -15,7 +15,7 @@ GENERATION = dict(prompt_mode='golden-evidence-completion', max_new_tokens=128,
                   decoding_strategy='greedy', repetition_penalty=1.1,
                   no_repeat_ngram_size=0, batch_size=128, seed=42)
 SCORING = dict(afg='allenai/OLMo-2-1124-7B-SFT', afv='google/gemma-3-4b-it',
-               is_npm=True, gamma=10, abstain_detection_type='generic')
+               gamma=10, abstain_detection_type='generic')
 
 
 def sha(path):
@@ -45,7 +45,11 @@ def configure(path):
     """Bind a stage to explicit local paths and the fixed 500-topic protocol."""
     global CONFIG, MODELS, OUT, RESOURCES, EXTRACTOR, ANNOTATOR, NER, SCORER
     CONFIG = read(Path(path).resolve())
-    assert CONFIG['generation'] == GENERATION and CONFIG['scoring'] == SCORING
+    assert CONFIG['generation'] == GENERATION, 'Generation settings differ from the FActScore protocol'
+    is_npm = CONFIG['scoring'].get('is_npm')
+    if not isinstance(is_npm, bool):
+        raise ValueError('scoring.is_npm must be a JSON boolean')
+    assert CONFIG['scoring'] == dict(SCORING, is_npm=is_npm), 'Unexpected FActScore scoring settings'
     assert CONFIG['topics'] == 'official_all_500' and CONFIG['frequency_filter'] is None
     MODELS = CONFIG['models']
     assert MODELS and len({m['name'] for m in MODELS}) == len(MODELS)

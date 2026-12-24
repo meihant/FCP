@@ -61,6 +61,6 @@ def evaluate_biographies(path, receipt):
         result = score_texts(texts, path.parent / 'score_cache')
     value = result['score']
     return dict(result, dataset='factscore', metric='FActScore', n=len(texts), data=receipt,
-                topics=[row['topic'] for row in texts], scoring=protocol.SCORING,
+                topics=[row['topic'] for row in texts], scoring=protocol.CONFIG['scoring'],
                 factscore_percent=None if value is None else 100 * value,
                 predictions_sha256=hash_file(path))

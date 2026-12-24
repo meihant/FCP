@@ -10,7 +10,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from eval import share
-from eval.baseline_cli import build_parser, dispatch_batch, print_examples, print_results
+from eval.baseline_cli import build_parser, dispatch_batch, print_examples
 from eval.factoid_qa_eval.prepare_dataset import build_runtime_records
 
 
@@ -22,12 +22,14 @@ CONFIG = dict(
     ner_model=os.getenv("NER_MODEL"),
     representations=os.getenv("KLLM_REPRESENTATIONS"),  # A READY.json folder or a shared cache root.
 
-    # Choose the architecture that matches the checkpoint. The checkpoint path selects the weights.
-    # "smollm135m"  → SmolLM2-135M
-    # "smollm360m"  → SmolLM2-360M
-    # "smollm17b"   → SmolLM2-1.7B
-    # "gemma1b"     → Gemma-3-1B
-    architecture="smollm360m",
+    # Run in order. Set checkpoint to the models root or a standard 20B checkpoint.
+    architectures=[
+        # "smollm135m",
+        "smollm360m",
+        # "smollm17b",  # SmolLM2-1.7B
+        # "gemma1b",    # Gemma-3-1B
+    ],
+    show_examples=False,  # Print three examples per dataset after all scores.
 
     # Datasets run in the order listed. Use datasets=["nq"] to run only NQ.
     datasets=[
@@ -210,8 +212,9 @@ def main(argv=None):
     public, receipt = share.load_generation_data(args)
     share.run_generation(args, argv, public, receipt, generate,
                          settings=dict(ner_model=args.ner_model), prepare=prepare_anonymous_rows)
-    rows = build_runtime_records(public[:3], receipt['completion_version'])
-    print_examples(args.dataset, args.out, rows, anonymous=args.anonymous)
+    if args.show_examples:
+        rows = build_runtime_records(public[:3], receipt['completion_version'])
+        print_examples(args.dataset, args.out, rows, anonymous=args.anonymous)
 
 
 if __name__ == '__main__':

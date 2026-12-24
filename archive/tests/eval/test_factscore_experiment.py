@@ -70,9 +70,21 @@ class FactscoreProtocolTests(unittest.TestCase):
             self.assertEqual(Path.cwd(), original)
             self.assertEqual(protocol.os.environ['FACTSCORE_NPM_MODEL'], str(protocol.RESOURCES / 'models/npm-single'))
         self.assertIs(scorer.call_args.kwargs['is_npm'], True)
-        self.assertEqual(Path(scorer.call_args.kwargs['cache_dir']).name, 'npm-afg128-afv128-retrieval128')
+        self.assertEqual(Path(scorer.call_args.kwargs['cache_dir']).name, 'is_npm1-afg128-afv128-retrieval128')
         self.assertEqual(batches.call_args.args[-2:], (128, 128))
         self.assertEqual(result['retrieval_batch_size'], 128)
+
+    def test_npm_switch(self):
+        """Read the boolean directly from the config and keep other scoring settings fixed."""
+        self.config['scoring']['is_npm'] = False
+        self.bind()
+        self.assertIs(protocol.CONFIG['scoring']['is_npm'], False)
+        self.config['scoring']['is_npm'] = 'false'
+        with self.assertRaisesRegex(ValueError, 'is_npm'):
+            self.bind()
+        self.config['scoring'].update(is_npm=True, gamma=1)
+        with self.assertRaises(AssertionError):
+            self.bind()
 
     def test_fcp_batch_defaults(self):
         """Keep QA defaults and honor explicit sizes for preparation and generation."""

@@ -4,15 +4,19 @@ FCP completes `<topic> is` for all 500 official topics in order, without a frequ
 
 ## Generate and score
 
-On one GPU with cached triples, set `MODEL` to the checkpoint directory, `FACTSCORE_CONFIG` to the prepared JSON file and `FCP_TRIPLE_CACHE` to the cache root. Use a fresh output directory.
+On one GPU, set `FACTSCORE_CONFIG` to the prepared JSON file and `FCP_TRIPLE_CACHE` to the cache root.
 
 ```bash
-python eval/generation.py --dataset factscore --architecture smollm360m \
-    --out "$FCP_WORK_DIR/results/fcp-360m-factscore" \
+python eval/generation.py --dataset factscore \
+    --checkpoint "$FCP_WORK_DIR/models/FCP-SmolLM2-360M-20B-8k/checkpoints/20B" \
     --max-new-tokens 128 --repetition-penalty 1.1
 ```
 
-Keep `--architecture` to enable scoring. Read `factscore_percent` in `score.json`. NPM is enabled by default. Use `scoring.is_npm: true` and the pinned `facebook/npm-single` revision in the example config.
+The standard checkpoint path selects the architecture. Read `factscore_percent` in `score.json` under the printed output directory. Use `--out` to override the generated path.
+
+For multiple architectures, pass `--checkpoint "$FCP_WORK_DIR/models"` and edit `CONFIG["architectures"]` or pass `--architecture smollm135m smollm360m smollm17b gemma1b`. Each score is saved under `<out>/<architecture>/factscore/score.json`. Set `show_examples=True` or pass `--show-examples` for three examples per dataset after the summary.
+
+The JSON field `scoring.is_npm` controls NPM verification. It defaults to `true` in all example configs.
 
 The five stages below default to batches of 128. NPM checks each fact that Gemma accepts. Reduce the relevant setting if GPU memory is limited. OLMo and Gemma sample, so batch size can affect scores.
 

@@ -9,7 +9,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from eval import share
-from eval.baseline_cli import build_parser, dispatch_batch, print_examples, print_results
+from eval.baseline_cli import build_parser, dispatch_batch, print_examples, resolve_runs
 from eval.factoid_qa_eval.prepare_dataset import build_runtime_records
 from eval.fcp_evidence import (
     build_prompt, load_evidence_representations, load_triples, prepare_inputs, prepare_triples,
@@ -30,8 +30,14 @@ CONFIG = dict(
     extractor=os.getenv("FCP_EXTRACTOR"),        # Local Qwen3-8B directory for preparation.
     extraction_batch_size=128,
 
-    # Choose "smollm135m", "smollm360m", "smollm17b" or "gemma1b".
-    architecture="smollm360m",
+    # Run in order. Set checkpoint to the models root or a standard 20B checkpoint.
+    architectures=[
+        # "smollm135m",
+        "smollm360m",
+        # "smollm17b",  # SmolLM2-1.7B
+        # "gemma1b",    # Gemma-3-1B
+    ],
+    show_examples=False,  # Print three examples per dataset after all scores.
     # Add "factscore" to include all 500 biography topics (set FACTSCORE_CONFIG).
     datasets=["nq", "squad", "triviaqa", "hotpotqa", "2wikimultihopqa"],
 
@@ -90,6 +96,11 @@ def main(argv=None):
         datasets = args.dataset or CONFIG['datasets']
         if len(set(datasets)) != len(datasets) or args.extraction_batch_size < 1:
             parser.error('Select distinct datasets and a positive extraction batch size.')
+        if args.plan and args.checkpoint and not args.prepare_only:
+            checkpoints, out = resolve_runs(parser, args, CONFIG, datasets)
+            print(f'Output: {out}', file=sys.stderr)
+            for name, path in checkpoints.items():
+                print(f'{name}: {path}', file=sys.stderr)
         return prepare_triples(args, datasets)
     if not args.reuse_triples:
         parser.error('Use --no-reuse-triples with --prepare-only to refresh the cache.')
@@ -98,8 +109,9 @@ def main(argv=None):
     public, receipt = share.load_generation_data(args)
     settings = dict(extraction_cue='completion', triple_cache=str(args.triple_cache))
     share.run_generation(args, argv, public, receipt, generate, settings, prepare=load_triples)
-    rows = build_runtime_records(public[:3], receipt['completion_version'])
-    print_examples(args.dataset, args.out, rows)
+    if args.show_examples:
+        rows = build_runtime_records(public[:3], receipt['completion_version'])
+        print_examples(args.dataset, args.out, rows)
 
 
 if __name__ == '__main__':

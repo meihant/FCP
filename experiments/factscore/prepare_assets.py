@@ -109,7 +109,9 @@ def main():
         assert json.loads(model_lock.read_text()) == revisions
     save(model_lock, revisions)
     models = [CONFIG['scoring']['afg'], CONFIG['scoring']['afv'],
-              'facebook/npm-single', 'sentence-transformers/gtr-t5-large', 'FacebookAI/roberta-large']
+              'sentence-transformers/gtr-t5-large', 'FacebookAI/roberta-large']
+    if CONFIG['scoring']['is_npm']:
+        models.append('facebook/npm-single')
     for repo in models:
         assert len(revisions[repo]) == 40
         dest = ROOT / 'models' / repo.split('/')[-1]

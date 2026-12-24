@@ -17,7 +17,9 @@ def score_texts(rows, cache_dir):
     from transformers import set_seed
     from factscore.factscorer import FactScorer
     set_seed(42)
-    os.environ['FACTSCORE_NPM_MODEL'] = str(RESOURCES / 'models/npm-single')
+    is_npm = CONFIG['scoring']['is_npm']
+    if is_npm:
+        os.environ['FACTSCORE_NPM_MODEL'] = str(RESOURCES / 'models/npm-single')
     os.environ['FACTSCORE_RETRIEVAL_MODEL'] = str(RESOURCES / 'models/gtr-t5-large')
     retrieval_batch = int(os.environ.get('FACTSCORE_RETRIEVAL_BATCH_SIZE', '128'))
     afg_batch = int(os.environ.get('FACTSCORE_AFG_BATCH_SIZE', '128'))
@@ -25,9 +27,9 @@ def score_texts(rows, cache_dir):
     if min(afg_batch, afv_batch, retrieval_batch) < 1:
         raise ValueError('FActScore batch sizes must be positive')
     batched = afg_batch > 1 or afv_batch > 1
-    cache_dir = Path(cache_dir).resolve() / f'npm-afg{afg_batch}-afv{afv_batch}-retrieval{retrieval_batch}'
+    cache_dir = Path(cache_dir).resolve() / f'is_npm{int(is_npm)}-afg{afg_batch}-afv{afv_batch}-retrieval{retrieval_batch}'
     fs = FactScorer(afg_model=str(RESOURCES / 'models/OLMo-2-1124-7B-SFT'),
-        afv_model=str(RESOURCES / 'models/gemma-3-4b-it'), is_npm=SCORING['is_npm'],
+        afv_model=str(RESOURCES / 'models/gemma-3-4b-it'), is_npm=is_npm,
         data_dir=str(RESOURCES / 'eval_data'), model_dir=str(RESOURCES / 'models'),
         cache_dir=str(cache_dir), batch_size=retrieval_batch,
         abstain_detection_type='generic')
