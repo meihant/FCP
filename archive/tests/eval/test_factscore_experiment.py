@@ -46,6 +46,51 @@ class FactscoreProtocolTests(unittest.TestCase):
                          [('fcp', 'native'), ('fcp', 'random_chatml')])
         self.assertEqual(protocol.CONFIG['generation']['max_new_tokens'], 128)
 
+    def test_npm_protocol(self):
+        """Require compatible examples, isolated caches and the documented scoring defaults."""
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        for path in SOURCE.glob('config*example.json'):
+            config = json.loads(path.read_text())
+            self.assertEqual(config['generation']['batch_size'], 128)
+            self.assertIs(config['scoring']['is_npm'], True)
+            self.assertIn('facebook/npm-single', config['scorer_model_revisions'])
+        scorer = Mock()
+        batches = Mock(return_value=dict(decisions=[[]], score=0., init_score=0.,
+                                         respond_ratio=0., num_facts_per_response=0.))
+        stubs = {'factscore.factscorer': SimpleNamespace(FactScorer=scorer),
+                 'transformers': SimpleNamespace(set_seed=Mock()),
+                 'batch_scoring': SimpleNamespace(score_batched=batches)}
+        with patch.dict(sys.modules, stubs), patch.object(sys, 'path', sys.path.copy()), \
+                patch.dict(protocol.os.environ, {}, clear=True):
+            scoring = module('score_biographies')
+            scoring.SCORER = self.root
+            original = Path.cwd()
+            result = scoring.score_texts([dict(topic='A', output='A is')], self.root)
+            self.assertEqual(Path.cwd(), original)
+            self.assertEqual(protocol.os.environ['FACTSCORE_NPM_MODEL'], str(protocol.RESOURCES / 'models/npm-single'))
+        self.assertIs(scorer.call_args.kwargs['is_npm'], True)
+        self.assertEqual(Path(scorer.call_args.kwargs['cache_dir']).name, 'npm-afg128-afv128-retrieval128')
+        self.assertEqual(batches.call_args.args[-2:], (128, 128))
+        self.assertEqual(result['retrieval_batch_size'], 128)
+
+    def test_fcp_batch_defaults(self):
+        """Keep QA defaults and honor explicit sizes for preparation and generation."""
+        from eval import generation
+        base = ['--checkpoint', '/model', '--triple-cache', '/cache', '--out', '/output']
+        with patch.object(generation, 'prepare_triples') as prepare:
+            generation.main(base + ['--prepare-only', '--dataset', 'nq', 'factscore'])
+            self.assertEqual(prepare.call_args.args[1], ['nq', 'factscore'])
+            self.assertEqual(prepare.call_args.args[0].extraction_batch_size, 128)
+            generation.main(base + ['--prepare-only', '--dataset', 'factscore', '--extraction-batch-size', '32'])
+            self.assertEqual(prepare.call_args.args[0].extraction_batch_size, 32)
+        with patch.object(generation, 'dispatch_batch', return_value=True) as dispatch:
+            for dataset, flags, expected in [('factscore', [], 128), ('nq', [], 128),
+                                             ('factscore', ['--batch-size=128'], 128),
+                                             ('factscore', ['--batch-size', '16'], 16)]:
+                generation.main(base + ['--dataset', dataset] + flags)
+                self.assertEqual(dispatch.call_args.args[1].batch_size, expected)
+
     def test_reject_changed_protocol(self):
         """A factoid answer budget cannot silently replace the biography budget."""
         self.config['generation']['max_new_tokens'] = 32

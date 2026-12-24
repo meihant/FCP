@@ -1,5 +1,6 @@
 """Use the retained OpenFActScore algorithm on golden-conditioned biographies."""
 import argparse
+from contextlib import chdir
 import math
 import os
 import sys
@@ -9,33 +10,36 @@ sys.path.insert(0, str(SCORER))
 
 def score_texts(rows, cache_dir):
     """Score ordered topic/biography pairs with the configured OpenFActScore models."""
+    # Growing OLMo KV caches can fragment CUDA memory in large batches.
+    # Set the allocator before importing PyTorch in the scoring process.
+    if 'PYTORCH_CUDA_ALLOC_CONF' not in os.environ:
+        os.environ.setdefault('PYTORCH_ALLOC_CONF', 'expandable_segments:True')
     from transformers import set_seed
     from factscore.factscorer import FactScorer
     set_seed(42)
-    # Relative stopword path is a requirement of the original NPM implementation.
-    os.chdir(SCORER)
     os.environ['FACTSCORE_NPM_MODEL'] = str(RESOURCES / 'models/npm-single')
     os.environ['FACTSCORE_RETRIEVAL_MODEL'] = str(RESOURCES / 'models/gtr-t5-large')
-    retrieval_batch = int(os.environ.get('FACTSCORE_RETRIEVAL_BATCH_SIZE', '256'))
-    afg_batch = int(os.environ.get('FACTSCORE_AFG_BATCH_SIZE', '64'))
-    afv_batch = int(os.environ.get('FACTSCORE_AFV_BATCH_SIZE', '64'))
+    retrieval_batch = int(os.environ.get('FACTSCORE_RETRIEVAL_BATCH_SIZE', '128'))
+    afg_batch = int(os.environ.get('FACTSCORE_AFG_BATCH_SIZE', '128'))
+    afv_batch = int(os.environ.get('FACTSCORE_AFV_BATCH_SIZE', '128'))
     if min(afg_batch, afv_batch, retrieval_batch) < 1:
         raise ValueError('FActScore batch sizes must be positive')
     batched = afg_batch > 1 or afv_batch > 1
-    if batched:
-        cache_dir = Path(cache_dir) / f'afg{afg_batch}-afv{afv_batch}-retrieval{retrieval_batch}'
+    cache_dir = Path(cache_dir).resolve() / f'npm-afg{afg_batch}-afv{afv_batch}-retrieval{retrieval_batch}'
     fs = FactScorer(afg_model=str(RESOURCES / 'models/OLMo-2-1124-7B-SFT'),
-        afv_model=str(RESOURCES / 'models/gemma-3-4b-it'), is_npm=True,
+        afv_model=str(RESOURCES / 'models/gemma-3-4b-it'), is_npm=SCORING['is_npm'],
         data_dir=str(RESOURCES / 'eval_data'), model_dir=str(RESOURCES / 'models'),
         cache_dir=str(cache_dir), batch_size=retrieval_batch,
         abstain_detection_type='generic')
     topics = [r['topic'] for r in rows]
     texts = [r['output'] for r in rows]
-    if batched:
-        from batch_scoring import score_batched
-        result = score_batched(fs, topics, texts, afg_batch, afv_batch)
-    else:
-        result = fs.get_score(topics, texts, gamma=10, verbose=True)
+    # The upstream NPM tokenizer reads roberta_stopwords.txt relative to the scorer.
+    with chdir(SCORER):
+        if batched:
+            from batch_scoring import score_batched
+            result = score_batched(fs, topics, texts, afg_batch, afv_batch)
+        else:
+            result = fs.get_score(topics, texts, gamma=10, verbose=True)
     result.update(afg_batch_size=afg_batch, afv_batch_size=afv_batch,
                   retrieval_batch_size=retrieval_batch)
     assert len(result['decisions']) == len(rows)

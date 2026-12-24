@@ -12,7 +12,17 @@ python eval/generation.py --dataset factscore --architecture smollm360m \
     --max-new-tokens 128 --repetition-penalty 1.1
 ```
 
-Keep `--architecture` to enable scoring. Read `factscore_percent` in `score.json`. OLMo and Gemma each default to batch 64. Lower `FACTSCORE_AFG_BATCH_SIZE` and `FACTSCORE_AFV_BATCH_SIZE` if memory is tight. Both models sample, so changing batch size can affect scores.
+Keep `--architecture` to enable scoring. Read `factscore_percent` in `score.json`. NPM is enabled by default. Use `scoring.is_npm: true` and the pinned `facebook/npm-single` revision in the example config.
+
+The five stages below default to batches of 128. NPM checks each fact that Gemma accepts. Reduce the relevant setting if GPU memory is limited. OLMo and Gemma sample, so batch size can affect scores.
+
+| Stage | Override |
+|---|---|
+| Triple extraction | `--extraction-batch-size` |
+| Biography generation | `--batch-size` |
+| Retrieval | `FACTSCORE_RETRIEVAL_BATCH_SIZE` |
+| OLMo fact generation | `FACTSCORE_AFG_BATCH_SIZE` |
+| Gemma verification | `FACTSCORE_AFV_BATCH_SIZE` |
 
 ## One-time setup
 
@@ -44,8 +54,8 @@ Repeat with `--stage pin` and `--stage evidence`. Fill the offline cache with `p
 ## Reproducing staged experiments
 
 - `run.py` uses `--config` and `--stage`. After `assets` and `pin`, run `evidence`, `extract` and `anonymize`. With a prepared input directory, use `import-inputs` for those three stages. Keep the pinned code, config and assets fixed.
-- Run `generate`, `score-smoke` and `score` with `--model` for each arm, then `report`. The staged protocol uses greedy BF16 generation, batch 16, seed 42 and the same 128-token limit and 1.1 penalty. The scoring smoke uses gold text in a separate cache. Read `SUMMARY.json` and `scores.csv`. A null score means no scored response.
+- Run `generate`, `score-smoke` and `score` with `--model` for each arm, then `report`. The staged protocol uses greedy BF16 generation, batch 128, seed 42 and the same 128-token limit and 1.1 penalty. The scoring smoke uses gold text in a separate cache. Read `SUMMARY.json` and `scores.csv`. A null score means no scored response.
 - All arms share the leading article text, capped at 3,072 tokens under every comparison tokenizer. List all tokenizers in `evidence_tokenizers`. Vanilla uses raw evidence, FCP uses triples with raw fallback, KLLM uses Flair anonymization and Co-LMLM uses a per-topic index. Set `retrieval_only` for Co-LMLM without RAG.
 - [Matched arms](config.matched.example.json) use `query_guided` extraction once for Vanilla and FCP with raw or triple inputs. For prepared raw evidence use `import-inputs`, then `extract` and `anonymize`. Vanilla removes triple markers. FCP retains its reconstruction template. Empty triples stay empty and overflow fails.
 - [Random triples](config.random.example.json) compare native FCP with random ChatML triples plus raw evidence. Supply a trusted `donors.pkl` of document IDs and triple token IDs. Sampling with replacement uses seed 42 and clips the last triple to match the raw evidence token count.
-- [OpenFActScore](scorer.lock.json) uses OLMo for atomic facts, Gemma for verification and NPM with gamma 10 and generic abstention. The runner manages TorchDynamo separately for extraction and scoring.
+- [OpenFActScore](scorer.lock.json) uses OLMo for atomic facts, Gemma and NPM for verification, gamma 10 and generic abstention. The runner manages TorchDynamo separately for extraction and scoring.

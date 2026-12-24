@@ -89,8 +89,9 @@ def run(index):
         topics=[selected[0]['topic'], selected[-1]['topic']], gpu=torch.cuda.get_device_name()))
     set_seed(42)
     predictions = []
-    for off in range(0, len(rows), 16):
-        group = rows[off:off+16]
+    batch_size = GENERATION['batch_size']
+    for off in range(0, len(rows), batch_size):
+        group = rows[off:off + batch_size]
         chunk = folder / 'chunks' / f'{off:04d}.json'
         if chunk.exists():
             batch = read(chunk)

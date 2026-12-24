@@ -7,7 +7,7 @@
     "decoding_strategy": "greedy",
     "repetition_penalty": 1.1,
     "no_repeat_ngram_size": 0,
-    "batch_size": 16,
+    "batch_size": 128,
     "seed": 42
   },
   "scoring": {

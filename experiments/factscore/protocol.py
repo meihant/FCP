@@ -13,7 +13,7 @@ MODELS = []
 OUT = RESOURCES = EXTRACTOR = ANNOTATOR = NER = SCORER = None
 GENERATION = dict(prompt_mode='golden-evidence-completion', max_new_tokens=128,
                   decoding_strategy='greedy', repetition_penalty=1.1,
-                  no_repeat_ngram_size=0, batch_size=16, seed=42)
+                  no_repeat_ngram_size=0, batch_size=128, seed=42)
 SCORING = dict(afg='allenai/OLMo-2-1124-7B-SFT', afv='google/gemma-3-4b-it',
                is_npm=True, gamma=10, abstain_detection_type='generic')
 

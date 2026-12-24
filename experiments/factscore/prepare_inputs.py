@@ -57,12 +57,13 @@ def evidence():
 
 def extract():
     """Extract and retain evidence triples using the frozen biography extraction policy."""
+    batch_size = GENERATION['batch_size']
     if CONFIG.get('extraction_mode') == 'query_guided':
         from eval.query_guided_triple_extraction_pipeline import extract_query_guided_records
         rows = read(OUT / 'raw_evidence.json')
         # Fresh raw rows have no labels or question; the public extractor uses the completion.
         rows, attempts, chunks, seconds = extract_query_guided_records(
-            rows, EXTRACTOR, EXTRACTOR / 'tokenizer.json')
+            rows, EXTRACTOR, EXTRACTOR / 'tokenizer.json', batch_size=batch_size)
         save(OUT / 'extractions.json', dict(attempts=attempts, chunks=chunks, seconds=seconds))
         save(OUT / 'extracted_evidence.json', rows)
         save(OUT / 'QUERY_EXTRACTION_READY.json', dict(passed=True, n=len(rows),
@@ -89,13 +90,13 @@ def extract():
             assert len(tok.encode(prompt, add_special_tokens=False)) + 2048 <= 8192
             requests.append((r['source_id'], prompt))
     llm = LLM(model=str(EXTRACTOR), dtype='bfloat16', tensor_parallel_size=1,
-        max_model_len=8192, max_num_seqs=128, max_num_batched_tokens=16384,
+        max_model_len=8192, max_num_seqs=batch_size, max_num_batched_tokens=16384,
         gpu_memory_utilization=.85, seed=42, enable_prefix_caching=True)
     params = SamplingParams(temperature=.7, top_p=.8, top_k=20, max_tokens=2048,
                             seed=42, repetition_penalty=1.0)
     records = []
-    for off in range(0, len(requests), 128):
-        group = requests[off:off+128]
+    for off in range(0, len(requests), batch_size):
+        group = requests[off:off + batch_size]
         outputs = llm.generate([p for _, p in group], params, use_tqdm=False)
         for (sid, prompt), pred in zip(group, outputs):
             out = pred.outputs[0]
@@ -126,10 +127,11 @@ def anonymize():
     flair.device = torch.device('cuda:0')
     tagger = load_tagger(str(NER))
     rows = read(OUT / 'extracted_evidence.json')
-    for off in range(0, len(rows), 32):
-        group = rows[off:off+32]
+    batch_size = GENERATION['batch_size']
+    for off in range(0, len(rows), batch_size):
+        group = rows[off:off + batch_size]
         outputs, failures = process_batch(tagger,
-            [r['context']+'\n\n'+r['completion'] for r in group], 16, False, False)
+            [r['context']+'\n\n'+r['completion'] for r in group], batch_size, False, False)
         for r, (_, audit) in zip(group, outputs):
             r['anonymous'] = anonymize_inputs(r['context'], r['completion'], audit)
         print('NER', off+len(group), len(rows), flush=True)
