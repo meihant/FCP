@@ -57,6 +57,8 @@ def score_dataset_prediction(task, text, row):
 
 Inputs: task, text, row
 Outputs: Return the computed result; invalid inputs raise an exception."""
+    if task == 'factscore':
+        return None  # Biographies have no per-row alias match.
     return score_answer_groups(text, row) if task == 'sealqa' else score_answer_aliases(text, row)
 
 
@@ -66,6 +68,9 @@ def rescore_predictions(task, predictions, rows):
 Inputs: task, predictions, rows
 Outputs: Return the computed result; invalid inputs raise an exception."""
     assert [p['source_id'] for p in predictions] == [r['source_id'] for r in rows], 'Missing, reordered or duplicate predictions'
+    if task == 'factscore':
+        # OpenFActScore evaluates the entire corpus after the answer model exits.
+        return dict(n=len(rows), correct=None, alias_hit_percent=None)
     correct = 0
     for p, r in zip(predictions, rows):
         text = p['contextual']['answer'] if 'contextual' in p else p['generated_text']
@@ -101,7 +106,7 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     from eval.share import hash_file, read_json, write_json
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('predictions', type=Path)
-    p.add_argument('--dataset', choices=TASKS)
+    p.add_argument('--dataset', choices=TASKS + ('factscore',))
     p.add_argument('--data-receipt', type=Path)
     p.add_argument('--output', type=Path)
     p.add_argument('--allow-smoke', action='store_true')
@@ -111,6 +116,14 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     task = a.dataset or receipt['dataset']
     if task != receipt['dataset']:
         p.error('Dataset differs from generation receipt')
+    if task == 'factscore':
+        from eval.factscore_eval import evaluate_biographies
+        result = evaluate_biographies(a.predictions, receipt)
+        result['alias_hit_percent'] = None  # Unused QA field in the shared score reader.
+        if a.output:
+            write_json(a.output, result)
+        print('FActScore (%)', result['factscore_percent'], 'N', result['n'])
+        return result
     for key in ('repo_id', 'repo_type', 'revision', 'prefix'):
         if getattr(a, key) is not None and getattr(a, key) != receipt[key]:
             p.error(key + ' differs from the pinned generation data')

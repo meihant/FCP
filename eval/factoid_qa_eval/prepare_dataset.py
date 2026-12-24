@@ -56,6 +56,8 @@ def build_runtime_records(rows, version):
 
 Inputs: rows, version
 Outputs: Return the computed result; invalid inputs raise an exception."""
+    if version == 'factscore_biography_v1':
+        return [dict(row) for row in rows]
     return [dict(source_id=r['id'], context=r['evidence'], question=r['question'], completion=r['completion'], target=r['answer'], answers=[r['answer']] + r['alias'], required_alias_groups=r['required_alias_groups'], completion_version=version) for r in validate_benchmark_records(rows)]
 
 
@@ -133,6 +135,9 @@ def load_benchmark_arguments(args, task):
 
 Inputs: args, task
 Outputs: Return the computed result; invalid inputs raise an exception."""
+    if task == 'factscore':
+        from eval.factscore_eval import load_topics
+        return load_topics()
     return download_benchmark_bundle(task, **{k: getattr(args, k) for k in ('repo_id', 'repo_type', 'revision', 'prefix', 'cache_dir', 'local_files_only')})
 
 

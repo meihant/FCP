@@ -32,6 +32,7 @@ CONFIG = dict(
 
     # Choose "smollm135m", "smollm360m", "smollm17b" or "gemma1b".
     architecture="smollm360m",
+    # Add "factscore" to include all 500 biography topics (set FACTSCORE_CONFIG).
     datasets=["nq", "squad", "triviaqa", "hotpotqa", "2wikimultihopqa"],
 
     window=8192,

@@ -11,6 +11,11 @@ from eval.evaluation import score_dataset_prediction
 from eval.factoid_qa_eval.prepare_dataset import TASKS, add_hub_arguments
 
 
+def dataset_choices(method):
+    """Expose biography evaluation only on the offline FCP entrypoint."""
+    return TASKS + ('factscore',) if method == 'fcp' else TASKS
+
+
 def print_examples(dataset, out, rows, *, anonymous=None):
     """Show three examples, including the actual KLLM inputs and answers before restoration."""
     with (out / 'predictions.jsonl').open(encoding='utf-8') as stream:
@@ -20,9 +25,15 @@ def print_examples(dataset, out, rows, *, anonymous=None):
             if prediction['source_id'] != row['source_id']:
                 raise ValueError(f'{dataset} example {index} has a mismatched prediction ID')
             text = prediction['generated_text']
+            print(f"\n[{dataset}] Example {index} ({row['source_id']})")
+            if dataset == 'factscore':
+                print("Context:", row['context'])
+                print("Triples:", prediction['triples'])
+                print("Completion:", row['completion'])
+                print("Biography:", row['completion'] + text)
+                continue
             match = prediction.get('match') or score_dataset_prediction(dataset, text, row)
             gold = row['required_alias_groups'] if dataset == 'sealqa' else row['answers']
-            print(f"\n[{dataset}] Example {index} ({row['source_id']})")
             if 'raw_generated_text' in prediction:
                 if anonymous is None:
                     anonymous = {item['source_id']: item for item in share.read_json(out / 'anonymous.json')}
@@ -51,6 +62,11 @@ def print_results(root, datasets):
     root = Path(root)
     print('\nEvaluation Summary')
     for dataset in datasets:
+        if dataset == 'factscore':
+            result = share.read_json(root / dataset / 'score.json')
+            value = result['factscore_percent']
+            print(f"{dataset:<20} N={result['n']:<7} FActScore=" + ('N/A' if value is None else f'{value:.2f}%'))
+            continue
         result = share.read_json(root / dataset / 'completed.json')
         print(f"{dataset:<20} N={result['n']:<7} Alias Hit={result['alias_hit_percent']:.2f}%")
 
@@ -63,7 +79,7 @@ def print_results(root, datasets):
 def build_parser(method, config):
     """Build a method-specific parser using the supplied batch defaults."""
     parser = argparse.ArgumentParser(description=f'Generate and score {method} answers', allow_abbrev=False)
-    parser.add_argument('--dataset', nargs='+', choices=TASKS, help='Defaults to CONFIG datasets')
+    parser.add_argument('--dataset', nargs='+', choices=dataset_choices(method), help='Defaults to CONFIG datasets')
     parser.add_argument('--checkpoint', type=Path, default=config['checkpoint'] or None)
     parser.add_argument('--out', type=Path, default=config['out'] or None)
     parser.add_argument('--architecture', choices=['smollm135m', 'smollm360m', 'smollm17b', 'gemma1b'])
@@ -105,7 +121,7 @@ def dispatch_batch(parser, args, config):
     args.checkpoint = args.checkpoint.expanduser()
     args.out = args.out.expanduser()
     datasets = args.dataset or config['datasets']
-    if not datasets or any(name not in TASKS for name in datasets) or len(set(datasets)) != len(datasets):
+    if not datasets or any(name not in dataset_choices(args.method) for name in datasets) or len(set(datasets)) != len(datasets):
         parser.error('Select one or more distinct supported datasets.')
     if args.plan:
         print(json.dumps(dict(required_gpus=1, method=args.method, datasets=datasets)))

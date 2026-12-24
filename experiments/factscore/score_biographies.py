@@ -6,11 +6,35 @@ from protocol import *
 sys.path.insert(0, str(SCORER))
 
 
-def score(index, smoke=False):
-    """Score complete generations or run the separate two-topic infrastructure smoke."""
+def score_texts(rows, cache_dir):
+    """Score ordered topic/biography pairs with the configured OpenFActScore models."""
     from transformers import set_seed
     from factscore.factscorer import FactScorer
     set_seed(42)
+    # Relative stopword path is a requirement of the original NPM implementation.
+    os.chdir(SCORER)
+    os.environ['FACTSCORE_NPM_MODEL'] = str(RESOURCES / 'models/npm-single')
+    os.environ['FACTSCORE_RETRIEVAL_MODEL'] = str(RESOURCES / 'models/gtr-t5-large')
+    fs = FactScorer(afg_model=str(RESOURCES / 'models/OLMo-2-1124-7B-SFT'),
+        afv_model=str(RESOURCES / 'models/gemma-3-4b-it'), is_npm=True,
+        data_dir=str(RESOURCES / 'eval_data'), model_dir=str(RESOURCES / 'models'),
+        cache_dir=str(cache_dir),
+        abstain_detection_type='generic')
+    result = fs.get_score([r['topic'] for r in rows], [r['output'] for r in rows],
+                          gamma=10, verbose=True)
+    assert len(result['decisions']) == len(rows)
+    # JSON null means no scored response, never a fabricated zero.
+    for key in ['score', 'init_score', 'respond_ratio', 'num_facts_per_response']:
+        result[key] = float(result[key]) if math.isfinite(float(result[key])) else None
+    for decision in result['decisions']:
+        if decision:
+            for atom in decision:
+                atom['is_supported'] = bool(atom['is_supported'])
+    return result
+
+
+def score(index, smoke=False):
+    """Score complete generations or run the separate two-topic infrastructure smoke."""
     folder = OUT / MODELS[index]['name']
     done = read(folder / 'GENERATION_COMPLETE.json')
     assert done['passed'] and done['n'] == 500
@@ -31,25 +55,7 @@ def score(index, smoke=False):
                 for r in inputs[:2]]
     else:
         assert read(folder / 'SCORING_GPU_SMOKE_PASSED.json')['passed']
-    # Relative stopword path is a requirement of the original NPM implementation.
-    os.chdir(SCORER)
-    os.environ['FACTSCORE_NPM_MODEL'] = str(RESOURCES / 'models/npm-single')
-    os.environ['FACTSCORE_RETRIEVAL_MODEL'] = str(RESOURCES / 'models/gtr-t5-large')
-    fs = FactScorer(afg_model=str(RESOURCES / 'models/OLMo-2-1124-7B-SFT'),
-        afv_model=str(RESOURCES / 'models/gemma-3-4b-it'), is_npm=True,
-        data_dir=str(RESOURCES / 'eval_data'), model_dir=str(RESOURCES / 'models'),
-        cache_dir=str(folder / ('score_smoke_cache' if smoke else 'score_cache')),
-        abstain_detection_type='generic')
-    result = fs.get_score([r['topic'] for r in rows], [r['output'] for r in rows],
-                          gamma=10, verbose=True)
-    assert len(result['decisions']) == len(rows)
-    # JSON null means no scored response, never a fabricated zero.
-    for key in ['score', 'init_score', 'respond_ratio', 'num_facts_per_response']:
-        result[key] = float(result[key]) if math.isfinite(float(result[key])) else None
-    for decision in result['decisions']:
-        if decision:
-            for atom in decision:
-                atom['is_supported'] = bool(atom['is_supported'])
+    result = score_texts(rows, folder / ('score_smoke_cache' if smoke else 'score_cache'))
     result.update(n=len(rows), model=MODELS[index], scoring=CONFIG['scoring'],
         generation=CONFIG['generation'], topics=[r['topic'] for r in rows],
         source_code=code_identity(), assets_sha256=sha(RESOURCES / 'ASSETS_READY.json'),
