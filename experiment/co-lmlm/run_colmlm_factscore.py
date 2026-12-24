@@ -1,7 +1,11 @@
 """Run the Co-LMLM 360M FActScore comparison inside the FCP inference shell."""
 import argparse
+from concurrent.futures import ProcessPoolExecutor
+import fcntl
+from multiprocessing import get_context
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -26,7 +30,8 @@ for stage in ("AFG", "AFV", "RETRIEVAL"):
 
 from baseline.colmlm import generation as co
 from eval import share
-from eval.baseline_cli import print_evidence, print_wrapped
+from eval.baseline_cli import print_evidence, print_examples, print_wrapped
+from eval.factscore_eval import load_topics
 
 FLAGS = [
     "--dataset", "factscore", "--checkpoint", str(MODEL),
@@ -71,6 +76,46 @@ def preview(flags):
         print("No successful retrieval for this topic. See the indexed spans and failed attempts above.")
 
 
+def configure_nltk():
+    """Make the offline Co-LMLM corpora available only in workers that use them."""
+    import nltk
+    nltk.data.path.append(str(EXTRA / "nltk_data"))
+
+
+def generate_isolated(args, task, rows):
+    """Wait for the generation process and its CUDA context to exit before scoring."""
+    with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn"),
+                             initializer=configure_nltk) as worker:
+        worker.submit(co.generate, args, task, rows).result()
+    print("Generation worker exited. Starting FActScore.", flush=True)
+
+
+def score_only(out):
+    """Verify a completed Co-LMLM run and score its predictions without loading the generator."""
+    out = out.expanduser().resolve()
+    with (out / "run.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        rows, source = load_topics()
+        receipt = share.read_json(out / "data_receipt.json")
+        done = share.read_json(out / "completed.json")
+        predictions = out / "predictions.jsonl"
+        if (not done["passed"] or done["method"] != "colmlm" or done["n"] != len(rows)
+                or receipt.get("smoke") or any(receipt.get(k) != v for k, v in source.items())
+                or share.hash_file(predictions) != done["predictions_sha256"]):
+            raise ValueError("Expected a complete Co-LMLM run with matching FActScore data and predictions")
+        result = out / "score.json"
+        if not result.exists():
+            subprocess.run([sys.executable, "-u", str(REPO / "eval/evaluation.py"), str(predictions),
+                            "--dataset", "factscore", "--output", str(result), "--local-files-only"],
+                           check=True)
+        score = share.read_json(result)
+        if (score["predictions_sha256"] != done["predictions_sha256"] or score["data"] != receipt
+                or score["n"] != len(rows) or len(score["decisions"]) != len(rows)):
+            raise ValueError("FActScore results do not match the completed run")
+        print("FActScore (%)", score["factscore_percent"], "N", score["n"])
+        print_examples("factscore", out, rows)
+
+
 def main():
     """Check local resources, preview a topic, or annotate, generate and score all 500 topics."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -80,7 +125,11 @@ def main():
     mode.add_argument("--plan", action="store_true", help="Inspect all 500 inputs without using the GPU")
     mode.add_argument("--preview", action="store_true", help="Generate the first biography without scoring")
     mode.add_argument("--prepare-only", action="store_true", help="Cache fact spans without generation")
+    mode.add_argument("--score-only", type=Path, metavar="RUN_DIR",
+                      help="Score existing predictions or display their saved score and first example")
     opts = parser.parse_args()
+    if opts.score_only is not None:
+        return score_only(opts.score_only)
     if opts.batch_size < 1:
         parser.error("--batch-size must be positive")
     flags = FLAGS + ["--batch-size", str(opts.batch_size)]
@@ -92,8 +141,8 @@ def main():
     cached = flags + ["--annotation-cache", str(CACHE)]
     if opts.plan:
         return co.main(cached + ["--plan"])
-    import nltk
-    nltk.data.path.append(str(EXTRA / "nltk_data"))
+    if opts.preview or opts.prepare_only:
+        configure_nltk()
     if opts.preview:
         return preview(flags)
     if opts.prepare_only:
@@ -101,7 +150,14 @@ def main():
     # Free the annotator's GPU memory before loading the answer model.
     subprocess.run([sys.executable, "-u", __file__, "--prepare-only",
                     "--batch-size", str(opts.batch_size)], check=True)
-    co.main(cached + ["--show-examples"])
+    try:
+        co.main(cached + ["--show-examples"], predictor=generate_isolated)
+    except subprocess.CalledProcessError as error:
+        if Path(error.cmd[1]).name == "evaluation.py":
+            out = Path(error.cmd[2]).parent
+            print("Resume scoring with", shlex.join([sys.executable, __file__, "--score-only", str(out)]),
+                  file=sys.stderr)
+        raise
 
 
 if __name__ == "__main__":

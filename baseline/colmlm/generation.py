@@ -253,7 +253,7 @@ def build_generation_parser():
     return parser
 
 
-def main(argv=None):
+def main(argv=None, *, predictor=None):
     """Plan, annotate or run the selected architectures using the official Co-LMLM backend."""
     parser = build_generation_parser()
     args = share.parse_generation_args(parser, argv)
@@ -308,7 +308,7 @@ def main(argv=None):
         """Join cached spans by source ID after the shared smoke subset selection."""
         return [dict(row, annotated_text=annotations[row['source_id']]) for row in records]
 
-    share.run_generation(args, argv, public, receipt, generate, settings,
+    share.run_generation(args, argv, public, receipt, predictor or generate, settings,
                          prepare=attach_annotations if args.representations else None)
     if args.show_examples and not args.smoke:
         rows = build_runtime_records(public[:1], receipt['completion_version'])
