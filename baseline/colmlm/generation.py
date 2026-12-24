@@ -1,23 +1,49 @@
 """Generate Co-LMLM benchmark answers with the shared evaluation workflow."""
+import importlib.util
 import os
 import sys
-import json
 import time
-import importlib.util
+from copy import copy
 from pathlib import Path
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-
 from eval import share
+from eval.baseline_cli import build_parser, dispatch_batch, print_examples, resolve_runs
+from eval.factoid_qa_eval.prepare_dataset import build_runtime_records
+from baseline.colmlm.annotations import (
+    annotation_folder, prepare_annotations, read_annotations, vendor_identity,
+)
 
-# Edit these settings and run without arguments, or supply the complete CLI instead.
+
 CONFIG = dict(
-    checkpoint=None, dataset="nq", out="results/colmlm/nq",
-    vendor_src=None, annotator_model=None,  # Set both paths.
-    retrieval_only=False, batch_size=32, max_new_tokens=32, temperature=0.0,
-    top_p=1.0, top_k=-1, repetition_penalty=1.0, seed=42,
+    checkpoint=os.getenv("MODEL"),  # Use the models root for a list or one full 20B checkpoint.
+    out=os.getenv("OUT"),           # Optional for standard checkpoints.
+    vendor_src=os.getenv("FCP_COLMLM_SRC"),  # Official Co-LMLM src directory.
+    annotator_model=os.getenv("COLMLM_ANNOTATOR_MODEL"),
+    representations=os.getenv("COLMLM_ANNOTATION_CACHE"),  # Shared fact spans, no vectors.
+    retrieval_only=False,  # True keeps evidence in the index only.
+
+    architectures=[
+        # "smollm135m",
+        "smollm360m",
+        # "smollm17b",  # SmolLM2-1.7B
+        # "gemma1b",    # Gemma-3-1B
+    ],
+    show_examples=False,
+    datasets=["nq", "squad", "triviaqa", "hotpotqa", "2wikimultihopqa"],
+
+    window=8192,             # Total decoder context including injected facts.
+    batch_size=128,          # Group evidence for indexing. The official decoder runs per prompt.
+    max_new_tokens=32,       # Visible tokens only.
+    temperature=0.0,
+    top_p=1.0,
+    top_k=-1,
+    repetition_penalty=1.0,
+    frequency_penalty=0.0,
+    seed=42,
+    local_files_only=True,
 )
 
 
@@ -57,39 +83,70 @@ Outputs: Return the computed result; invalid inputs raise an exception."""
     return prepare_generation_dependencies(vendor_src)
 
 
-def generate_answer(generator, prompt, index):
+def load_annotator(vendor_src, annotator_model):
+    """Load the upstream MLM span annotator without loading an answer model."""
+    activate_colmlm_dependency(vendor_src)
+    os.environ['LIGER_KERNEL_IMPL_ROPE'] = 'nvidia-triton'
+    from baseline.colmlm.retrieval import OnlineAnnotator
+    return OnlineAnnotator(str(annotator_model), max_seq_length=4096, batch_size=32, device='cuda')
+
+
+def add_frequency_penalty(generator, penalty):
+    """Adjust only visible answer tokens, leaving the official retrieval loop intact."""
+    from baseline.colmlm.retrieval import get_visible_answer_tokens
+    original = generator.model.generate
+
+    def adjust(input_ids, scores):
+        """Subtract the per-token count penalty before upstream masking and stopping."""
+        tokens = get_visible_answer_tokens(input_ids[0, generator._prompt_len:].tolist(),
+                                           generator.tokenizer, generator.ann_ids)
+        if tokens:
+            scores[0].scatter_add_(0, input_ids.new_tensor(tokens), scores.new_full((len(tokens),), -penalty))
+        return scores
+
+    def generate_segment(**kwargs):
+        """Attach the processor to the current decoder segment only."""
+        kwargs['logits_processor'].insert(0, adjust)
+        return original(**kwargs)
+
+    generator.model.generate = generate_segment
+
+
+def generate_answer(generator, prompt, index, window=4096):
     """Run upstream retrieval for one question, keeping injected facts out of the answer."""
     from baseline.colmlm.retrieval import get_visible_answer_tokens
 
     tok = generator.tokenizer
     prefix = tok.encode(prompt, add_special_tokens=True)
-    if not 0 < len(prefix) <= 4096 - generator.max_content_tokens:
+    if not 0 < len(prefix) <= window - generator.max_content_tokens:
         raise ValueError('Co-LMLM prompt exceeds the evaluation window')
 
     # The upstream generator counts injected facts toward total context length.
     index.calls.clear()
     generator.index = index
-    generator.generation_config.max_new_tokens = 4096 - len(prefix)
+    generator.generation_config.max_new_tokens = window - len(prefix)
     try:
         result = generator.generate(prompt)
     finally:
         generator.index = None
 
-    if result.token_ids[:len(prefix)] != prefix or len(result.token_ids) > 4096:
+    if result.token_ids[:len(prefix)] != prefix or len(result.token_ids) > window:
         raise ValueError('Unexpected Co-LMLM prefix or context overflow')
     raw = result.token_ids[len(prefix):]
     content = get_visible_answer_tokens(raw, tok, generator.ann_ids)
     hits = [event for event in index.calls if event]
-    if len(content) > generator.max_content_tokens or len(hits) != result.num_retrievals:
+    if (len(content) > generator.max_content_tokens or len(hits) != result.num_retrievals
+            or len(index.calls) - len(hits) != result.failed_retrievals):
         raise ValueError('Invalid answer length or retrieval count')
     if any(hit['metadata']['question_index_id'] != index.identity for event in hits for hit in event):
         raise ValueError('Cross-question retrieval')
     text = tok.decode(content, skip_special_tokens=True, clean_up_tokenization_spaces=False)
     return dict(answer=text, content_tokens=content, raw_generated_tokens=raw, retrieved=hits,
+                retrieval_success=[bool(event) for event in index.calls],
                 num_retrievals=result.num_retrievals, failed_retrievals=result.failed_retrievals)
 
 
-def load_official_system(checkpoint, vendor_src, annotator_model, *, budget=32, decoding=None):
+def load_official_system(checkpoint, vendor_src, annotator_model, *, budget=32, decoding=None, window=4096):
     """Reuse the repository index builder and load the official Co-LMLM generator once."""
     activate_colmlm_dependency(vendor_src)
     os.environ['LIGER_KERNEL_IMPL_ROPE'] = 'nvidia-triton'
@@ -97,10 +154,9 @@ def load_official_system(checkpoint, vendor_src, annotator_model, *, budget=32, 
     import torch
     from transformers import GenerationConfig
     from lmlm.colmlm.checkpoint import load_retriever_checkpoint
-    from lmlm.eval.hf_generate import _CappedRetrieverGenerator
     from lmlm.generate import RetrievalConfig
     from baseline.colmlm.retrieval import (
-        OnlineAnnotator, OnlineSystem, build_golden_prompts,
+        OnlineSystem, ResumingRetrieverGenerator, build_golden_prompts,
         build_retrieval_only_prompts, hash_prompt_text,
     )
 
@@ -117,26 +173,30 @@ def load_official_system(checkpoint, vendor_src, annotator_model, *, budget=32, 
                 str(checkpoint), torch_dtype=torch.bfloat16, device='cuda',
                 attn_implementation='flash_attention_2')
             self.loaded.model.config.use_cache = True
-            self.annotator = OnlineAnnotator(
-                str(annotator_model), max_seq_length=4096, batch_size=32, device='cuda')
+            if window > self.loaded.model.config.max_position_embeddings:
+                raise ValueError('Decoder window exceeds the Co-LMLM checkpoint context length')
+            self.annotator = load_annotator(vendor_src, annotator_model) if annotator_model else None
             tok = self.loaded.tokenizer
             sampling = {}
             if decoding.temperature > 0:
                 sampling.update(temperature=decoding.temperature, top_p=decoding.top_p,
                                 top_k=max(0, decoding.top_k))
-            self.generator = _CappedRetrieverGenerator(
+            self.generator = ResumingRetrieverGenerator(
                 model=self.loaded.model, tokenizer=tok, index=None, max_content_tokens=budget,
                 generation_config=GenerationConfig(
                     do_sample=bool(sampling), repetition_penalty=decoding.repetition_penalty,
-                    max_new_tokens=4096, use_cache=True, pad_token_id=tok.pad_token_id,
+                    max_new_tokens=window, use_cache=True, pad_token_id=tok.pad_token_id,
                     eos_token_id=tok.eos_token_id, **sampling),
                 retrieval_config=RetrievalConfig(
                     retrieval_top_k=1, similarity_threshold=0.7, max_retrievals=None))
 
-        def run(self, contexts, completions, identities, retrieval_only=False):
+            if decoding.frequency_penalty:
+                add_frequency_penalty(self.generator, decoding.frequency_penalty)
+
+        def run(self, contexts, completions, identities, retrieval_only=False, annotated=None):
             """Index the evidence per example, then run the official decoder on each prompt."""
             start = time.perf_counter()
-            indexes, audits, times = self.prepare_indexes(contexts, identities)
+            indexes, audits, times = self.prepare_indexes(contexts, identities, annotated)
             if retrieval_only:
                 prompts = build_retrieval_only_prompts(completions)
                 policy, usage = 'retrieval_only_query_v1', 'index_only'
@@ -148,7 +208,7 @@ def load_official_system(checkpoint, vendor_src, annotator_model, *, budget=32, 
             for prompt, index, audit, source_id in zip(prompts, indexes, audits, identities, strict=True):
                 if index.identity != source_id or audit['index_id'] != source_id:
                     raise ValueError('Co-LMLM index does not match the input')
-                answers.append(generate_answer(self.generator, prompt, index))
+                answers.append(generate_answer(self.generator, prompt, index, window))
                 audit.update(prompt_policy=policy, generation_prompt_sha256=hash_prompt_text(prompt),
                              context_usage=usage)
             torch.cuda.synchronize()
@@ -163,14 +223,16 @@ def generate(args, task, rows):
     """Write visible answers, retrieval events and index provenance in dataset order."""
     if args.full_run and share.validate_prediction_resume(args, task, 'colmlm'):
         return
-    system = load_official_system(args.checkpoint, args.vendor_src, args.annotator_model,
-                                  budget=args.max_new_tokens, decoding=args.decoding)
+    system = load_official_system(args.checkpoint, args.vendor_src,
+                                  None if args.representations else args.annotator_model,
+                                  budget=args.max_new_tokens, decoding=args.decoding, window=args.window)
 
     def predict(batch):
         identities = [task + ':' + r['source_id'] for r in batch]
         answers, audits, _ = system.run(
             [r['context'] for r in batch], [r['completion'] for r in batch],
-            identities, retrieval_only=args.retrieval_only)
+            identities, retrieval_only=args.retrieval_only,
+            annotated=[r['annotated_text'] for r in batch] if args.representations else None)
         return [dict(source_id=row['source_id'], generated_text=answer['answer'],
                      contextual=answer, index_audit=audit)
                 for row, answer, audit in zip(batch, answers, audits, strict=True)]
@@ -179,29 +241,78 @@ def generate(args, task, rows):
 
 
 def build_generation_parser():
-    """Select the upstream source, span annotator and retrieval policy."""
-    parser = share.common_parser('colmlm', engines=())
-    parser.set_defaults(backend='official_hf', window=4096)
-    parser.add_argument('--vendor-src', type=Path, required=True)
-    parser.add_argument('--annotator-model', type=Path, required=True)
-    parser.add_argument('--retrieval-only', action='store_true')
+    """Use shared model and dataset options alongside the upstream retrieval inputs."""
+    parser = build_parser('colmlm', CONFIG)
+    parser.add_argument('--vendor-src', type=Path, default=CONFIG['vendor_src'] or None)
+    parser.add_argument('--annotator-model', type=Path, default=CONFIG['annotator_model'] or None)
+    parser.add_argument('--representations', '--annotation-cache', type=Path,
+                        default=CONFIG['representations'] or None)
+    parser.add_argument('--retrieval-only', action='store_true', default=CONFIG['retrieval_only'])
+    parser.add_argument('--prepare-only', action='store_true', help='Cache spans without loading a retriever')
+    parser.add_argument('--smoke', action='store_true', help='Run the Co-LMLM scoring preflight')
     return parser
 
 
 def main(argv=None):
-    """Bind the generation and retrieval settings to one dataset release."""
-    argv = share.configured_argv(CONFIG, argv)
-    args = share.parse_generation_args(build_generation_parser(), argv)
-    if args.plan:
-        print(json.dumps(dict(required_gpus=1, method='colmlm')))
+    """Plan, annotate or run the selected architectures using the official Co-LMLM backend."""
+    parser = build_generation_parser()
+    args = share.parse_generation_args(parser, argv)
+    args.local_files_only = args.local_files_only or CONFIG['local_files_only']
+    datasets = args.dataset or CONFIG['datasets']
+    if not datasets or len(set(datasets)) != len(datasets):
+        parser.error('Select distinct supported datasets.')
+    if args.smoke and 'factscore' in datasets:
+        parser.error('--smoke requires a QA dataset. FActScore uses all 500 topics.')
+    for name in ('vendor_src', 'annotator_model', 'representations'):
+        path = getattr(args, name)
+        if path:
+            setattr(args, name, path.expanduser())
+    if args.plan or args.prepare_only:
+        if args.plan and args.checkpoint and not args.prepare_only:
+            checkpoints, out = resolve_runs(parser, args, CONFIG, datasets)
+            print(f'Output: {out}', file=sys.stderr)
+            for name, path in checkpoints.items():
+                print(f'{name}: {path}', file=sys.stderr)
+        if not args.plan and not args.representations:
+            parser.error('Set COLMLM_ANNOTATION_CACHE or pass --annotation-cache for --prepare-only.')
+        return prepare_annotations(args, datasets, load_annotator)
+
+    if not args.vendor_src:
+        parser.error('Set FCP_COLMLM_SRC or pass --vendor-src.')
+    if not (args.annotator_model or args.representations):
+        parser.error('Pass --annotator-model or reuse --annotation-cache.')
+    if not args.representations and len(args.architecture or CONFIG['architectures']) > 1:
+        checkpoints, args.out = resolve_runs(parser, args, CONFIG, datasets)
+        if len(checkpoints) > 1:
+            args.representations = args.out / 'annotations'
+            prepare_annotations(copy(args), datasets, load_annotator)
+    if dispatch_batch(parser, args, CONFIG):
         return
+
+    # The QA smoke subset requires QA IDs and aliases. Keep the shared batch preflight.
+    if args.dataset == 'factscore':
+        args.skip_smoke = True
     public, receipt = share.load_generation_data(args)
-    settings = dict(retrieval_only=args.retrieval_only)
-    if args.architecture or args.smoke:
-        settings.update(annotator=share.get_model_identity(args.annotator_model),
-                        vendor={str(p.relative_to(args.vendor_src)): share.hash_file(p)
-                                for p in sorted(args.vendor_src.rglob('*.py'))})
-    share.run_generation(args, argv, public, receipt, generate, settings)
+    settings = dict(retrieval_only=args.retrieval_only, vendor=vendor_identity(args.vendor_src))
+    if args.representations:
+        args.representations = annotation_folder(args.representations, args.dataset)
+        if not (args.representations / 'READY.json').is_file():
+            parser.error(f'{args.dataset}: missing Co-LMLM annotations. Run --prepare-only first.')
+        rows = build_runtime_records(public, receipt['completion_version'])
+        texts = read_annotations(args.representations, args, rows, receipt)
+        annotations = {row['source_id']: text for row, text in zip(rows, texts, strict=True)}
+    else:
+        settings['annotator'] = share.get_model_identity(args.annotator_model)
+
+    def attach_annotations(worker, records, data):
+        """Join cached spans by source ID after the shared smoke subset selection."""
+        return [dict(row, annotated_text=annotations[row['source_id']]) for row in records]
+
+    share.run_generation(args, argv, public, receipt, generate, settings,
+                         prepare=attach_annotations if args.representations else None)
+    if args.show_examples and not args.smoke:
+        rows = build_runtime_records(public[:1], receipt['completion_version'])
+        print_examples(args.dataset, args.out, rows)
 
 
 if __name__ == '__main__':

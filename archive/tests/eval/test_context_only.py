@@ -6,7 +6,7 @@ R=ROOT.parent/'baseline/colmlm'
 
 def load_run():
     tree=ast.parse((R/'retrieval.py').read_text())
-    helpers=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ['hash_prompt_text','build_golden_prompts']]
+    helpers=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in ['hash_prompt_text','build_golden_prompts','build_retrieval_only_prompts']]
     ns={'hashlib':hashlib,'GOLDEN_PROMPT_POLICY':'context_completion_context_index_v1'}
     exec(compile(ast.Module(body=helpers,type_ignores=[]),str(R/'retrieval.py'),'exec'),ns)
     cls=next(x for x in tree.body if isinstance(x,ast.ClassDef) and x.name=='OnlineSystem')
@@ -47,11 +47,19 @@ class ContextRAG(unittest.TestCase):
         s,_,_=self.fixture()
         with self.assertRaises(AssertionError):s.run(['a','b'],['The city is'],['one','two'])
     def test_preflight_uses_same_context_completion_prompts(self):
-        tree=ast.parse((ROOT/'generation.py').read_text())
-        assignments=[n for n in ast.walk(tree) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='prompts' for t in n.targets)]
-        self.assertEqual(len(assignments),1)
-        self.assertEqual(assignments[0].value.orelse.func.id,'build_golden_prompts')
-        self.assertEqual(assignments[0].value.body.func.id,'build_retrieval_only_prompts')
-        self.assertNotIn("model_input('vanilla'",(ROOT/'generation.py').read_text())
+        """Exercise the actual official-system prompt branch for both evaluation policies."""
+        ns=load_run()
+        tree=ast.parse((R/'generation.py').read_text())
+        cls=next(node for node in ast.walk(tree) if isinstance(node,ast.ClassDef) and node.name=='OfficialSystem')
+        run=next(node for node in cls.body if isinstance(node,ast.FunctionDef) and node.name=='run')
+        prompts=[]
+        ns['generate_answer']=lambda generator,prompt,index,window: prompts.append(prompt)
+        ns['window']=8192
+        exec(compile(ast.Module(body=[run],type_ignores=[]),str(R/'generation.py'),'exec'),ns)
+        system=types.SimpleNamespace(generator=None,prepare_indexes=lambda *args: (
+            [types.SimpleNamespace(identity='one')],[dict(index_id='one')],{}))
+        for retrieval_only in (False, True):
+            ns['run'](system, ['evidence'], ['The author is'], ['one'], retrieval_only)
+        self.assertEqual(prompts,['evidence\n\nThe author is','The author is'])
         self.assertIn('BatchedRetrievalGenerator(self.native)',(R/'retrieval.py').read_text())
 if __name__=='__main__':unittest.main()

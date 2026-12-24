@@ -88,17 +88,26 @@ their logical rotary positions, so moving their storage needs no rotation."""
 import time
 from lmlm.eval.hf_generate import _CappedRetrieverGenerator
 
-class BoundedGenerator(_CappedRetrieverGenerator):
+class ResumingRetrieverGenerator(_CappedRetrieverGenerator):
+    """After a miss, advance one token before allowing another retrieval."""
 
     def _call_generate(self, input_ids, max_new_tokens, forbidden_ids, trigger_ids, past_key_values):
-        """Call generate.
-
-Inputs: input_ids, max_new_tokens, forbidden_ids, trigger_ids, past_key_values
-Outputs: Return the computed result; invalid inputs raise an exception."""
-        if past_key_values is not None and past_key_values.get_seq_length() >= input_ids.shape[1]:
-            assert past_key_values.get_seq_length() == input_ids.shape[1], 'Cache exceeds retained prefix'
-            past_key_values.crop(input_ids.shape[1] - 1)
+        """Leave one uncached input token and scope the rollback mask to a single step."""
+        if past_key_values is not None:
+            length = input_ids.shape[1]
+            cached = past_key_values.get_seq_length()
+            if cached > length:
+                raise ValueError('Cache exceeds retained prefix')
+            if cached == length:
+                past_key_values.crop(length - 1)
+        # Upstream clears the temporary mask only when a segment returns.
+        # Permanent restrictions are reapplied at the start of each segment.
+        if not set(trigger_ids).isdisjoint(forbidden_ids):
+            max_new_tokens = min(max_new_tokens, 1)
         return super()._call_generate(input_ids, max_new_tokens, forbidden_ids, trigger_ids, past_key_values)
+
+
+class BoundedGenerator(ResumingRetrieverGenerator):
 
     def _perform_retrieval(self, ids):
         """Perform retrieval.
@@ -241,7 +250,6 @@ Outputs: No return value; apply the documented operation to the supplied state o
         before_trigger = [None] * size
         budgets = [4096 - len(p) for p in encoded]
         retrieval_config = self.native.gen.retrieval_config
-        fallback = [False] * size
 
         def choose(i, logits, forbid_trigger=False):
             """Choose.
@@ -255,7 +263,7 @@ Outputs: No return value; apply the documented operation to the supplied state o
             if ann.question_end is not None:
                 scores[ann.question_end] = -torch.inf
             limit = retrieval_config.max_retrievals
-            if forbid_trigger or fallback[i] or (limit is not None and len(hits[i]) >= limit):
+            if forbid_trigger or (limit is not None and len(hits[i]) >= limit):
                 scores[ann.fact_start] = -torch.inf
             assert torch.isfinite(scores).any()
             token = int(scores.argmax())
@@ -306,7 +314,6 @@ Outputs: No return value; apply the documented operation to the supplied state o
                         failures[i] += 1
                         raw[i].pop()
                         fed[i].pop()
-                        fallback[i] = True
                         mask[i, -1] = 0
                         rolled_back = True
                         choose(i, before_trigger[i], forbid_trigger=True)
@@ -348,6 +355,15 @@ Inputs: texts, pin_memory
 Outputs: Return the computed result; invalid inputs raise an exception."""
         loader, n = super()._create_inference_dataloader(texts, pin_memory)
         return (DataLoader(loader.dataset, batch_size=loader.batch_size, collate_fn=loader.collate_fn, num_workers=0, pin_memory=pin_memory), n)
+
+def annotate_contexts(annotator, contexts, identities):
+    """Apply upstream fact-span annotation to evidence only, preserving the requested order."""
+    if any(annotator.count_tokens(c) > 4096 for c in contexts):
+        raise ValueError('Co-LMLM evidence exceeds the annotator window')
+    prompts = [Prompt(prompt=c, id=i) for c, i in zip(contexts, identities, strict=True)]
+    responses = annotator.annotate_batch(prompts)
+    return [responses[i].text for i in identities]
+
 
 class QuestionIndex:
 
@@ -392,18 +408,18 @@ Outputs: No return value; apply the documented operation to the supplied state o
         self.native.gen = BoundedGenerator(model=self.loaded.model, tokenizer=self.loaded.tokenizer, index=self.native.index, generation_config=GenerationConfig(do_sample=False, max_new_tokens=4096, pad_token_id=self.loaded.tokenizer.pad_token_id, eos_token_id=self.loaded.tokenizer.eos_token_id, use_cache=True), retrieval_config=RetrievalConfig(retrieval_top_k=1, similarity_threshold=0.7, max_retrievals=None), max_content_tokens=MAX_ANSWER_TOKENS)
         self.batched = BatchedRetrievalGenerator(self.native)
 
-    def prepare_indexes(self, contexts, identities):
-        """Prepare indexes.
-
-Inputs: contexts, identities
-Outputs: Return the computed result; invalid inputs raise an exception."""
-        assert len(contexts) == len(identities) == len(set(identities))
-        assert all((self.annotator.count_tokens(c) <= 4096 for c in contexts)), 'No silent annotation truncation'
-        start = time.perf_counter()
-        responses = self.annotator.annotate_batch([Prompt(prompt=c, id=i) for c, i in zip(contexts, identities)])
-        torch.cuda.synchronize()
-        annotation_s = time.perf_counter() - start
-        annotated = [responses[i].text for i in identities]
+    def prepare_indexes(self, contexts, identities, annotated=None):
+        """Reuse optional fact spans but always embed them with the active retriever."""
+        if len(contexts) != len(identities) or len(set(identities)) != len(identities):
+            raise ValueError('Co-LMLM requires one distinct identity per context')
+        annotation_s = 0.0
+        if annotated is None:
+            start = time.perf_counter()
+            annotated = annotate_contexts(self.annotator, contexts, identities)
+            torch.cuda.synchronize()
+            annotation_s = time.perf_counter() - start
+        if len(annotated) != len(identities):
+            raise ValueError('Missing Co-LMLM fact annotations')
         start = time.perf_counter()
         self.loaded.model.config.use_cache = False
         try:

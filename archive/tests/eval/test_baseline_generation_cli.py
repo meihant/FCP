@@ -151,7 +151,7 @@ class BaselineGenerationCLI(unittest.TestCase):
                 self.assertEqual(args.method, 'kllm')
                 self.assertEqual(kllm.representation_folder(args.representations, dataset),
                                  root / 'maps' / dataset / 'kllm')
-                self.assertEqual(examples.count(f'[{dataset}] Example '), 3)
+                self.assertEqual(examples.count(f'[{dataset}] Example '), 1)
                 self.assertTrue((root / 'logs' / f'kllm_{dataset}.log').is_file())
 
     def test_removed_vanilla_flags(self):
@@ -189,11 +189,14 @@ class BaselineGenerationCLI(unittest.TestCase):
             self.assertEqual(summary.count('Alias Hit=25.00%'), 2)
             self.assertNotIn('Example 1', summary)
             self.assertNotIn('tokens/s', summary)
-            self.assertEqual(examples.count('Context: Evidence 0\nSecond line'), 2)
-            self.assertNotIn('Evidence 3', examples)
-            self.assertLess(examples.index('[nq] Example 3'), examples.index('[squad] Example 1'))
+            self.assertEqual(examples.count('Context: Evidence 0\n         Second line'), 2)
+            self.assertNotIn('Evidence 1', examples)
+            fields = ['Context:', 'Completion:', 'Gold:', 'Prediction:', 'Correct:']
+            positions = [examples.index(field) for field in fields]
+            self.assertEqual(positions, sorted(positions))
+            self.assertLess(examples.index('[nq] Example 1'), examples.index('[squad] Example 1'))
             for name in config['datasets']:
-                self.assertEqual(examples.count(f'[{name}] Example '), 3)
+                self.assertEqual(examples.count(f'[{name}] Example '), 1)
                 log = Path(folder) / 'logs' / f'vanilla_{name}.log'
                 self.assertEqual(log.read_text().splitlines()[-1], f'worker {name}')
 
@@ -290,21 +293,25 @@ class BaselineGenerationCLI(unittest.TestCase):
                 fcp.main(flags + ['--checkpoint', str(root), '--architecture', 'smollm17b', 'gemma1b',
                                   '--dataset', 'nq', '--show-examples'])
                 self.assertEqual(calls, [('smollm17b', 'nq'), ('gemma1b', 'nq')])
-                self.assertEqual(output.getvalue().count('[nq] Example'), 6)
+                self.assertEqual(output.getvalue().count('[nq] Example'), 2)
                 self.assertLess(output.getvalue().rindex('Alias Hit='), output.getvalue().index('Example 1'))
 
     def test_shared_vanilla_factscore(self):
-        """Run Vanilla through the shared CLI and print three biographies without triples."""
+        """Run Vanilla through the shared CLI and show the first biography and its verdicts."""
         from eval import generation
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             checkpoint = root / 'Vanilla-SmolLM2-360M-20B-8k/checkpoints/20B'
             checkpoint.mkdir(parents=True)
-            rows = [dict(source_id=str(i), context=f'Evidence {i}', completion=f'Person {i} is')
+            rows = [dict(source_id=str(i), topic=f'Person {i}', context=f'Evidence {i}', completion=f'Person {i} is')
                     for i in range(4)]
             with (root / 'predictions.jsonl').open('w') as stream:
                 for row in rows:
                     print(json.dumps(dict(source_id=row['source_id'], generated_text=' a scientist.')), file=stream)
+            facts = [dict(atom='Person 0 is a scientist.', is_supported=True),
+                     dict(atom='Person 0 was born in Paris.', is_supported=False)]
+            share.write_json(root / 'score.json', dict(topics=[r['topic'] for r in rows],
+                             decisions=[facts, None, None, None]))
             flags = ['--dataset', 'factscore', '--checkpoint', folder, '--out', folder,
                      '--max-new-tokens', '128', '--repetition-penalty', '1.1', '--show-examples']
             with (patch.dict(generation.CONFIG, triple_cache=None, architectures=['smollm360m']),
@@ -319,11 +326,39 @@ class BaselineGenerationCLI(unittest.TestCase):
                 self.assertEqual(run.call_args.kwargs, {'settings': {}})
                 self.assertEqual(args.max_new_tokens, 128)
                 self.assertEqual(args.decoding.repetition_penalty, 1.1)
-                self.assertEqual(output.getvalue().count('Biography:'), 3)
-                self.assertIn('Biography: Person 0 is a scientist.', output.getvalue())
+                self.assertEqual(output.getvalue().count('Biography:'), 1)
+                self.assertIn('Biography:\nPerson 0 is a scientist.', output.getvalue())
+                self.assertLess(output.getvalue().index('Biography:'), output.getvalue().index('Atomic facts'))
+                self.assertLess(output.getvalue().index('Context:'), output.getvalue().index('Completion:'))
+                self.assertLess(output.getvalue().index('Completion:'), output.getvalue().index('Biography:'))
                 self.assertNotIn('Triples:', output.getvalue())
+                self.assertIn('Atomic facts  |  2 total  |  1 supported  |  1 unsupported', output.getvalue())
+                self.assertRegex(output.getvalue(), r'1[.] \[Supported\]\s+Person 0 is a scientist[.]')
+                self.assertRegex(output.getvalue(), r'2[.] \[Unsupported\]\s+Person 0 was born in Paris[.]')
                 with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                     generation.main(['--method', 'vanilla', '--prepare-only'] + flags)
+
+    def test_factscore_example_without_decisions(self):
+        """Keep unscored biographies visible and reject results from another topic or run."""
+        from eval import generation
+        row = dict(source_id='0', topic='Alex', completion='Alex is', context='Evidence')
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            prediction = dict(source_id='0', generated_text=' unknown.', triples='[Start]Alex[Mid-SR]lives_in[Mid-RO]Paris[End]')
+            (root / 'predictions.jsonl').write_text(json.dumps(prediction) + '\n')
+            for facts in (None, []):
+                share.write_json(root / 'score.json', dict(topics=['Alex'], decisions=[facts]))
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    generation.print_examples('factscore', root, [row])
+                fields = ['Context:', 'Triples:', 'Completion:', 'Biography:', 'Atomic facts:']
+                positions = [output.getvalue().index(field) for field in fields]
+                self.assertEqual(positions, sorted(positions))
+                self.assertIn('Alex | lives_in | Paris', output.getvalue())
+                self.assertIn('Atomic facts: none scored', output.getvalue())
+            for score in (dict(topics=['Other']), dict(predictions_sha256='changed')):
+                share.write_json(root / 'score.json', score)
+                with self.assertRaises(ValueError), contextlib.redirect_stdout(io.StringIO()):
+                    generation.print_examples('factscore', root, [row])
 
     def test_shared_vanilla_workers(self):
         """Vanilla selected in CONFIG sends no extraction flags to dataset workers."""
