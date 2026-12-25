@@ -47,7 +47,7 @@ class WikipediaInference(unittest.TestCase):
         extractor.extract_batch.side_effect = lambda rows: ([dict(rows[0], triples='facts')], {}, {}, 0)
         with patch('inference.QueryGuidedTripleExtractor', return_value=extractor), \
                 patch.dict(sys.modules, {'vllm': SimpleNamespace(SamplingParams=Mock())}):
-            record = inference.prepare_record('Who wrote Hamlet?', 'private evidence', 'model')
+            record = inference.rewrite_and_extract_triples('Who wrote Hamlet?', 'private evidence', 'model')
         messages = extractor.tokenizer.apply_chat_template.call_args.args[0]
         self.assertNotIn('private evidence', str(messages))
         self.assertIn('Who wrote Hamlet?', messages[1]['content'])
@@ -61,12 +61,16 @@ class WikipediaInference(unittest.TestCase):
         output = io.StringIO()
         with patch('builtins.input', return_value='Who wrote Hamlet?'), \
                 patch('inference.search_wikipedia', return_value=hits), \
-                patch('inference.isolated', side_effect=[hits, dict(triples='facts')]) as worker, \
+                patch('inference.run_in_separate_process', side_effect=[hits, dict(triples='facts')]) as worker, \
                 patch.object(inference.FCPPipeline, 'from_pretrained') as load, redirect_stdout(output):
             pipeline = load.return_value.__enter__.return_value
             pipeline.return_value = ' Shakespeare'
             inference.main([])
-        self.assertEqual(worker.call_args.args[1:3], ('Who wrote Hamlet?', 'evidence'))
+        rank, extract = worker.call_args_list
+        self.assertIs(rank.args[0], inference.rank_live_passages)
+        self.assertIs(extract.args[0], inference.rewrite_and_extract_triples)
+        self.assertEqual(extract.kwargs['question'], 'Who wrote Hamlet?')
+        self.assertEqual(extract.kwargs['context'], 'evidence')
         pipeline.assert_called_once_with(dict(triples='facts'), max_new_tokens=32)
         self.assertIn('Answer: Shakespeare', output.getvalue())
         self.assertIn('article', output.getvalue())

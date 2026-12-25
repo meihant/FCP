@@ -17,7 +17,8 @@ from urllib.request import Request, urlopen
 from eval.benchmark_preprocessing import (
     REWRITE_SYSTEM, build_completion_rewrite_request, parse_completion_rewrite,
 )
-from eval.generation import CONFIG, WORK, FCPPipeline, isolated, rerank, retrieve
+from eval.generation import CONFIG, WORK, FCPPipeline, rerank, retrieve
+from eval.generation import isolated as run_in_separate_process
 from eval.query_guided_triple_extraction_pipeline import QueryGuidedTripleExtractor
 
 # Use the same local checkpoints as the evaluation suite. No model downloads are needed.
@@ -92,7 +93,10 @@ def get_evidence(args):
     """Select up to five passages using live search or the evaluation BM25 index."""
     if args.wiki == 'live':
         hits = search_wikipedia(args.question)
-        return isolated(rank_live_passages, args.question, hits, args.reranker)
+        # The reranker process exits and releases its GPU memory before extraction.
+        return run_in_separate_process(
+            rank_live_passages, question=args.question, hits=hits, model=args.reranker
+        )
 
     # The local path shares BM25 and reranker caches with eval/generation.py.
     options = argparse.Namespace(
@@ -120,7 +124,7 @@ def question_to_completion(question, extractor):
     return parse_completion_rewrite(raw, 'single', question)['completion']
 
 
-def prepare_record(question, context, model):
+def rewrite_and_extract_triples(question, context, model):
     """Use one Qwen instance for both rewriting and completion-guided extraction."""
     extractor = QueryGuidedTripleExtractor(model)
     extractor.load_resident(batch_size=1)
@@ -137,7 +141,11 @@ def prepare_record(question, context, model):
 def answer_question(args, hits):
     """Release each auxiliary model before loading the FCP checkpoint on the same GPU."""
     context = '\n\n'.join(hit['text'] for hit in hits)
-    record = isolated(prepare_record, args.question, context, args.extractor)
+    # Release Qwen's GPU memory before loading FCP on the same device.
+    record = run_in_separate_process(
+        rewrite_and_extract_triples, question=args.question, context=context, model=args.extractor
+    )
+
     # Use the standard QA defaults and the shared raw-evidence fallback for empty triples.
     with FCPPipeline.from_pretrained(args.checkpoint, window=8192, batch_size=1) as pipeline:
         answer = pipeline(record, max_new_tokens=32)
