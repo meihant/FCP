@@ -23,7 +23,7 @@ class InferenceCLI(unittest.TestCase):
                 args = run_inference.parse_args(argv)
                 with patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()), \
                         patch.object(run_inference, 'resolve_model_directory', return_value=Path(folder)) as resolve, \
-                        patch.object(run_inference.FCPPipeline, 'from_pretrained') as factory:
+                        patch('eval.generation.FCPPipeline.from_pretrained') as factory:
                     pipeline = factory.return_value.__enter__.return_value
                     pipeline.generate_batch.return_value = [dict(generated_text=' Warsaw')]
                     result = run_inference.run(args)

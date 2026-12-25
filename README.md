@@ -1,6 +1,18 @@
 # FCP
 
-**Fact-Conditional Pretraining** trains language models to reconstruct text from factual triples, reducing factual memorization and improving evidence-grounded generation.
+**Fact-Conditional Pretraining (FCP)** trains a language model to reconstruct text from factual triples. This teaches the model to use facts supplied at inference time, so it can answer questions about events after training without a weight update.
+
+For time-sensitive questions, FCP reads English Wikipedia when you ask. The answer depends on what the retrieved pages report. Each source link points to the revision used for that answer.
+
+```mermaid
+flowchart LR
+    Q["Your question"] --> W["Search Wikipedia"]
+    W --> P["Select the top 5 passages"]
+    P --> F["Extract relevant facts"]
+    F --> M["FCP"]
+    Q --> M
+    M --> A["Answer with source links"]
+```
 
 ## Released models and pretraining corpus
 
@@ -22,6 +34,19 @@ python -m pip install -e . --no-deps
 ```
 
 For [FActScore setup and evaluation](experiments/factscore/README.md), use the same Python environment for generation and scoring.
+
+### Ask Wikipedia (one GPU)
+
+Use local checkpoints for FCP, Qwen3-8B and Qwen3-Reranker-4B. Set these paths if they differ from the evaluation workspace defaults.
+
+```bash
+export FCP_CHECKPOINT=/path/to/FCP-360M
+export FCP_EXTRACTOR=/path/to/Qwen3-8B
+export FCP_RERANKER=/path/to/Qwen3-Reranker-4B
+python inference.py "Who is the current prime minister of Canada?"
+```
+
+Omit the question to type it interactively. Add `--show-evidence` to read the selected passages. Live search sends the search terms to English Wikipedia and requires network access. For offline retrieval, pass `--wiki /path/to/lucene-index` with [the evaluation retrieval setup](eval/README.md).
 
 ### Text evidence (two GPUs)
 

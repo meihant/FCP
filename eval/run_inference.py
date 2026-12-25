@@ -6,7 +6,6 @@ from pathlib import Path
 import sys
 import time
 
-from inference import FCPPipeline
 from eval.fcp_evidence import prepare_evidence
 from eval.evaluation import rescore_predictions, score_dataset_prediction
 from eval.factoid_qa_eval.prepare_dataset import build_runtime_records
@@ -44,6 +43,7 @@ def parse_args(argv=None):
 
 def run(args):
     """Resolve the required models and generate one answer with unchanged pipeline semantics."""
+    from eval.generation import FCPPipeline
     work = args.work_dir.expanduser().resolve()
     for variable, directory in [('HF_HOME', 'cache/huggingface'), ('VLLM_CACHE_ROOT', 'cache/vllm'), ('TMPDIR', 'tmp')]:
         folder = work / directory
@@ -77,6 +77,7 @@ def main(argv=None):
 
 def add_fcp_arguments(parser):
     """Expose pipeline tuning and cache options for generation and matrix CLIs."""
+    from eval.generation import FCPPipeline
     import inspect
     defaults = inspect.signature(FCPPipeline.from_pretrained).parameters
     for name, kind in (('batch_size', int), ('extraction_batch_size', int),
@@ -148,6 +149,7 @@ def generate_fcp_predictions(args, task, source_rows):
     Cached runs retain the configured answer batching. The outer entrypoint gates
     this function on actual GPU smoke unless explicitly skipped by the caller.
     """
+    from eval.generation import FCPPipeline
     from eval.triple_cache import load_cached_triples, save_cached_triples
     full_run = getattr(args, 'full_run', True)
     if full_run and validate_prediction_resume(args, task, 'fcp'):
@@ -232,6 +234,7 @@ def build_online_parser():
 
 def generate_benchmark_answers(argv=None):
     """Plan or run an FCP benchmark from the command line and write scored predictions."""
+    from eval.generation import FCPPipeline
     from eval.triple_cache import load_cached_triples
     args = parse_generation_args(build_online_parser(), argv)
     if args.skip_smoke and args.smoke:
