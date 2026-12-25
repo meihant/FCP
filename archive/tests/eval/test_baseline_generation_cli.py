@@ -252,7 +252,7 @@ class BaselineGenerationCLI(unittest.TestCase):
                 (paths[name] / 'model.safetensors').touch()
             datasets = ['factscore', 'nq']
             out = root / 'out'
-            flags = ['--out', str(out), '--triple-cache', 'triples', '--max-new-tokens', '128']
+            flags = ['--out', str(out), '--triple-cache', 'triples']
             calls = []
 
             def simulate(command, **kwargs):
@@ -264,13 +264,13 @@ class BaselineGenerationCLI(unittest.TestCase):
                 self.assertEqual(args.checkpoint, paths[name])
                 self.assertEqual(args.out, out / name / dataset)
                 self.assertEqual(args.triple_cache, Path('triples'))
-                self.assertEqual(args.max_new_tokens, 128)
+                self.assertEqual(args.max_new_tokens, 128 if dataset == 'factscore' else 32)
                 calls.append((name, dataset))
                 share.write_json(args.out / 'score.json', dict(n=1, factscore_percent=50))
                 share.write_json(args.out / 'completed.json', dict(n=1, alias_hit_percent=25))
                 return subprocess.CompletedProcess(command, 0)
 
-            with (patch.dict(fcp.CONFIG, architectures=list(paths), datasets=datasets,
+            with (patch.dict(fcp.CONFIG, architectures=list(paths), datasets=datasets, factscore_runs=1,
                              checkpoint=paths['smollm360m']),
                   patch.object(subprocess, 'run', side_effect=simulate),
                   contextlib.redirect_stdout(io.StringIO()) as output):
@@ -310,11 +310,12 @@ class BaselineGenerationCLI(unittest.TestCase):
                     print(json.dumps(dict(source_id=row['source_id'], generated_text=' a scientist.')), file=stream)
             facts = [dict(atom='Person 0 is a scientist.', is_supported=True),
                      dict(atom='Person 0 was born in Paris.', is_supported=False)]
+            share.write_json(root / 'runtime_input.json', rows)
             share.write_json(root / 'score.json', dict(topics=[r['topic'] for r in rows],
                              decisions=[facts, None, None, None]))
             flags = ['--dataset', 'factscore', '--checkpoint', folder, '--out', folder,
-                     '--max-new-tokens', '128', '--repetition-penalty', '1.1', '--show-examples']
-            with (patch.dict(generation.CONFIG, triple_cache=None, architectures=['smollm360m']),
+                     '--show-examples']
+            with (patch.dict(generation.CONFIG, triple_cache=None, architectures=['smollm360m'], factscore_runs=1),
                   patch.object(share, 'get_model_identity', return_value={}),
                   patch.object(share, 'load_generation_data', return_value=(rows, {'completion_version': 'factscore_biography_v1'})),
                   patch.object(share, 'run_generation') as run,
@@ -325,7 +326,7 @@ class BaselineGenerationCLI(unittest.TestCase):
                 self.assertIs(run.call_args.args[4], vanilla.generate)
                 self.assertEqual(run.call_args.kwargs, {'settings': {}})
                 self.assertEqual(args.max_new_tokens, 128)
-                self.assertEqual(args.decoding.repetition_penalty, 1.1)
+                self.assertEqual(args.decoding.repetition_penalty, 1.0)
                 self.assertEqual(output.getvalue().count('Biography:'), 1)
                 self.assertIn('Biography:\nPerson 0 is a scientist.', output.getvalue())
                 self.assertLess(output.getvalue().index('Biography:'), output.getvalue().index('Atomic facts'))
@@ -379,7 +380,7 @@ class BaselineGenerationCLI(unittest.TestCase):
         """Infer each release, ignore stale OUT, and keep explicit output paths."""
         from eval import generation as fcp
         with (tempfile.TemporaryDirectory() as folder,
-              patch.dict(fcp.CONFIG, out='stale-output'),
+              patch.dict(fcp.CONFIG, out='stale-output', factscore_runs=1),
               patch.object(share, 'load_generation_data', return_value=([], {})) as load,
               patch.object(share, 'run_generation') as run,
               patch.object(fcp, 'print_examples') as examples,

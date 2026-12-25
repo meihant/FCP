@@ -8,36 +8,42 @@ import sys
 from eval.share import SHARED_ROOT, hash_file, read_json, read_json_lines
 
 
-def load_topics():
+def load_topics(*, topics_only=False):
     """Return official topics in order, using only raw evidence and the completion prefix."""
     config = os.getenv('FACTSCORE_CONFIG')
     if not config:
         raise ValueError('Set FACTSCORE_CONFIG to a prepared experiments/factscore config.json')
     config = Path(config).expanduser().resolve()
     spec = read_json(config)
+    topics = Path(spec['resources']) / 'topics.txt'
+    names = topics.read_text(encoding='utf-8').splitlines()
+    if len(names) != 500 or len(set(names)) != 500 or not all(name.strip() for name in names):
+        raise ValueError('Expected 500 distinct FActScore topics')
+    receipt = dict(dataset='factscore', n=len(names), completion_version='factscore_biography_v1',
+                   config=str(config), config_sha256=hash_file(config), topics_sha256=hash_file(topics))
+    if topics_only:
+        data = [dict(source_id=str(i), topic=name, completion=name + ' is') for i, name in enumerate(names)]
+        return data, dict(receipt, topics_only=True, data_sha256=receipt['topics_sha256'])
+
     folder = Path(spec.get('prepared_inputs') or spec['output'])
     evidence = folder / 'raw_evidence.json'
-    topics = Path(spec['resources']) / 'topics.txt'
     ready = read_json(folder / 'EVIDENCE_READY.json')
     if ready['data_sha256'] != hash_file(evidence) or ready['topics_sha256'] != hash_file(topics):
         raise ValueError('FActScore evidence or topic list changed')
     rows = read_json(evidence)
-    names = topics.read_text(encoding='utf-8').splitlines()
-    if len(rows) != 500 or len(set(names)) != 500 or [r['topic'] for r in rows] != names:
+    if [r['topic'] for r in rows] != names:
         raise ValueError('Expected all 500 FActScore topics in official order')
     for i, row in enumerate(rows):
         if (row['source_id'] != str(i) or row['completion'] != row['topic'] + ' is'
                 or not row['context'].strip() or row['context_sha256'] != sha256(row['context'].encode()).hexdigest()):
             raise ValueError(f'Invalid FActScore evidence at row {i}')
     data = [{k: row[k] for k in ('source_id', 'topic', 'context', 'completion')} for row in rows]
-    return data, dict(dataset='factscore', n=len(data), completion_version='factscore_biography_v1',
-                      config=str(config), config_sha256=hash_file(config), data_sha256=ready['data_sha256'],
-                      topics_sha256=ready['topics_sha256'])
+    return data, dict(receipt, data_sha256=ready['data_sha256'])
 
 
 def evaluate_biographies(path, receipt):
     """Verify alignment and score the prefix plus continuation with the project scorer."""
-    rows, current = load_topics()
+    rows, current = load_topics(topics_only=True) if receipt.get('topics_only') else load_topics()
     if any(receipt.get(key) != value for key, value in current.items()):
         raise ValueError('FActScore data receipt mismatch')
     path = path.resolve()

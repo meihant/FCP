@@ -127,20 +127,28 @@ def print_examples(dataset, out, rows, *, anonymous=None):
     print('=' * width)
 
 
+def print_metric(label, dataset, out):
+    """Report the same metric in single-dataset and matrix runs."""
+    if dataset != 'factscore':
+        result = share.read_json(out / 'completed.json')
+        metric = f"Alias Hit={result['alias_hit_percent']:.2f}%"
+    elif (out / 'summary.json').is_file():
+        result = share.read_json(out / 'summary.json')
+        metric = (f"FActScore mean={result['mean_percent']:.2f}%  "
+                  f"sample variance={result['sample_variance_pp2']:.4f} pp²")
+    else:
+        result = share.read_json(out / 'score.json')
+        value = result['factscore_percent']
+        metric = 'FActScore=' + ('N/A' if value is None else f'{value:.2f}%')
+    print(f"{label:<12} {dataset:<20} N={result['n']:<7} {metric}")
+
+
 def print_results(outputs, datasets, show_examples=False):
     """Report all scores before optionally reading any example files."""
     print('\nEvaluation Summary')
     for architecture, root in outputs.items():
         for dataset in datasets:
-            out = root / dataset
-            if dataset == 'factscore':
-                result = share.read_json(out / 'score.json')
-                value = result['factscore_percent']
-                metric = 'FActScore=' + ('N/A' if value is None else f'{value:.2f}%')
-            else:
-                result = share.read_json(out / 'completed.json')
-                metric = f"Alias Hit={result['alias_hit_percent']:.2f}%"
-            print(f"{architecture:<12} {dataset:<20} N={result['n']:<7} {metric}")
+            print_metric(architecture, dataset, root / dataset)
 
     if show_examples:
         print('\nPrediction Examples')
@@ -148,6 +156,8 @@ def print_results(outputs, datasets, show_examples=False):
             print(f'\n[{architecture}]')
             for dataset in datasets:
                 out = root / dataset
+                if dataset == 'factscore' and (out / 'summary.json').is_file():
+                    out = out / share.read_json(out / 'summary.json')['runs'][0]['folder']
                 print_examples(dataset, out, share.read_json(out / 'runtime_input.json'))
 
 
@@ -178,18 +188,20 @@ def build_parser(method, config, *, methods=None):
     return parser
 
 
-def run_datasets(args, datasets):
+def run_datasets(args, datasets, *, entrypoint=None, flags=None):
     """Run one subprocess per dataset so generation and scoring share a dataset-specific log."""
     root = args.out
     logs = root / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
     settings = {k: v for k, v in vars(args).items() if k not in ('dataset', 'out', 'decoding', 'show_examples')}
-    flags = share.configured_argv(settings, []) + ['--no-show-examples']
+    if flags is None:
+        flags = share.configured_argv(settings, []) + ['--no-show-examples']
     for dataset in datasets:
         path = logs / f'{args.method}_{dataset}.log'
-        command = [sys.executable, '-u', str(share.generation_entrypoint(args.method)), *flags,
+        command = [sys.executable, '-u', str(entrypoint or share.generation_entrypoint(args.method)), *flags,
                    '--dataset', dataset, '--out', str(root / dataset)]
-        print(f'Running {args.architecture} {dataset} — {path}', flush=True)
+        if entrypoint is None:
+            print(f'Running {args.architecture} {dataset} — {path}', flush=True)
         with path.open('a', encoding='utf-8') as log:
             print(f'{args.method} {dataset} {command[3:]}', file=log, flush=True)
             process = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT)

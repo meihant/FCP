@@ -1,11 +1,33 @@
 # Evaluation
 
-Text/triple inference and Conda setup: [project README](../README.md#inference).
+Use the same offline entrypoint for all methods and datasets. Point `FCP_WORK_DIR` at the workspace containing the local releases, caches and scoring resources.
 
 ```bash
-python -m eval.benchmark --config assets.json --out "$FCP_WORK_DIR/results"
-python -m eval.benchmark --config assets.json --out "$FCP_WORK_DIR/results" --collect
+python eval/generation.py --checkpoint "$FCP_WORK_DIR/models" \
+  --method vanilla --architecture smollm360m --dataset nq hotpotqa factscore
 ```
 
-`assets.json`: `models[architecture][method]`, `extractor`, `ner_model`, `vendor_src`, `annotator_model`.
-Dataset preparation: `factoid_qa_eval/prepare_dataset.py`. Shared generation: `generation.py`. Scoring: `evaluation.py`.
+Choose `vanilla`, `kllm`, `co-lmlm` (index only), `co-lmlm+rag` (index and prompt), or `fcp`. Use `--show-examples` for one example per dataset after scoring. Use `--plan` to inspect inputs before generation.
+
+- NQ, SQuAD, TriviaQA, HotpotQA and 2WikiMultiHopQA use greedy decoding with 32 new tokens and report Alias Hit.
+- FActScore samples up to 128 new tokens with temperature 0.7, top-p 0.9 and seeds 42, 43, 44. Each seed has its own predictions and score. `summary.json` reports the mean percentage and sample variance in squared percentage points. Examples use seed 42.
+- Gold QA uses the pinned Hugging Face release. FActScore uses `FACTSCORE_CONFIG` and the prepared Wikipedia passages, or an aligned Hub JSON list of topic/context records via `--factscore-hub-file`.
+- For retrieval, add `--evidence retrieval --wiki INDEX --retrieval-top-k 5`. Supply a Lucene directory or a collection name under `--wiki-root`. BM25 retrieves 100 candidates by default. Add `--reranker PATH` for Qwen3 reranking. Use `--retrieve-only` to populate the BM25 cache with Pyserini and Java on a separate CPU node. Only retrieved passages enter the generator. FActScore verification keeps its own Wikipedia database.
+
+## Experiment presets
+
+`eval/run_suite.sh` selects configurations for the local cluster layout. Set `FCP_WORK_DIR` before launching it. From a GPU allocation use `bash eval/run_suite.sh shell` to enter the existing inference environment. In that shell run any preset below.
+
+```bash
+bash eval/run_suite.sh factscore
+bash eval/run_suite.sh retrieval
+bash eval/run_suite.sh matched
+bash eval/run_suite.sh compute
+bash eval/run_suite.sh prefix
+```
+
+Run the `bm25` preset with `BM25_IMAGE` on a compatible CPU node before `retrieval`. Set `DATASETS` (default `nq hotpotqa factscore`), `METHODS`, `DEPTHS` or `RESULTS_DIR` as needed. Use the same datasets and index for both stages. The FactScore-only preset runs all four architectures. The other presets use SmolLM2-360M.
+
+Matched evidence crosses Vanilla and FCP with `--input-format raw` and `triples`. Empty triples stay empty. The compute control uses `VANILLA_COMPUTE` or the local step-4969 export. The random-prefix control uses `RANDOM_FCP` and `FCP_DONOR_POOL` or the local 2B control and its pinned donor pool. It samples as many triple tokens as the raw passage contains, then retains the full passage and completion.
+
+For the original matrix workflow, use `python -m eval.benchmark --config assets.json --out "$FCP_WORK_DIR/results"` and repeat with `--collect`.

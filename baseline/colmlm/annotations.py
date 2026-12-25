@@ -34,7 +34,7 @@ def read_annotations(folder, args, rows, receipt):
     return texts
 
 
-def prepare_annotations(args, datasets, load_annotator):
+def prepare_annotations(args, datasets, load_annotator, *, loader=None):
     """Inspect caches or annotate missing datasets with a single official span model."""
     root = args.representations
     if root and len(datasets) > 1 and (root / 'READY.json').is_file():
@@ -42,7 +42,7 @@ def prepare_annotations(args, datasets, load_annotator):
     annotator = None
     for dataset in datasets:
         args.dataset = dataset
-        public, receipt = load_benchmark_arguments(args, dataset)
+        public, receipt = (loader or load_benchmark_arguments)(args, dataset)
         rows = build_runtime_records(public, receipt['completion_version'])
         folder = annotation_folder(root, dataset) if root else None
         cached = 0

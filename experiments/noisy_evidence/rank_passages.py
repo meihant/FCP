@@ -1,5 +1,4 @@
 """Use the official Qwen3 yes/no relevance template, retaining one nested Top-20 list."""
-from protocol import CONFIG_FILE, OUTPUT, DATASETS, read_json, write_json, file_hash, object_hash, verify_config
 import time, math
 
 def pad_ranked_hits(hits, size=20):
@@ -15,15 +14,12 @@ def pad_ranked_hits(hits, size=20):
     return top, repeats
 
 
-def main():
-    """Rank the cached candidates and retain one nested Top-20 list per question."""
+def load_reranker(checkpoint):
+    """Load the Qwen3 yes/no scorer used by both retrieval entrypoints."""
     import torch
     from transformers import AutoTokenizer, AutoModelForCausalLM
-    p = verify_config()
-    ready = read_json(OUTPUT / 'INPUTS_READY.json')
-    assert ready['passed'] and ready['plan_sha256'] == file_hash(CONFIG_FILE)
-    tok = AutoTokenizer.from_pretrained(p['reranker'], padding_side='left', local_files_only=True)
-    model = AutoModelForCausalLM.from_pretrained(p['reranker'], torch_dtype=torch.bfloat16, attn_implementation='sdpa', local_files_only=True).cuda().eval()
+    tok = AutoTokenizer.from_pretrained(checkpoint, padding_side='left', local_files_only=True)
+    model = AutoModelForCausalLM.from_pretrained(checkpoint, torch_dtype=torch.bfloat16, attn_implementation='sdpa', local_files_only=True).cuda().eval()
     prefix = '<|im_start|>system\nJudge whether the Document meets the requirements based on the Query and the Instruct provided. Note that the answer can only be "yes" or "no".<|im_end|>\n<|im_start|>user\n'
     suffix = '<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n'
     pt = tok.encode(prefix, add_special_tokens=False)
@@ -41,6 +37,16 @@ def main():
             logits = model(**inputs, logits_to_keep=1).logits[:, -1, :].float()
             assert torch.isfinite(logits).all()
             return torch.softmax(logits[:, [no, yes]], -1)[:, 1].cpu().tolist()
+    return compute
+
+
+def main():
+    """Rank the cached candidates and retain one nested Top-20 list per question."""
+    from protocol import CONFIG_FILE, OUTPUT, DATASETS, read_json, write_json, file_hash, object_hash, verify_config
+    p = verify_config()
+    ready = read_json(OUTPUT / 'INPUTS_READY.json')
+    assert ready['passed'] and ready['plan_sha256'] == file_hash(CONFIG_FILE)
+    compute = load_reranker(p['reranker'])
     for dataset in DATASETS:
         rows = read_json(OUTPUT / dataset / 'data.json')
         for start in range(0, len(rows), 16):

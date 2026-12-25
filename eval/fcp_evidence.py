@@ -87,14 +87,14 @@ def load_triples(args, rows, receipt):
     return rows
 
 
-def prepare_triples(args, datasets):
+def prepare_triples(args, datasets, *, loader=None):
     """Prepare all selected datasets with one extractor, keeping completed empty results."""
     if len(datasets) > 1 and (args.triple_cache / 'triples.json').is_file():
         raise ValueError('Use a cache root with a subdirectory per dataset.')
     extractor = None
     try:
         for dataset in datasets:
-            public, receipt = load_benchmark_arguments(args, dataset)
+            public, receipt = (loader or load_benchmark_arguments)(args, dataset)
             rows = build_runtime_records(public, receipt['completion_version'])
             inputs = [completion_extraction_input(row) for row in rows]
             folder = cache_folder(args.triple_cache, dataset)
