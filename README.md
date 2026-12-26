@@ -23,7 +23,6 @@ For time-sensitive questions, FCP reads evidence from the latest knowledge sourc
 
 ## Inference
 
-### Environment Install
 
 #### Build the Apptainer image
 ```bash
