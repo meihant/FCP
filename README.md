@@ -30,11 +30,21 @@ export FCP_WORK_DIR=/path/to/work
 bash install_container.sh
 ```
 
+#### Install additional dependencies
+```bash
+python3 -m pip install \
+    --target "$FCP_WORK_DIR/packages" \
+    -r requirement_inference.txt
+
+export PYTHONPATH="$FCP_WORK_DIR/packages${PYTHONPATH:+:$PYTHONPATH}"
+```
+
 #### Launch the container
 ```bash
 export SIF="$FCP_WORK_DIR/images/vllm-0.11.2.sif"
 
 export APPTAINERENV_FCP_WORK_DIR="$FCP_WORK_DIR"
+export APPTAINERENV_PYTHONPATH="$FCP_WORK_DIR/packages"
 export APPTAINERENV_VLLM_WORKER_MULTIPROC_METHOD=spawn
 
 apptainer shell --nv --cleanenv \
