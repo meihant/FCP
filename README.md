@@ -30,33 +30,6 @@ export FCP_WORK_DIR=/path/to/work
 bash install_container.sh
 ```
 
-#### Install additional dependencies
-
-Run once inside the container to reuse the preinstalled PyTorch and vLLM packages. Omit `--nv` for installation on a CPU node.
-
-```bash
-export SIF="$FCP_WORK_DIR/images/vllm-0.11.2.sif"
-
-export APPTAINERENV_FCP_WORK_DIR="$FCP_WORK_DIR"
-export APPTAINERENV_PYTHONNOUSERSITE=1
-export APPTAINERENV_VLLM_WORKER_MULTIPROC_METHOD=spawn
-unset APPTAINERENV_PYTHONPATH
-
-apptainer shell --nv --cleanenv \
-    --bind "$FCP_WORK_DIR:$FCP_WORK_DIR" \
-    --bind "$PWD:$PWD" \
-    --pwd "$PWD" \
-    "$SIF"
-```
-
-```bash
-python3 -m venv --system-site-packages "$FCP_WORK_DIR/envs/inference-v3"
-source "$FCP_WORK_DIR/envs/inference-v3/bin/activate"
-
-python3 -m pip install -r requirement_inference.txt
-```
-
-
 #### Download third-party LLMs
 ```bash
 bash download_models.sh
