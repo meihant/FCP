@@ -1,6 +1,6 @@
 r"""Build a global BM25 index from the SQLite file used for FActScore verification.
 
-Tested with Pyserini 0.25.0 and Java 17 (jdk4py 17):
+Standalone usage
     python eval/build_factscore_index.py --db /path/to/enwiki-20230401.db \
         --out "$FCP_WORK_DIR/wiki/factscore" --threads 8
 
@@ -8,12 +8,12 @@ Use --wiki "$FCP_WORK_DIR/wiki/factscore/index" in eval/generation.py.
 The source database is read-only. Allow room for temporary JSONL plus Lucene.
 """
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 import sqlite3
 import subprocess
-import sys
 from contextlib import closing, ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -57,7 +57,10 @@ def export_passages(db, folder, shard_size=100_000):
 
 def verify_index(index, stats):
     """Catch silent indexing failures before publishing the index."""
-    from pyserini.index.lucene import IndexReader
+    try:
+        from pyserini.index.lucene import LuceneIndexReader as IndexReader
+    except ImportError:  # Pyserini 0.25 and earlier
+        from pyserini.index.lucene import IndexReader
 
     reader = IndexReader(str(index))
     try:
@@ -71,7 +74,7 @@ def verify_index(index, stats):
         reader.reader.close()
 
 
-def build(db, out, threads):
+def build(db, out, threads, *, expected_sha256=None):
     if out.exists():
         raise FileExistsError(f"Choose a new --out directory. Already exists: {out}")
     db = db.resolve(strict=True)
@@ -80,6 +83,8 @@ def build(db, out, threads):
     with db.open("rb") as source:
         for block in iter(lambda: source.read(8 << 20), b""):
             digest.update(block)
+    if expected_sha256 and digest.hexdigest() != expected_sha256:
+        raise ValueError(f'Unexpected Wikipedia database checksum for {db}. Check the April 2023 snapshot.')
     out.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out.parent, prefix=".factscore-") as tmp:
         root = Path(tmp)
@@ -92,16 +97,63 @@ def build(db, out, threads):
             raise RuntimeError("Source changed during export. Use a static SQLite snapshot.")
         print(f"Indexing {stats['passages']:,} passages from {stats['articles']:,} articles", flush=True)
         subprocess.run([
-            sys.executable, "-m", "pyserini.index.lucene",
-            "--collection", "JsonCollection", "--input", str(shards),
-            "--index", str(index), "--generator", "DefaultLuceneDocumentGenerator",
-            "--threads", str(threads), "--storeRaw",
+            "java", "-cp", str(anserini_jar()), "io.anserini.index.IndexCollection",
+            "-collection", "JsonCollection", "-input", str(shards),
+            "-index", str(index), "-generator", "DefaultLuceneDocumentGenerator",
+            "-threads", str(threads), "-storeRaw",
         ], check=True)
         verify_index(index, stats)
         manifest = dict(source=str(db), sha256=digest.hexdigest(), **stats)
         (result / "source.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         result.rename(out)
     print(f"Ready: --wiki {out / 'index'}")
+
+
+def anserini_jar():
+    """Find the same Anserini JAR for indexing and search."""
+    import pyserini
+    root = Path(os.getenv('ANSERINI_CLASSPATH') or Path(pyserini.__file__).parent / 'resources/jars')
+    return max(root.glob('anserini-*-fatjar.jar'), key=os.path.getctime)
+
+
+def configure_java():
+    """Use the packaged JVM for indexing and search, or keep an existing system JDK."""
+    try:
+        from jdk4py import JAVA_HOME
+    except ImportError:
+        return  # Use the system JDK.
+    # BM25 needs only the standard JVM. Start it before Pyserini requests
+    # the optional vector module, which the compact jdk4py runtime omits.
+    import jnius_config
+    if not jnius_config.vm_running:
+        os.environ["JAVA_HOME"] = str(JAVA_HOME)
+        for key, suffix in (("PATH", "bin"), ("LD_LIBRARY_PATH", "lib/server")):
+            old = os.getenv(key)
+            os.environ[key] = str(Path(JAVA_HOME) / suffix) + (os.pathsep + old if old else "")
+        jnius_config.add_classpath(str(anserini_jar()))
+        import jnius  # noqa: F401
+
+
+def prepare_default_index(root):
+    """Build the shared April 2023 index once, even for concurrent dataset workers."""
+    root.mkdir(parents=True, exist_ok=True)
+    collection = root / 'factscore'
+    db = root / 'enwiki-20230401.db'
+    with (root / '.factscore.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (collection / 'index').is_dir():
+            return
+        if collection.exists():
+            raise FileExistsError(f'Incomplete Wikipedia collection at {collection}')
+        if not db.is_file():
+            import gdown
+            print(f'Downloading the April 2023 Wikipedia database to {db}', flush=True)
+            if not gdown.download(id='1Qu4JHWjpUKhGPaAW5UHhS5RJ545CVy4I', output=str(db), resume=True):
+                raise RuntimeError(f'Could not download {db}. Supply the database or an existing --wiki index.')
+        configure_java()
+        threads = max(1, int(os.getenv('SLURM_CPUS_PER_TASK', '4')))
+        build(db, collection, threads,
+              expected_sha256='31cf7b6b4465459844bb00f3a6ac75560fc7d1525112205a21859323dc5d33d7')
 
 
 def main():
@@ -114,16 +166,7 @@ def main():
         parser.error("--threads must be positive")
     if not args.db.is_file():
         parser.error(f"Missing database: {args.db}")
-    # Use the isolated Java runtime from the BM25 environment when available.
-    try:
-        from jdk4py import JAVA_HOME
-    except ImportError:
-        pass  # Use the system JDK.
-    else:
-        os.environ["JAVA_HOME"] = str(JAVA_HOME)
-        for key, suffix in (("PATH", "bin"), ("LD_LIBRARY_PATH", "lib/server")):
-            old = os.getenv(key)
-            os.environ[key] = str(Path(JAVA_HOME) / suffix) + (os.pathsep + old if old else "")
+    configure_java()
     build(args.db, args.out.absolute(), args.threads)
 
 

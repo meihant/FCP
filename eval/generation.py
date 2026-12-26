@@ -106,6 +106,11 @@ def wiki_index(args):
     path = Path(args.wiki).expanduser()
     if not path.is_absolute() and len(path.parts) == 1:
         path = args.wiki_root / path
+    default = WORK / 'wiki' / 'factscore'
+    if (path in (default, default / 'index') and not (default / 'index').is_dir()
+            and not getattr(args, 'local_files_only', True) and not args.plan):
+        from eval.build_factscore_index import prepare_default_index
+        prepare_default_index(default.parent)
     if (path / 'index').is_dir():
         path = path / 'index'
     if not path.is_dir():
@@ -117,6 +122,8 @@ def bm25_search(index, queries, k):
     """Search only public queries and read the stored Wikipedia passage text."""
     # Some Pyserini releases import the OpenAI client even for local Lucene search.
     os.environ.setdefault('OPENAI_API_KEY', 'unused-local-lucene-only')
+    from eval.build_factscore_index import configure_java
+    configure_java()
     from pyserini.search.lucene import LuceneSearcher
     searcher = LuceneSearcher(str(index))
     try:

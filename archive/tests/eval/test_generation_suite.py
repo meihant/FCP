@@ -34,6 +34,30 @@ class GenerationSuite(unittest.TestCase):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 parse(flag, '1')
 
+    def test_index_setup_is_opt_in_and_limited_to_the_default_path(self):
+        index = self.root / 'wiki' / 'factscore' / 'index'
+        flags = ['--evidence', 'retrieval', '--wiki', str(index)]
+        with (patch.object(g, 'WORK', self.root),
+              patch('eval.build_factscore_index.prepare_default_index') as prepare):
+            for extra in ([], ['--allow-download', '--plan'],
+                          ['--allow-download', '--wiki', str(self.root / 'custom')]):
+                with self.assertRaisesRegex(ValueError, 'does not exist'):
+                    g.wiki_index(parse(*flags, *extra))
+            prepare.assert_not_called()
+            prepare.side_effect = lambda root: (root / 'factscore' / 'index').mkdir(parents=True)
+            self.assertEqual(g.wiki_index(parse(*flags, '--allow-download')), index.resolve())
+            self.assertEqual(g.wiki_index(parse(*flags, '--allow-download')), index.resolve())
+            prepare.assert_called_once_with(self.root / 'wiki')
+
+    def test_index_setup_reuses_local_database_and_checks_snapshot(self):
+        from eval import build_factscore_index as builder
+        db = self.root / 'enwiki-20230401.db'
+        db.write_bytes(b'incomplete database')
+        with patch.object(builder, 'configure_java'), self.assertRaisesRegex(ValueError, 'checksum'):
+            builder.prepare_default_index(self.root)
+        self.assertFalse((self.root / 'factscore').exists())
+        self.assertEqual(db.read_bytes(), b'incomplete database')
+
     def test_retrieval_replaces_gold_and_reuses_ranking(self):
         index = self.root / 'wiki' / 'index'
         index.mkdir(parents=True)
