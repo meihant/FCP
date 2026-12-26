@@ -4,17 +4,18 @@ FCP and Vanilla complete `<topic> is` for all 500 official topics in order, with
 
 ## Generate and score
 
-On one GPU, set `FACTSCORE_CONFIG` to the prepared JSON file. For FCP, also set `FCP_TRIPLE_CACHE` to the cache root.
+For FCP-360M, follow the [container setup and gold example](../../eval/README.md#add-factscore-to-the-gold-run) first. It creates `$FCP_WORK_DIR/configs/factscore-fcp.json` and prepares all 500 topics. Run on one GPU from the repository root.
 
 ```bash
-python eval/generation.py --method fcp --dataset factscore \
-    --checkpoint "$FCP_WORK_DIR/models" --architecture smollm360m \
-    --max-new-tokens 128 --repetition-penalty 1.1
+export FACTSCORE_CONFIG="$FCP_WORK_DIR/configs/factscore-fcp.json"
+bash run.sh eval/generation.py --method fcp --dataset factscore \
+    --checkpoint "$FCP_WORK_DIR/models/FCP-360M" --architecture smollm360m \
+    --extractor "$FCP_WORK_DIR/models/Qwen3-8B" \
+    --triple-cache "$FCP_WORK_DIR/triples/completion" \
+    --out "$FCP_WORK_DIR/results/fcp360m/factscore/gold"
 ```
 
-Switch to `--method vanilla` for raw evidence. FCP is the default. A full standard checkpoint path also selects the architecture. Read `factscore_percent` in `score.json` under the printed output directory. Use `--out` to override the generated path.
-
-For multiple architectures, pass `--checkpoint "$FCP_WORK_DIR/models"` and edit `CONFIG["architectures"]` or pass `--architecture smollm135m smollm360m smollm17b gemma1b`. Each score is saved under `<out>/<architecture>/factscore/score.json`. Set `show_examples=True` or pass `--show-examples` for three examples per dataset after the summary.
+The shared evaluation driver samples up to 128 tokens with temperature 0.7 and top-p 0.9. It writes `score.json` for each seed (42, 43, 44) and the mean and sample variance in `summary.json`. The staged experiments below use a separate greedy protocol.
 
 The JSON field `scoring.is_npm` controls NPM verification. It defaults to `true` in all example configs.
 
@@ -28,9 +29,9 @@ The five stages below default to batches of 128. NPM checks each fact that Gemma
 | OLMo fact generation | `FACTSCORE_AFG_BATCH_SIZE` |
 | Gemma verification | `FACTSCORE_AFV_BATCH_SIZE` |
 
-## One-time setup
+## Alternative setup for staged experiments
 
-Use the [Conda inference environment](../../README.md#inference) for both stages. If using a Python 3.12 vLLM image instead, set `FCP_WORK_DIR` to a writable mounted directory and run inside Apptainer with `virtualenv` installed.
+Skip this section if you used the FCP-360M container setup. For a custom multi-model experiment, use a Python 3.12 PyTorch and Transformers environment with `virtualenv` installed.
 
 ```bash
 python3 -m virtualenv --system-site-packages "$FCP_WORK_DIR/envs/fcp_inference_py312"
@@ -45,7 +46,7 @@ python -m spacy download en_core_web_sm
 python -m nltk.downloader punkt punkt_tab
 ```
 
-## Preparing data from scratch
+### Preparing a custom configuration
 
 Run `python experiments/factscore/setup_scorer.py --directory /path/to/OpenFActScore` once. Copy [config.example.json](config.example.json), fill in absolute paths, and point `FACTSCORE_CONFIG` to the copy. Gemma requires authorized access.
 

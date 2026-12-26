@@ -41,8 +41,10 @@ def main():
         'data.zip': ['1enz1PxwxeMr4FRF9dtpCPXaZQCBejuVF', '155exEdKs7R21gZF4G-x54-XN3qswBcPo'],
         'enwiki-20230401.db': ['1mekls6OGOKLmt7gYtHs0WGf5oTamTNat', '1Qu4JHWjpUKhGPaAW5UHhS5RJ545CVy4I'],
     }
+    wiki_db = Path(CONFIG.get('wiki_database', data / 'enwiki-20230401.db'))
+    wiki_db.parent.mkdir(parents=True, exist_ok=True)
     for name, ids in sources.items():
-        dest = data / name
+        dest = wiki_db if name == 'enwiki-20230401.db' else data / name
         if not dest.is_file() or not dest.stat().st_size:
             for file_id in ids:
                 try:
@@ -76,7 +78,7 @@ def main():
     eval_data = ROOT / 'eval_data'
     eval_data.mkdir(exist_ok=True)
     selected_db = eval_data / 'enwiki-20230401.db'
-    with sqlite3.connect(f'file:{data / "enwiki-20230401.db"}?mode=ro', uri=True) as db:
+    with sqlite3.connect(wiki_db.resolve().as_uri() + '?mode=ro', uri=True) as db:
         selected = []
         for topic in topic_names:
             original = db.execute('SELECT text FROM documents WHERE title=?', (topic,)).fetchone()
@@ -102,7 +104,7 @@ def main():
          policy='For the single missing ambiguous topic retain both explicitly disambiguated same-snapshot articles; all other topic texts are byte-identical to the source DB'))
     save(ROOT / 'DATA_READY.json', dict(topics=500, frequency_filter=None,
          topic_resolution=resolved,
-         files={str(p): sha(p) for p in [ROOT / 'topics.txt', target_demos, data / 'enwiki-20230401.db', selected_db]}))
+         files={str(p): sha(p) for p in [ROOT / 'topics.txt', target_demos, wiki_db, selected_db]}))
     model_lock = ROOT / 'MODEL_REVISIONS.json'
     revisions = CONFIG['scorer_model_revisions']
     if model_lock.exists():

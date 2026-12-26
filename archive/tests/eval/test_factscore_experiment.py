@@ -40,6 +40,34 @@ class FactscoreProtocolTests(unittest.TestCase):
         self.path.write_text(json.dumps(self.config))
         protocol.configure(self.path)
 
+    def test_single_fcp_setup(self):
+        """The default work directory needs no baseline checkpoints or annotators."""
+        setup = module('setup_scorer')
+        setup.write_fcp_config(self.root)
+        path = self.root / 'configs/factscore-fcp.json'
+        protocol.configure(path)
+        self.assertEqual(protocol.MODELS, [dict(name='fcp', method='fcp', input_mode='native',
+                                               path=str(self.root / 'models/FCP-360M'))])
+        self.assertEqual(protocol.EXTRACTOR, self.root / 'models/Qwen3-8B')
+        self.assertEqual(protocol.SCORER, self.root / 'factscore/OpenFActScore')
+        self.assertIsNone(protocol.ANNOTATOR)
+        self.assertIsNone(protocol.NER)
+        self.assertEqual(protocol.CONFIG['wiki_database'], str(self.root / 'wiki/enwiki-20230401.db'))
+        setup.write_fcp_config(self.root)
+        path.write_text('{"custom": true}')
+        with self.assertRaises(FileExistsError):
+            setup.write_fcp_config(self.root)
+        self.assertEqual(json.loads(path.read_text()), {'custom': True})
+
+    def test_punkt_checksum(self):
+        """Reject a corrupt cached tokenizer before unpacking any files."""
+        archive = self.root / 'nltk_data/tokenizers/punkt_tab.zip'
+        archive.parent.mkdir(parents=True)
+        archive.write_bytes(b'corrupt')
+        with self.assertRaisesRegex(ValueError, 'checksum'):
+            module('setup_scorer').prepare_punkt(self.root)
+        self.assertFalse((archive.parent / 'punkt_tab').exists())
+
     def test_fixed_two_arm_scope(self):
         """The random example contains exactly the two requested input conditions."""
         self.assertEqual([(m['method'], m['input_mode']) for m in protocol.MODELS],

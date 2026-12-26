@@ -46,13 +46,49 @@ bash run.sh eval/generation.py \
 | `--batch-size` | Positive integer for answer generation (default `128`). |
 | `--out` | Fresh results directory. Batch runs create a subdirectory per dataset. |
 
-For both examples, `factscore` is a separate biography benchmark. Include it only after [preparing its topics, evidence and scorer](../experiments/factscore/README.md) and exporting `FACTSCORE_CONFIG` with a path accessible inside the container. The Wikipedia index below supplies retrieval passages for QA. It does not install the biography benchmark.
+### Add FActScore to the gold run
+
+The five QA datasets need only the shared setup above. FActScore evaluates biographies of 500 people. It also needs OpenFActScore, English language resources, Wikipedia articles and the verification models. Get access to [Gemma 3 4B IT](https://huggingface.co/google/gemma-3-4b-it) and set `HF_TOKEN` in your shell before preparing the assets.
+
+Run this once on a networked node with Python 3 and Git. Use a work directory outside the checkout. The setup script creates the FCP-only JSON config and downloads the scorer and NLTK data. The assets stage reuses the April 2023 database from the retrieval setup if present.
+
+```bash
+bash run.sh -m pip install -r experiments/factscore/requirements.txt
+bash run.sh -m pip install https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+python3 experiments/factscore/setup_scorer.py --fcp-work-dir "$FCP_WORK_DIR"
+export FACTSCORE_CONFIG="$FCP_WORK_DIR/configs/factscore-fcp.json"
+
+APPTAINERENV_HF_TOKEN="${HF_TOKEN:?Set HF_TOKEN first}" \
+    bash run.sh experiments/factscore/run.py --config "$FACTSCORE_CONFIG" --stage assets
+bash run.sh experiments/factscore/run.py --config "$FACTSCORE_CONFIG" --stage pin
+bash run.sh experiments/factscore/run.py --config "$FACTSCORE_CONFIG" --stage evidence
+```
+
+In each new shell, export `FACTSCORE_CONFIG` again. Reuse the gold NQ command with `--dataset factscore` and a fresh `--out "$FCP_WORK_DIR/results/fcp360m/factscore/gold"`. To run all six, use `--dataset nq squad triviaqa hotpotqa 2wikimultihopqa factscore` and a fresh batch output directory. FActScore writes the mean score across three seeds to `summary.json`. See [scoring details](../experiments/factscore/README.md).
 
 ## Retrieved evidence
 
 Retrieve 100 Wikipedia passages per question with BM25, rerank them with Qwen3-Reranker-4B and use the top five.
-The first run downloads the April 2023 Wikipedia database (about 21 GiB) and builds the Lucene index if missing.
-Allow space for the database, temporary passages and index. Later runs reuse the index.
+With `--allow-download`, the NQ command below can download the April 2023 Wikipedia database (about 21 GiB) and build the default Lucene index. Allow extra disk space for temporary passages and the index. QA retrieval uses this index independently of the biography scorer.
+
+**Optional one-time preparation on a CPU node**
+
+To prepare the knowledge base before reserving a GPU, run the following from the repository root. Skip the download if FActScore already prepared the database. Skip both steps if the index exists.
+
+```bash
+mkdir -p "$FCP_WORK_DIR/wiki"
+bash run.sh -m gdown --continue 1Qu4JHWjpUKhGPaAW5UHhS5RJ545CVy4I \
+    -O "$FCP_WORK_DIR/wiki/enwiki-20230401.db"
+
+bash run.sh eval/build_factscore_index.py \
+    --db "$FCP_WORK_DIR/wiki/enwiki-20230401.db" \
+    --out "$FCP_WORK_DIR/wiki/factscore" \
+    --threads 8
+```
+
+**Run NQ with retrieved evidence**
+
+If the GPU node is offline, first cache the QA data with the gold command on a networked node (add `--plan` to skip generation). Then omit `--allow-download` below.
 
 ```bash
 bash run.sh eval/generation.py \
