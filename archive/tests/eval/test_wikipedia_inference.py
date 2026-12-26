@@ -21,13 +21,15 @@ class WikipediaInference(unittest.TestCase):
         pages[0]['extract'] = ''
         response = json.dumps(dict(query=dict(pages=pages))).encode()
         with patch('inference.urlopen', return_value=io.BytesIO(response)) as get:
-            hits = inference.search_wikipedia(question)
+            hits = inference.search_wikipedia(question, retrieve_k=7)
         query = parse_qs(urlsplit(get.call_args.args[0].full_url).query)
         self.assertEqual(query['gsrsearch'], ['prime minister of Canada'])
+        self.assertEqual(query['gsrlimit'], ['7'])
+        self.assertEqual(query['exlimit'], ['7'])
         self.assertEqual(len(hits), 6)
         scorer = Mock(return_value=[0.2, 0.6, 0.1, 0.5, 0.4, 0.3])
         with patch('experiments.noisy_evidence.rank_passages.load_reranker', return_value=scorer):
-            ranked = inference.rank_live_passages(question, hits, 'model')
+            ranked = inference.rank_live_passages(question, hits, 'model', top_k=5)
         self.assertEqual([h['text'][-1] for h in ranked], list('24561'))
         self.assertTrue(ranked[0]['id'].endswith('oldid=102'))
         self.assertEqual(scorer.call_args.args[0][0], (question, 'Passage 1'))
@@ -71,13 +73,16 @@ class WikipediaInference(unittest.TestCase):
         self.assertIs(extract.args[0], inference.rewrite_and_extract_triples)
         self.assertEqual(extract.kwargs['question'], 'Who wrote Hamlet?')
         self.assertEqual(extract.kwargs['context'], 'evidence')
-        pipeline.assert_called_once_with(dict(triples='facts'), max_new_tokens=32)
+        self.assertEqual(rank.kwargs['top_k'], 10)
+        pipeline.assert_called_once_with(dict(triples='facts'))
         self.assertIn('Answer: Shakespeare', output.getvalue())
         self.assertIn('article', output.getvalue())
         self.assertNotIn('Completion', output.getvalue())
 
     def test_reject_invalid_input(self):
         """Reject empty, multiline and duplicate inputs before making a request."""
-        for argv in (['  '], ['one\ntwo'], ['one', '--question', 'two']):
+        for argv in (['  '], ['one\ntwo'], ['one', '--question', 'two'],
+                     ['one', '--retrieve-k', '21'], ['one', '--top-k', '0'],
+                     ['one', '--retrieve-k', '5', '--top-k', '6']):
             with self.subTest(argv=argv), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 inference.parse_args(argv)

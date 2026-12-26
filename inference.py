@@ -1,4 +1,4 @@
-"""Answer one English question with FCP and the top five Wikipedia passages.
+"""Answer one English question with FCP and ranked Wikipedia passages.
 
     python inference.py "Who is the current prime minister of Canada?"
     python inference.py --question "Who wrote Hamlet?" --show-evidence
@@ -99,7 +99,7 @@ def rank_live_passages(question, hits, model, top_k):
 
 
 def get_evidence(args):
-    """Select up to five passages using live search or the evaluation BM25 index."""
+    """Select up to top_k passages using live search or the evaluation BM25 index."""
     if args.wiki == 'live':
         hits = search_wikipedia(args.question, args.retrieve_k)
         # The reranker process exits and releases its GPU memory before extraction.

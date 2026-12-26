@@ -42,8 +42,8 @@ We retrieve passages from Wikipedia, rerank them with Qwen3-Reranker-4B, and ext
 
 **Using live Wikipedia (default):**
 
-```python
-run.sh inference.py \
+```bash
+bash run.sh inference.py \
     "Who is the current prime minister of Canada?" \
     --wiki live \
     --retrieve-k 20 \
@@ -54,7 +54,7 @@ run.sh inference.py \
 **Using a local Wikipedia index:**
 
 ```bash
-run.sh inference.py "Who is the current prime minister of Canada?" \
+bash run.sh inference.py "Who is the current prime minister of Canada?" \
     --wiki /path/to/wikipedia/index \
     --retrieve-k 100 \
     --top-k 10 \
