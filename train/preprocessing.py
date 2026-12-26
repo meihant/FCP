@@ -18,6 +18,8 @@ import gzip
 import itertools
 import pickle
 import sys
+import subprocess
+import shutil
 import multiprocessing
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
@@ -27,9 +29,30 @@ sys.path.insert(0, str(PROJECT))
 WORK = Path(os.environ.get('FCP_WORK_DIR', Path.cwd() / 'fcp-work'))
 ROOT = Path(os.environ.get('DOC8K_ROOT', WORK / 'data'))
 CHECKPOINTS = Path(os.environ.get('FCP_CHECKPOINT_ROOT', WORK / 'checkpoints'))
-import subprocess
 COLMLM_REPOSITORY = 'https://github.com/lil-lab/Co-LMLM.git'
 COLMLM_REVISION = '5c69b338c8259bd35db6f58397406aa74e0beba1'
+
+def verify_colmlm_without_git(source):
+    """Check the revision and tracked source files in a container without Git.
+
+    Input: the pinned checkout's src directory. Raise on a mismatch.
+    """
+    from dulwich.object_store import iter_tree_contents
+    from dulwich.objects import Blob
+    from dulwich.repo import Repo
+
+    with Repo(str(source.parent)) as repo:
+        head = repo.head()
+        if head.decode() != COLMLM_REVISION:
+            raise ValueError('Use the pinned Co-LMLM revision: ' + COLMLM_REVISION)
+        _, tree = repo[repo[head].tree][b'src']
+        for entry in iter_tree_contents(repo.object_store, tree):
+            path = source / os.fsdecode(entry.path)
+            if (path.is_symlink() or not path.is_file()
+                    or bool(path.stat().st_mode & 0o100) != bool(entry.mode & 0o100)
+                    or Blob.from_string(path.read_bytes()).id != entry.sha):
+                raise ValueError(f'Modified Co-LMLM source: {path}')
+
 
 def resolve_colmlm_source(source=None, verify=True):
     """Resolve the immutable upstream dependency without copying it into FCP.
@@ -40,11 +63,14 @@ def resolve_colmlm_source(source=None, verify=True):
     work = Path(os.environ.get('FCP_WORK_DIR', Path.cwd() / 'fcp-work'))
     source = Path(source or os.environ.get('FCP_COLMLM_SRC', work / 'dependencies/Co-LMLM/src')).resolve()
     if verify:
-        root = source.parent
-        revision = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
-        if revision != COLMLM_REVISION:
-            raise ValueError('Use the pinned Co-LMLM revision: ' + COLMLM_REVISION)
-        subprocess.run(['git', '-C', str(root), 'diff', '--exit-code', COLMLM_REVISION, '--', 'src'], check=True, stdout=subprocess.DEVNULL)
+        if shutil.which('git') is None:
+            verify_colmlm_without_git(source)
+        else:
+            root = source.parent
+            revision = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+            if revision != COLMLM_REVISION:
+                raise ValueError('Use the pinned Co-LMLM revision: ' + COLMLM_REVISION)
+            subprocess.run(['git', '-C', str(root), 'diff', '--exit-code', COLMLM_REVISION, '--', 'src'], check=True, stdout=subprocess.DEVNULL)
         if not (source / 'lmlm/colmlm/trainer.py').is_file():
             raise FileNotFoundError(source)
     return source
@@ -96,7 +122,8 @@ def get_training_code_identity():
     """
     if RUNTIME:
         return RUNTIME['training_code']
-    paths = list(HERE.glob('*.py')) + [PROJECT / 'train/requirements.txt']
+    paths = list(HERE.glob('*.py')) + [PROJECT / 'train/requirements.txt',
+                                      PROJECT / 'requirement_train.txt']
     paths += [PROJECT / name for name in json.loads(os.environ.get('FCP_EXTRA_CODE_PATHS', '[]'))]
     for path in paths:
         if not path.resolve().is_relative_to(PROJECT.resolve()):

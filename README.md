@@ -67,19 +67,42 @@ Omit the question to type it interactively. Add `--show-evidence` to read the se
 
 ## Train
 
+FCP pretrains SmolLM2-360M from scratch on 20B source tokens. Run these commands
+from the repository root with the same `FCP_WORK_DIR` used in [Preparation](#preparation).
+
+**Install training dependencies**
+
 ```bash
-conda create -p "$FCP_WORK_DIR/envs/train" python=3.12 -y
-conda activate "$FCP_WORK_DIR/envs/train"
-pip install -r train/requirements.txt
-mkdir -p "$FCP_WORK_DIR/dependencies"
-git clone https://github.com/lil-lab/Co-LMLM.git "$FCP_WORK_DIR/dependencies/Co-LMLM"
-git -C "$FCP_WORK_DIR/dependencies/Co-LMLM" checkout 5c69b338c8259bd35db6f58397406aa74e0beba1
-export FCP_COLMLM_SRC="$FCP_WORK_DIR/dependencies/Co-LMLM/src"
-python train/preprocessing.py --output-dir "$FCP_WORK_DIR/data"
-torchrun --standalone --nproc_per_node=4 train/train.py --data-dir "$FCP_WORK_DIR/data" --checkpoint-root "$FCP_WORK_DIR/checkpoints" --smoke --stop-step 1
-torchrun --standalone --nproc_per_node=4 train/train.py --data-dir "$FCP_WORK_DIR/data" --checkpoint-root "$FCP_WORK_DIR/checkpoints" --smoke
-torchrun --standalone --nproc_per_node=4 train/train.py --data-dir "$FCP_WORK_DIR/data" --checkpoint-root "$FCP_WORK_DIR/checkpoints"
+bash install_train.sh
 ```
+
+This reuses the vLLM image and `inference-v4`, installs [the training packages](requirement_train.txt)
+and checks the pinned trainer source. Skip `download_models.sh` for pretraining.
+
+**Prepare the FCP corpus**
+
+```bash
+DATA="$FCP_WORK_DIR/data"
+bash run.sh train/preprocessing.py --output-dir "$DATA" --shards 0 --limit 64
+bash run.sh train/preprocessing.py --output-dir "$DATA" --workers 4
+```
+
+The first command prepares a small batch for the checkpoint test. The second
+downloads and restores the full corpus, then packs documents into 8,192-token
+sequences. Only the reconstructed text and document endings contribute to the loss.
+
+**Pretrain on four GPUs**
+
+```bash
+TRAIN=(bash run.sh -m torch.distributed.run --standalone --nproc-per-node=4
+       train/train.py --data-dir "$DATA" --checkpoint-root "$FCP_WORK_DIR/checkpoints")
+"${TRAIN[@]}" --smoke --stop-step 1
+"${TRAIN[@]}" --smoke
+"${TRAIN[@]}"
+```
+
+The first two runs save and resume a test checkpoint. The last run starts
+pretraining or resumes it from `$FCP_WORK_DIR/checkpoints/fcp/recovery`.
 
 [Training](train/) · [Baselines](baseline/)
 

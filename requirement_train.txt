@@ -1,0 +1,10 @@
+# FCP additions to the inference-v4 environment. Keep the image's PyTorch and CUDA.
+liger-kernel==0.8.5
+flash-attn==2.8.3.post2
+pyrallis==0.3.1
+wandb==0.23.1
+# The pinned trainer imports these even with the FCP reconstruction objective.
+trl==1.2.0
+faiss-cpu==1.13.2
+# Verify the pinned upstream checkout inside images without a Git executable.
+dulwich==0.24.10
