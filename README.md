@@ -40,47 +40,11 @@ bash download_models.sh
 
 We retrieve passages from Wikipedia, rerank them with Qwen3-Reranker-4B, and extract factual triples from the top-k passages to generate an answer.
 
-#### Load the environment
-
-From the repository root, launch the Apptainer container with GPU support.
-
-```bash
-export FCP_WORK_DIR=/path/to/work
-export SIF="$FCP_WORK_DIR/images/vllm-0.11.2.sif"
-
-export APPTAINERENV_FCP_WORK_DIR="$FCP_WORK_DIR"
-export APPTAINERENV_PYTHONNOUSERSITE=1
-export APPTAINERENV_VLLM_WORKER_MULTIPROC_METHOD=spawn
-
-apptainer shell --nv --cleanenv \
-    --bind "$FCP_WORK_DIR:$FCP_WORK_DIR" \
-    --bind "$PWD:$PWD" \
-    --pwd "$PWD" \
-    "$SIF"
-```
-
-Inside the container, activate the virtual environment and specify the model paths.
-
-```bash
-source "$FCP_WORK_DIR/envs/inference-v3/bin/activate"
-
-export FCP_CHECKPOINT="$FCP_WORK_DIR/models/FCP-360M"
-export FCP_EXTRACTOR="$FCP_WORK_DIR/models/Qwen3-8B"
-export FCP_RERANKER="$FCP_WORK_DIR/models/Qwen3-Reranker-4B"
-```
-
-#### Inference with External Knowledge
-
-```bash
-export FCP_CHECKPOINT=/path/to/FCP-360M
-export FCP_EXTRACTOR=/path/to/Qwen3-8B
-export FCP_RERANKER=/path/to/Qwen3-Reranker-4B
-```
-
 **Using live Wikipedia (default):**
 
 ```python
-python3 inference.py "Who is the current prime minister of Canada?" \
+./run.sh inference.py \
+    "Who is the current prime minister of Canada?" \
     --wiki live \
     --retrieve-k 20 \
     --top-k 10 \
@@ -90,7 +54,7 @@ python3 inference.py "Who is the current prime minister of Canada?" \
 **Using a local Wikipedia index:**
 
 ```bash
-python inference.py "Who is the current prime minister of Canada?" \
+./run.sh inference.py "Who is the current prime minister of Canada?" \
     --wiki /path/to/wikipedia/index \
     --retrieve-k 100 \
     --top-k 10 \
