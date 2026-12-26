@@ -34,7 +34,7 @@ bash run.sh eval/generation.py \
 | --- | --- |
 | `--method` | `fcp` (default), `vanilla`, `kllm`, `co-lmlm` or `co-lmlm+rag`. The setup above downloads FCP. |
 | `--architecture` | `smollm135m`, `smollm360m` (default), `smollm17b` or `gemma1b`. Match the checkpoint. |
-| `--dataset` | Use `nq` alone or pass multiple names separated by spaces. Omit the flag to run all five QA datasets, equivalent to `--dataset nq squad triviaqa hotpotqa 2wikimultihopqa`. |
+| `--dataset` | Omit this flag to run all five QA datasets. Select a subset with spaces or commas, e.g. `--dataset nq squad` or `--dataset nq,squad`. The five names are `nq`, `squad`, `triviaqa`, `hotpotqa`, and `2wikimultihopqa`. |
 | `--evidence` | `gold` (default) uses benchmark passages. `retrieval` uses Wikipedia passages. |
 | `--input-format` | `native` (default) uses the method's standard input. FCP and Vanilla also accept `raw` and `triples`. FCP accepts `random-triples` with `--donor-pool`. |
 | `--checkpoint` | Local model directory. Use the downloaded `FCP-360M` for this example. |
@@ -45,6 +45,8 @@ bash run.sh eval/generation.py \
 | `--extraction-batch-size` | Positive integer for triple extraction (default `128`). |
 | `--batch-size` | Positive integer for answer generation (default `128`). |
 | `--out` | Fresh results directory. Batch runs create a subdirectory per dataset. |
+
+For both examples, `factscore` is a separate biography benchmark. Include it only after [preparing its topics, evidence and scorer](../experiments/factscore/README.md) and exporting `FACTSCORE_CONFIG` with a path accessible inside the container. The Wikipedia index below supplies retrieval passages for QA. It does not install the biography benchmark.
 
 ## Retrieved evidence
 

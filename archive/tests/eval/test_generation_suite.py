@@ -20,6 +20,24 @@ class GenerationSuite(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
+    def test_dataset_lists_and_worker_override(self):
+        names = [*g.QA, 'factscore']
+        csv = ','.join(names)
+        self.assertEqual(parse('--dataset', csv).dataset, names)
+        self.assertEqual(parse('--dataset', *names).dataset, names)
+        self.assertEqual(parse('--dataset', 'NQ,', 'SQuAD', 'TriviaQA,HotpotQA,2WikiMultiHopQA').dataset, list(g.QA))
+        self.assertIsNone(parse().dataset)
+        self.assertEqual(g.CONFIG['datasets'], list(g.QA))
+        for name in names:
+            worker = parse('--dataset', csv, '--dataset', name)
+            self.assertEqual(worker.dataset, [name])
+            self.assertEqual(worker.max_new_tokens, 128 if name == 'factscore' else 32)
+
+    def test_invalid_dataset_lists(self):
+        for value in ('nq,,squad', 'nq,', 'nq,unknown', 'nq,NQ'):
+            with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                g.main(['--dataset', value, '--plan'])
+
     def test_methods_and_policies(self):
         for method in g.METHODS:
             for dataset in g.DATASETS:

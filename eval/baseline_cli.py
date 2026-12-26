@@ -26,6 +26,24 @@ def dataset_choices(method):
     return TASKS + ('factscore',) if method in ('fcp', 'vanilla', 'colmlm') else TASKS
 
 
+def add_dataset_argument(parser, supported):
+    """Accept space-separated names, comma-separated names, or a mix of both."""
+    class DatasetList(argparse.Action):
+        def __call__(self, parser, namespace, values, option_string=None):
+            groups = ' '.join(values).split(',')
+            if any(not group.strip() for group in groups):
+                raise argparse.ArgumentError(self, 'empty dataset name')
+            names = [name.lower() for group in groups for name in group.split()]
+            for name in names:
+                if name not in supported:
+                    raise argparse.ArgumentError(self, f"invalid choice: {name!r} (choose from {', '.join(supported)})")
+            # Batch workers append a single --dataset to override the parent list.
+            setattr(namespace, self.dest, names)
+
+    parser.add_argument('--dataset', nargs='+', action=DatasetList, metavar='NAME',
+                        help=f"Dataset names separated by spaces or commas ({', '.join(supported)})")
+
+
 def print_wrapped(text, width, prefix=''):
     """Wrap a display copy, aligning continuation lines with the text after its prefix."""
     indent = ' ' * len(prefix)
@@ -168,7 +186,7 @@ def build_parser(method, config, *, methods=None):
     parser = argparse.ArgumentParser(description=description, allow_abbrev=False)
     if method not in methods:
         parser.error(f'Unknown method {method!r}. Choose from {methods}.')
-    parser.add_argument('--dataset', nargs='+', choices=dataset_choices(method), help='Defaults to CONFIG datasets')
+    add_dataset_argument(parser, dataset_choices(method))
     parser.add_argument('--checkpoint', type=Path,
                         help='Local checkpoint or models root containing the 8k releases')
     parser.add_argument('--out', type=Path, help='Defaults to a new directory next to models/ under results/')

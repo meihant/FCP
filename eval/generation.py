@@ -466,7 +466,7 @@ def build_generation_parser():
     parser = GenerationParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--method', type=str.lower, choices=METHODS + ('colmlm', 'colmlm+rag'),
                         default=CONFIG['method'])
-    parser.add_argument('--dataset', nargs='+', choices=DATASETS)
+    baseline_cli.add_dataset_argument(parser, DATASETS)
     parser.add_argument('--architecture', '--architectures', nargs='+', choices=MODEL_NAMES)
     parser.add_argument('--checkpoint', type=Path, help='Models root or a single 20B checkpoint')
     parser.add_argument('--out', type=Path)
