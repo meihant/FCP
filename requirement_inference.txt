@@ -1,0 +1,11 @@
+# Sentence segmentation
+pysbd==0.3.4
+
+# Benchmark data loading
+pyarrow
+
+# Optional dependencies
+pyserini
+datasets>=4.7
+accelerate
+flash-attn
