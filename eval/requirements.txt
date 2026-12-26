@@ -1,5 +1,6 @@
 vllm
 accelerate
+pysbd
 jupyterlab
 datasets>=4.7
 huggingface-hub
