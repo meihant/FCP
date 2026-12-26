@@ -19,7 +19,54 @@ bash run.sh eval/generation.py \
     --out "$FCP_WORK_DIR/results/fcp360m/nq/gold"
 ```
 
-Choose `vanilla`, `kllm`, `co-lmlm` (index only), `co-lmlm+rag` (index and prompt), or `fcp`. Use `--show-examples` for one example per dataset after scoring. Use `--plan` to inspect inputs before generation.
+### Generation arguments
+
+To run **all five QA datasets**, replace `--dataset nq` in the command above with
+`--dataset nq squad triviaqa hotpotqa 2wikimultihopqa` or omit `--dataset` entirely.
+Use lowercase names separated by spaces. Set `--out "$FCP_WORK_DIR/results/fcp360m/qa/gold"`
+for this batch. Each dataset gets its own subdirectory.
+
+| Argument | Accepted values and defaults |
+| --- | --- |
+| `--method` | Choose one of `fcp` (default), `vanilla`, `kllm`, `co-lmlm` (index only) or `co-lmlm+rag` (index and prompt). Aliases include `colmlm` and `colmlm+rag`. |
+| `--architecture` | One or more distinct names separated by spaces, from `smollm135m`, `smollm360m`, `smollm17b` and `gemma1b`. Defaults to `smollm360m` unless inferred from a release path. `--architectures` is an alias. |
+| `--dataset` | One or more distinct names from `nq`, `squad`, `triviaqa`, `hotpotqa`, `2wikimultihopqa` and `factscore`. The first five are the default. Include `factscore` explicitly for biographies. |
+| `--evidence` | `gold` (default) uses the supplied passages. `retrieval` requires `--wiki` or `FCP_WIKI` for the Wikipedia index. |
+| `--input-format` | `native` (default) uses the method's standard input. `raw` and `triples` work with `vanilla` and `fcp` only. `random-triples` requires `fcp` and the pinned `--donor-pool` file. |
+| `--checkpoint` | Local checkpoint directory or `MODEL`. For multiple architectures, pass the models root containing `<Method>-<Model>-20B-8k/checkpoints/20B` for each release. |
+| `--extractor` | Local model directory for extracting missing triples. `run.sh` sets `FCP_EXTRACTOR` to `$FCP_WORK_DIR/models/Qwen3-8B`. |
+| `--triple-cache` | Directory for reading and saving triples. For multiple datasets, pass the parent directory. Defaults to `FCP_TRIPLE_CACHE` or `$FCP_WORK_DIR/triples/completion`. |
+| `--cache-dir` | Hugging Face benchmark cache directory. Defaults to `FCP_EVAL_CACHE` or the Hugging Face cache. |
+| `--allow-download` | Flag with no value. Enables benchmark downloads. Omit it for offline use (the default) or pass `--local-files-only`. Model paths must still be local. |
+| `--extraction-batch-size` | Positive integer for triple extraction (default `128`). |
+| `--batch-size` | Positive integer for answer generation (default `128`). |
+| `--out` | Fresh results directory. Required for a custom checkpoint such as `FCP-360M`. Standard release paths support automatic output naming. |
+
+Append `--plan` to check inputs without generating answers. Add `--show-examples`
+to a generation run to print one scored example per dataset.
+
+<details>
+<summary>Additional generation options</summary>
+
+| Argument | Accepted values and defaults |
+| --- | --- |
+| `--plan`, `--prepare-only`, `--retrieve-only` | Choose at most one. Inspect the plan, prepare method representations, or cache retrieved passages. Retrieval alone requires `--evidence retrieval`. |
+| `--scorer` | `auto` (default), `factoid` for QA or `factscore` for biographies. Use `auto` for a mixed run. |
+| `--show-examples`, `--no-show-examples` | Show or hide examples after scoring. Hidden by default. |
+| `--repo-id`, `--repo-type`, `--revision`, `--prefix` | Hub repository ID, `dataset` or `model`, revision and path prefix. See the [pinned QA defaults](factoid_qa_eval/defaults.json). Offline runs require a full commit hash. |
+| `--factscore-hub-file` | Hub path to a JSON list of biography topics and contexts for gold evidence. |
+| `--wiki`, `--wiki-root` | Lucene index directory or collection name under the Wikipedia root (default `$FCP_WORK_DIR/wiki`). |
+| `--bm25-k`, `--retrieval-top-k` | Positive candidate and passage counts (defaults `100` and `5`). Keep the passage count at or below the candidate count. `--topk` aliases `--retrieval-top-k`. |
+| `--retrieval-cache` | BM25 cache directory (default `$FCP_WORK_DIR/retrieval`). |
+| `--reranker`, `--rerank-batch-size` | Local reranker directory and positive batch size (default `32`). `run.sh` sets `FCP_RERANKER` to `$FCP_WORK_DIR/models/Qwen3-Reranker-4B`. |
+| `--reuse-triples`, `--no-reuse-triples` | Reuse cached triples by default. Regeneration requires `--method fcp --prepare-only`. |
+| `--representations` | Path to prepared representations for `native` input. Use `--triple-cache` for FCP retrieval. |
+| `--ner-model`, `--anonymous-cache` | KLLM entity recognition model and directory for anonymized inputs. |
+| `--vendor-src`, `--annotator-model`, `--annotation-cache` | Co-LMLM `src` directory, annotator checkpoint and annotation cache directory. |
+
+</details>
+
+### Evaluation protocols
 
 - NQ, SQuAD, TriviaQA, HotpotQA and 2WikiMultiHopQA use greedy decoding with 32 new tokens and report Alias Hit.
 - FActScore samples up to 128 new tokens with temperature 0.7, top-p 0.9 and seeds 42, 43, 44. Each seed has its own predictions and score. `summary.json` reports the mean percentage and sample variance in squared percentage points. Examples use seed 42.
