@@ -23,17 +23,35 @@ For time-sensitive questions, FCP reads evidence from the latest knowledge sourc
 
 ## Inference
 
+### Environment Install
+
+#### Build the Apptainer image
 ```bash
 export FCP_WORK_DIR=/path/to/work
-conda create -p "$FCP_WORK_DIR/envs/inference" python=3.12 -y
-conda activate "$FCP_WORK_DIR/envs/inference"
-python -m pip install -r eval/requirements.txt
-python -m pip install -e . --no-deps
+bash inference_apptainer.sh
 ```
 
-For [FActScore setup and evaluation](experiments/factscore/README.md), use the same Python environment for generation and scoring.
+#### Launch the container
+```bash
+export SIF="$FCP_WORK_DIR/images/vllm-0.11.2.sif"
 
-### Inference with External Knowledge
+export APPTAINERENV_FCP_WORK_DIR="$FCP_WORK_DIR"
+export APPTAINERENV_VLLM_WORKER_MULTIPROC_METHOD=spawn
+
+apptainer shell --nv --cleanenv \
+    --bind "$FCP_WORK_DIR:$FCP_WORK_DIR" \
+    --bind "$PWD:$PWD" \
+    --pwd "$PWD" \
+    "$SIF"
+```
+
+#### Download third-party LLMs
+```bash
+bash download_models.sh
+```
+
+
+#### Inference with External Knowledge
 
 FCP retrieves passages from Wikipedia, reranks them with Qwen3-Reranker-4B, and extracts factual triples from the top-k passages to generate an answer.
 
@@ -46,8 +64,8 @@ export FCP_RERANKER=/path/to/Qwen3-Reranker-4B
 
 **Using live Wikipedia (default):**
 
-```bash
-python inference.py "Who is the current prime minister of Canada?" \
+```python
+python3 inference.py "Who is the current prime minister of Canada?" \
     --wiki live \
     --retrieve-k 20 \
     --top-k 10 \
