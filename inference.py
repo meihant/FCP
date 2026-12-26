@@ -20,6 +20,9 @@ from eval.benchmark_preprocessing import (
 from eval.generation import CONFIG, WORK, FCPPipeline, rerank, retrieve
 from eval.generation import isolated as run_in_separate_process
 from eval.query_guided_triple_extraction_pipeline import QueryGuidedTripleExtractor
+import pysbd
+
+segmenter = pysbd.Segmenter(language="en", clean=False)
 
 # Use the same local checkpoints as the evaluation suite. No model downloads are needed.
 ROOT = WORK.resolve().parent
@@ -40,7 +43,7 @@ def parse_args(argv):
     parser.add_argument('--extractor', type=Path, default=CONFIG['extractor'] or EXTRACTOR)
     parser.add_argument('--reranker', type=Path, default=CONFIG['reranker'] or RERANKER)
     parser.add_argument('--wiki', default='live', help='live (default) or a local Lucene index')
-    parser.add_argument('--retrieve-k', type=int, default=100, help='Number of candidate passages to retrieve')
+    parser.add_argument('--retrieve-k', type=int, default=20, help='Number of candidate passages to retrieve')
     parser.add_argument('--top-k', type=int, default=10, help='Number of passages to retain after reranking')
     parser.add_argument('--show-evidence', action='store_true', help='Print the selected passages')
     parser.add_argument('--retrieve-only', action='store_true', help='Cache local BM25 hits on a CPU node')
@@ -133,7 +136,7 @@ def question_to_completion(question, extractor):
 def rewrite_and_extract_triples(question, context, model):
     """Use one Qwen instance for both rewriting and completion-guided extraction."""
     extractor = QueryGuidedTripleExtractor(model)
-    extractor.load_resident(batch_size=1)
+    extractor.load_resident()
     try:
         completion = question_to_completion(question, extractor)
         # Omit the original question so the extractor uses the same cue as FCP evaluation.
@@ -154,7 +157,9 @@ def answer_question(args, hits):
 
     # Use the standard QA defaults and the shared raw-evidence fallback for empty triples.
     with FCPPipeline.from_pretrained(args.checkpoint, window=8192, batch_size=1) as pipeline:
-        answer = pipeline(record, max_new_tokens=32)
+        answer = pipeline(record)
+        sentences = segmenter.segment(answer.strip())
+        answer = sentences[0].strip() if sentences else ""
     if not answer.strip():
         raise RuntimeError('FCP returned an empty answer.')
     return answer.strip()
