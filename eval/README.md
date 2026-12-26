@@ -3,11 +3,20 @@
 Use the same offline entrypoint for all methods and datasets. Point `FCP_WORK_DIR` at the workspace containing the local releases, caches and scoring resources.
 
 ```bash
-python eval/generation.py 
-  --checkpoint "$FCP_WORK_DIR/models" \
-  --method fcp \ 
-  --architecture smollm360m \
-  --dataset nq hotpotqa factscore \
+bash run.sh eval/generation.py \
+    --method fcp \
+    --architecture smollm360m \
+    --dataset nq \
+    --evidence gold \
+    --input-format native \
+    --checkpoint "$FCP_WORK_DIR/models/FCP-360M" \
+    --extractor "$FCP_WORK_DIR/models/Qwen3-8B" \
+    --triple-cache "$FCP_WORK_DIR/triples/completion" \
+    --cache-dir "$FCP_WORK_DIR/cache/fcp-benchmarks" \
+    --allow-download \
+    --extraction-batch-size 128 \
+    --batch-size 128 \
+    --out "$FCP_WORK_DIR/results/fcp360m/nq/gold"
 ```
 
 Choose `vanilla`, `kllm`, `co-lmlm` (index only), `co-lmlm+rag` (index and prompt), or `fcp`. Use `--show-examples` for one example per dataset after scoring. Use `--plan` to inspect inputs before generation.
