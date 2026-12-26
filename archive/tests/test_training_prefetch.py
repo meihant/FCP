@@ -104,8 +104,11 @@ class TrainingPrefetchTests(unittest.TestCase):
             with path.open('wb') as stream:pickle.dump(rows,stream)
             segment['chunks']=[dict(path=str(path),offset=0,packs=len(rows))]
             dataset=PackedTrainingBatches(segment,7,0,4,128,32,0,8192,validator=validate_nonnegative_inputs)
-            with self.assertRaisesRegex(ValueError,'corrupt fixture'):
-                list(create_training_batch_loader(dataset,1,42,False))
+            batches = iter(create_training_batch_loader(dataset, 1, 42, False))
+            with self.assertRaisesRegex(ValueError, 'corrupt fixture'):
+                next(batches)
+            # Consume the prefetched tail so the worker can finish sending its tensors.
+            self.assertEqual([batch['step'] for batch in batches], [8])
 
     def test_objective_controls_ddp_graph_checks(self):
         """Keep contrastive unused-parameter handling. Inputs: public adapters. Outputs: correct flags."""
