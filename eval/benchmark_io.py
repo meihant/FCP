@@ -75,7 +75,7 @@ def download_benchmark_bundle(task, repo_id, repo_type, revision, prefix, cache_
 
         data = download(task + '.parquet')
         digest = hash_file(data)
-        blob = data.resolve().name
+        blob = Path(os.readlink(data)).name if data.is_symlink() else data.name
         if re.fullmatch('[0-9a-f]{64}', blob) and digest != blob:
             raise ValueError('Dataset checksum mismatch')
         rows = validate_benchmark_records(pq.read_table(data).to_pylist())
