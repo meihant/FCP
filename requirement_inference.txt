@@ -5,6 +5,5 @@ pysbd==0.3.4
 pyarrow
 
 # Optional dependencies
-pyserini
-datasets
+datasets>=4.7
 
