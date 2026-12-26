@@ -21,7 +21,7 @@ For time-sensitive questions, FCP reads evidence from the latest knowledge sourc
 | FCP-1.7B | [Model](https://huggingface.co/anonymous-review-0/FCP-1.7B) |
 | Pretraining corpus | [Dataset](https://huggingface.co/datasets/anonymous-review-0/FCP-pretrained-20B) · [Build](triples_extraction_pipeline/) |
 
-## Inference Preparation
+## Preparation
 
 
 #### Build the Apptainer image
@@ -37,6 +37,8 @@ bash download_models.sh
 
 
 ## Inference
+
+We retrieve passages from Wikipedia, rerank them with Qwen3-Reranker-4B, and extract factual triples from the top-k passages to generate an answer.
 
 #### Load the environment
 
@@ -68,9 +70,6 @@ export FCP_RERANKER="$FCP_WORK_DIR/models/Qwen3-Reranker-4B"
 ```
 
 #### Inference with External Knowledge
-
-FCP retrieves passages from Wikipedia, reranks them with Qwen3-Reranker-4B, and extracts factual triples from the top-k passages to generate an answer.
-
 
 ```bash
 export FCP_CHECKPOINT=/path/to/FCP-360M
