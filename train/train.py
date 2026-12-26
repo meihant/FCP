@@ -8,7 +8,7 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 if str(Path(__file__).resolve().parent) in sys.path:
     sys.path.remove(str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(REPOSITORY))
-from train import preprocessing
+from train import fcp_backend, preprocessing
 import argparse
 import bisect
 import math
@@ -52,7 +52,7 @@ class PackedTrainingBatches:
 
     def __init__(self, segment, start_step, rank, world_size, global_batch,
                  microbatch_size, pad_token_id, window, validator=None,
-                 sample_indices=None):
+                 sample_indices=None, collator_factory=fcp_backend.create_collator):
         """Store immutable input selection without loading packs or consuming RNG.
 
         Inputs: segment manifest, next update, topology, collator settings and validator.
@@ -64,9 +64,9 @@ class PackedTrainingBatches:
             segment['packs'], batch=global_batch, world=world_size)
         self.rank, self.world_size = rank, world_size
         self.microbatch_size = microbatch_size
-        self.pad_token_id, self.window = pad_token_id, window
         self.validator, self.sample_indices = validator, sample_indices
-        self.reader = self.collator = None
+        self.reader = None
+        self.collator = collator_factory(pad_token_id, window)
 
     def __len__(self):
         """Count remaining updates. Inputs: none. Outputs: number after the resume cursor."""
@@ -78,13 +78,10 @@ class PackedTrainingBatches:
         Inputs: relative update index, including deterministic uneven final batches.
         Outputs: CPU tensors and compact token/provenance counts in original rank order.
         """
-        from lmlm.colmlm.dataset import LMLMDataCollator
         if index < 0 or index >= len(self):
             raise IndexError(index)
         if self.reader is None:
             self.reader = PackedShardReader(self.segment['chunks'])
-            self.collator = LMLMDataCollator(self.pad_token_id, self.window, 128,
-                                           pad_to_multiple_of=128, padding_free=True)
         update = self.first_update + index
         lo, hi = self.ranges[update]
         indices = range(lo + self.rank, hi, self.world_size)
@@ -173,30 +170,6 @@ Outputs: No return value; apply the documented operation to the supplied state o
     visit(scheduler.state_dict())
     return h.hexdigest()
 
-def build_training_configuration(method, total_steps, out, architecture=None, adapter=None):
-    """Build training configuration.
-
-Inputs: method, total_steps, out, architecture
-Outputs: Return the computed result; invalid inputs raise an exception."""
-    import pyrallis, yaml
-    from lmlm.colmlm.config import LMLMConfig
-    cfg = yaml.safe_load((preprocessing.VENDOR / 'lmlm/colmlm/configs/example_config.yaml').read_text())
-    cfg['modeling']['contrastive'].update(enabled=False, weight=0.0)
-    cfg['modeling']['model'].update(tokenizer_name_or_path=str(preprocessing.ROOT / 'tokenizer'), architecture_name_or_path=str(architecture or preprocessing.ROOT / 'architecture'), torch_dtype='bfloat16')
-    adapter = adapter or sys.modules[__name__]
-    adapter.configure_training_objective(cfg)
-    cfg['data'].update(train_data_dir=str(preprocessing.ROOT / 'prepared'), val_data_dir=None, max_seq_length=preprocessing.WINDOW, num_workers=0)
-    cfg['training'].update(per_device_train_batch_size=preprocessing.C['per_device_batch'], gradient_accumulation_steps=preprocessing.C['gradient_accumulation'], max_steps=total_steps, seed=preprocessing.C['seed'], save_total_limit=1, eval_strategy='no', logging_steps=50)
-    cfg['optimizer'].update(learning_rate=preprocessing.C['learning_rate'], warmup_steps=preprocessing.C['warmup_steps'], weight_decay=preprocessing.C['weight_decay'], max_grad_norm=preprocessing.C['max_grad_norm'], adam_beta1=preprocessing.C['adam_betas'][0], adam_beta2=preprocessing.C['adam_betas'][1], adam_epsilon=preprocessing.C['adam_epsilon'], lr_scheduler_type='CONSTANT_WITH_WARMUP')
-    cfg['training']['ddp_find_unused_parameters'] = training_requires_unused_parameter_detection(adapter)
-    if not cfg['modeling']['contrastive']['enabled']:
-        cfg['training']['use_q_grad_on_embeddings_only'] = False
-    cfg['logging'].update(disable=True)
-    cfg['output_dir'] = str(out)
-    cfg['retrieval_metrics_eval'] = dict(enabled=False)
-    cfg['full_eval_during_training'] = dict(enabled=False)
-    return (pyrallis.decode(LMLMConfig, cfg), cfg)
-
 def configure_capacity_probe(batch_size, steps):
     """Build benchmark-only batch settings without changing the training protocol.
 
@@ -221,7 +194,7 @@ def configure_training_and_generation_cache(model):
     model.generation_config.use_cache = True
 
 
-def train_distributed_model(a, adapter=None):
+def train_distributed_model(a, adapter=None, backend=fcp_backend):
     """Train on packed documents with exact checkpoint recovery and a smoke gate.
 
 Inputs: a: parsed CLI settings, including method, architecture and smoke limits.
@@ -229,14 +202,10 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
     import numpy as np
     import torch
     import torch.distributed as dist
-    import wandb
     from accelerate import Accelerator, DistributedDataParallelKwargs, DataLoaderConfiguration
     from accelerate.utils import set_seed, send_to_device
-    from torch.utils.data import DataLoader
     from transformers import AutoTokenizer, AutoModelForCausalLM, AutoConfig
-    from lmlm.colmlm.train import _build_model, _apply_liger_kernel_for_model
-    from lmlm.colmlm.trainer import LMLMTrainer
-    from lmlm.colmlm.dataset import LMLMDataCollator
+    from liger_kernel.transformers import _apply_liger_kernel
     adapter = adapter or sys.modules[__name__]
     capacity = getattr(a, 'capacity_batch_size', None)
     if capacity:
@@ -253,7 +222,6 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
         preprocessing.C['model'] = str(architecture)
     smoke_root = preprocessing.ROOT / 'smoke' / variant if variant else preprocessing.ROOT / 'smoke'
     rank = acc.process_index
-    wandb.init(mode='disabled')
     set_seed(preprocessing.C['seed'])
     if a.smoke:
         meta = preprocessing.read_json(preprocessing.ROOT / 'pilot' / a.method / '000/READY.json')
@@ -273,7 +241,7 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
         data = preprocessing.read_json(preprocessing.ROOT / a.method / 'READY.json')
         assert data['passed'] and data['code'] == preprocessing.get_preprocessing_code_identity() and (data['tokenizer'] == preprocessing.get_tokenizer_identity())
         out = preprocessing.CHECKPOINTS / variant / a.method if variant else preprocessing.CHECKPOINTS / a.method
-    cfg, rawcfg = build_training_configuration(a.method, data['total_steps'], out, architecture, adapter)
+    rawcfg = backend.build_training_configuration(a.method, data['total_steps'], out, architecture, adapter)
     tok = AutoTokenizer.from_pretrained(preprocessing.ROOT / 'tokenizer', local_files_only=True)
     preprocessing.validate_training_special_tokens(tok)
     ck = out / 'recovery'
@@ -284,7 +252,7 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
         from train.common.warm_start import validate_warm_start, make_warm_start_state
         warm_metadata = validate_warm_start(warm_start, preprocessing.C, data if not a.smoke else None)
     model_type = AutoConfig.from_pretrained(str(architecture or preprocessing.ROOT / 'architecture')).model_type
-    _apply_liger_kernel_for_model(model_type)
+    _apply_liger_kernel(model_type)
     if resume:
         state = preprocessing.read_json(ck / 'READY.json')
         assert state['code'] == preprocessing.get_training_code_identity() and state['hyperparameters'] == preprocessing.C
@@ -294,15 +262,14 @@ Outputs: No return value; write checkpoints and verified progress receipts from 
         assert model.get_input_embeddings().num_embeddings == len(tok)
         state = make_warm_start_state(warm_start, warm_metadata, smoke=a.smoke)
     else:
-        model = _build_model(cfg)
+        model = backend.build_model(rawcfg)
         model.resize_token_embeddings(len(tok))
         state = dict(step=0, records=0, source_tokens=0, training_tokens=0, completed_segments=0, seconds=0.0, jobs=[])
     model.config.eos_token_id = tok.eos_token_id
     model.config.max_position_embeddings = preprocessing.WINDOW
     configure_training_and_generation_cache(model)
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant': False})
-    token_ids = adapter.training_auxiliary_token_ids(tok) if hasattr(adapter, 'training_auxiliary_token_ids') else (tok.eos_token_id,) * 3
-    trainer = LMLMTrainer(cfg, model, tok, DataLoader([torch.tensor([1])] * preprocessing.WORLD, batch_size=1), None, acc, *token_ids)
+    trainer = backend.create_trainer(rawcfg, model, tok, acc, adapter)
     base = acc.unwrap_model(trainer.model)
     if resume:
         saved = torch.load(ck / 'state.pt', map_location='cpu', weights_only=False)
@@ -396,7 +363,7 @@ Outputs: No return value; synchronize ranks and update checkpoint receipts."""
                     preprocessing.C['global_batch'], preprocessing.C['per_device_batch'],
                     tok.pad_token_id, preprocessing.WINDOW,
                     validator=getattr(adapter, 'validate_training_sample', None),
-                    sample_indices=sample_indices)
+                    sample_indices=sample_indices, collator_factory=backend.create_collator)
         loader = create_training_batch_loader(dataset, a.input_workers,
                     preprocessing.C['seed'] + rank, pin_memory=True)
         iterator = iter(loader)
@@ -407,7 +374,7 @@ Outputs: No return value; synchronize ranks and update checkpoint receipts."""
             prepared = next(iterator)
             assert prepared['step'] == state['step']
             batches = send_to_device(prepared['batches'], acc.device, non_blocking=True)
-            metrics = trainer._train_accumulation_window(batches)
+            metrics = trainer.train_step(batches)
             trainer.global_step += 1
             state['step'] += 1
             for k in ['ntp_loss', 'contrastive_loss', 'combined_loss', 'grad_norm']:
@@ -478,7 +445,7 @@ Outputs: No return value; synchronize ranks and update checkpoint receipts."""
             if state['step'] >= stop or allocation_stop:
                 return
 
-def train_from_command_line(method='fcp', adapter=None):
+def train_from_command_line(method='fcp', adapter=None, backend=fcp_backend):
     """Configure and invoke the distributed training workflow selected by its entrypoint.
 
 Inputs: method: registered representation whose objective and prepared corpus will be used.
@@ -512,16 +479,12 @@ Outputs: No return value; run dependency preflight or smoke-gated distributed tr
     preprocessing.configure_training_paths()
     print('PUBLIC_TRAIN_ENTRY', dict(method=method, engine=str(Path(__file__).resolve()), root=str(preprocessing.ROOT), runtime=str(args.runtime_config)), flush=True)
     if args.check_imports:
-        from lmlm.colmlm.trainer import LMLMTrainer
-        from lmlm.colmlm.dataset import LMLMDataCollator
-        from lmlm.colmlm.train import _build_model, _apply_liger_kernel_for_model
-        import lmlm.colmlm.trainer as backend
-        assert Path(backend.__file__).resolve().is_relative_to(preprocessing.VENDOR)
-        cfg, _ = build_training_configuration(method, 3, preprocessing.CHECKPOINTS / method, Path(args.architecture_config) if args.architecture_config else None, adapter)
-        assert cfg.data.max_seq_length == 8192
+        backend.check_imports()
+        backend.build_training_configuration(method, 3, preprocessing.CHECKPOINTS / method,
+                                             args.architecture_config, adapter)
         print('PUBLIC_CPU_IMPORTS_PASSED', method, flush=True)
         return
-    train_distributed_model(args, adapter)
+    train_distributed_model(args, adapter, backend)
 
 
 def configure_training_objective(configuration):
@@ -545,6 +508,13 @@ def validate_training_sample(sample):
         raise ValueError('FCP sample has no aligned reconstruction targets')
     if any(label != -100 and label != token for token, label in zip(ids, labels)):
         raise ValueError('FCP reconstruction labels must match their passage tokens')
+    offset = 0
+    for length in sample['seq_lengths']:
+        if length < 1 or offset >= len(labels) or labels[offset] != -100:
+            raise ValueError('Each FCP fragment needs a masked first token')
+        offset += length
+    if offset != len(labels):
+        raise ValueError('Fragment lengths do not cover the FCP pack')
     if any(sample['fact_start_label_mask']) or any(sample['answer_content_mask']):
         raise ValueError('FCP reconstruction must not contain retrieval-loss targets')
 

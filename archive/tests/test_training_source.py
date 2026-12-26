@@ -5,10 +5,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from train import preprocessing
+from baseline.common import corpus_preparation as preprocessing
 
 
-@unittest.skipUnless(find_spec("dulwich"), "requires the container training dependencies")
+@unittest.skipUnless(find_spec("dulwich"), "requires the baseline training dependencies")
 class TrainingSourceTests(unittest.TestCase):
     def setUp(self):
         """Create a local checkout with one tracked upstream trainer."""

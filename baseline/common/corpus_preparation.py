@@ -2,10 +2,68 @@
 import importlib
 import json
 import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from train import preprocessing
 
 METHODS = ('vanilla', 'colmlm', 'kllm')
+
+
+COLMLM_REPOSITORY = 'https://github.com/lil-lab/Co-LMLM.git'
+COLMLM_REVISION = '5c69b338c8259bd35db6f58397406aa74e0beba1'
+
+def verify_colmlm_without_git(source):
+    """Check the revision and tracked source files in a container without Git.
+
+    Input: the pinned checkout's src directory. Raise on a mismatch.
+    """
+    from dulwich.object_store import iter_tree_contents
+    from dulwich.objects import Blob
+    from dulwich.repo import Repo
+
+    with Repo(str(source.parent)) as repo:
+        head = repo.head()
+        if head.decode() != COLMLM_REVISION:
+            raise ValueError('Use the pinned Co-LMLM revision: ' + COLMLM_REVISION)
+        _, tree = repo[repo[head].tree][b'src']
+        for entry in iter_tree_contents(repo.object_store, tree):
+            path = source / os.fsdecode(entry.path)
+            if (path.is_symlink() or not path.is_file()
+                    or bool(path.stat().st_mode & 0o100) != bool(entry.mode & 0o100)
+                    or Blob.from_string(path.read_bytes()).id != entry.sha):
+                raise ValueError(f'Modified Co-LMLM source: {path}')
+
+
+def resolve_colmlm_source(source=None, verify=True):
+    """Resolve the immutable upstream dependency without copying it into FCP.
+
+    Inputs: optional source directory; verify controls Git identity checks.
+    Outputs: absolute upstream src path; raises on missing or modified code.
+    """
+    work = Path(os.environ.get('FCP_WORK_DIR', Path.cwd() / 'fcp-work'))
+    source = Path(source or os.environ.get('FCP_COLMLM_SRC', work / 'dependencies/Co-LMLM/src')).resolve()
+    if verify:
+        if shutil.which('git') is None:
+            verify_colmlm_without_git(source)
+        else:
+            root = source.parent
+            revision = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+            if revision != COLMLM_REVISION:
+                raise ValueError('Use the pinned Co-LMLM revision: ' + COLMLM_REVISION)
+            subprocess.run(['git', '-C', str(root), 'diff', '--exit-code', COLMLM_REVISION, '--', 'src'], check=True, stdout=subprocess.DEVNULL)
+        if not (source / 'lmlm/colmlm/trainer.py').is_file():
+            raise FileNotFoundError(source)
+    return source
+
+
+def load_training_source():
+    """Put the verified external trainer on the path for baseline workers only."""
+    source = resolve_colmlm_source()
+    if str(source) not in sys.path:
+        sys.path.insert(1, str(source))
+    return source
 
 
 def get_baseline_special_tokens(method):
@@ -61,4 +119,6 @@ def preprocess_baseline_corpus(method):
     Outputs: no return value; create validated method-specific packed shards.
     """
     configure_baseline_environment(method)
+    if method == 'colmlm':
+        load_training_source()
     preprocessing.preprocess_training_corpus(method)

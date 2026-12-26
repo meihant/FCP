@@ -7,20 +7,6 @@ if [[ ! -f "$FCP_WORK_DIR/envs/inference-v4/bin/activate" || ! -f "$FCP_WORK_DIR
     bash install_container.sh
 fi
 
-# Training and corpus preparation both verify this checkout at runtime.
-repo="$FCP_WORK_DIR/dependencies/Co-LMLM"
-revision=5c69b338c8259bd35db6f58397406aa74e0beba1
-if [[ ! -e "$repo" ]]; then
-    mkdir -p "$(dirname "$repo")"
-    git clone https://github.com/lil-lab/Co-LMLM.git "$repo"
-    git -C "$repo" checkout --detach "$revision"
-fi
-if [[ "$(git -C "$repo" rev-parse HEAD)" != "$revision" ]] ||
-   ! git -C "$repo" diff --quiet "$revision" -- src; then
-    echo "Expected an unmodified Co-LMLM src at $revision in $repo" >&2
-    exit 1
-fi
-
 # FlashAttention source builds import wheel and the image's torch during setup.
 export APPTAINERENV_NVCC_THREADS="${NVCC_THREADS:-1}"
 export APPTAINERENV_MAX_JOBS="${MAX_JOBS:-4}"

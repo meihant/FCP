@@ -77,7 +77,7 @@ bash install_train.sh
 ```
 
 This reuses the vLLM image and `inference-v4`, installs [the training packages](requirement_train.txt)
-and checks the pinned trainer source. Skip `download_models.sh` for pretraining.
+and checks the local FCP trainer. Skip `download_models.sh` for pretraining.
 
 **Prepare the FCP corpus**
 

@@ -18,8 +18,6 @@ import gzip
 import itertools
 import pickle
 import sys
-import subprocess
-import shutil
 import multiprocessing
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
@@ -29,52 +27,6 @@ sys.path.insert(0, str(PROJECT))
 WORK = Path(os.environ.get('FCP_WORK_DIR', Path.cwd() / 'fcp-work'))
 ROOT = Path(os.environ.get('DOC8K_ROOT', WORK / 'data'))
 CHECKPOINTS = Path(os.environ.get('FCP_CHECKPOINT_ROOT', WORK / 'checkpoints'))
-COLMLM_REPOSITORY = 'https://github.com/lil-lab/Co-LMLM.git'
-COLMLM_REVISION = '5c69b338c8259bd35db6f58397406aa74e0beba1'
-
-def verify_colmlm_without_git(source):
-    """Check the revision and tracked source files in a container without Git.
-
-    Input: the pinned checkout's src directory. Raise on a mismatch.
-    """
-    from dulwich.object_store import iter_tree_contents
-    from dulwich.objects import Blob
-    from dulwich.repo import Repo
-
-    with Repo(str(source.parent)) as repo:
-        head = repo.head()
-        if head.decode() != COLMLM_REVISION:
-            raise ValueError('Use the pinned Co-LMLM revision: ' + COLMLM_REVISION)
-        _, tree = repo[repo[head].tree][b'src']
-        for entry in iter_tree_contents(repo.object_store, tree):
-            path = source / os.fsdecode(entry.path)
-            if (path.is_symlink() or not path.is_file()
-                    or bool(path.stat().st_mode & 0o100) != bool(entry.mode & 0o100)
-                    or Blob.from_string(path.read_bytes()).id != entry.sha):
-                raise ValueError(f'Modified Co-LMLM source: {path}')
-
-
-def resolve_colmlm_source(source=None, verify=True):
-    """Resolve the immutable upstream dependency without copying it into FCP.
-
-    Inputs: optional source directory; verify controls Git identity checks.
-    Outputs: absolute upstream src path; raises on missing or modified code.
-    """
-    work = Path(os.environ.get('FCP_WORK_DIR', Path.cwd() / 'fcp-work'))
-    source = Path(source or os.environ.get('FCP_COLMLM_SRC', work / 'dependencies/Co-LMLM/src')).resolve()
-    if verify:
-        if shutil.which('git') is None:
-            verify_colmlm_without_git(source)
-        else:
-            root = source.parent
-            revision = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
-            if revision != COLMLM_REVISION:
-                raise ValueError('Use the pinned Co-LMLM revision: ' + COLMLM_REVISION)
-            subprocess.run(['git', '-C', str(root), 'diff', '--exit-code', COLMLM_REVISION, '--', 'src'], check=True, stdout=subprocess.DEVNULL)
-        if not (source / 'lmlm/colmlm/trainer.py').is_file():
-            raise FileNotFoundError(source)
-    return source
-VENDOR = resolve_colmlm_source(verify=False)
 RUNTIME = json.loads(Path(os.environ['FCP_RUNTIME_CONFIG']).read_text()) if os.environ.get('FCP_RUNTIME_CONFIG') else None
 METHODS = ('fcp',)
 FCP_SPECIAL_TOKENS = ('[Start]', '[Mid-SR]', '[Mid-RO]', '[End]')
@@ -173,8 +125,6 @@ Outputs: No return value; apply the documented operation to the supplied state o
     WORLD = C['world_size']
     if C['global_batch'] != WORLD * C['per_device_batch'] * C['gradient_accumulation']:
         raise ValueError('Global batch must equal GPUs times per-device batch times accumulation')
-    resolve_colmlm_source(VENDOR)
-    configure_import_paths()
 CHATML_TEMPLATE = "{% for message in messages %}<|im_start|>{{ message['role'] }}\n{{ message['content'] }}<|im_end|>\n{% endfor %}{% if add_generation_prompt %}<|im_start|>assistant\n{% endif %}"
 
 def strip_whitespace(text):
@@ -978,16 +928,6 @@ def load_preprocessing_adapter(method):
     if method != 'fcp':
         raise ValueError('A non-FCP caller must configure its own corpus adapter')
     return sys.modules[__name__]
-
-def configure_import_paths():
-    """Configure import paths.
-
-Inputs: No explicit arguments; use the configured runtime state.
-Outputs: No return value; apply the documented operation to the supplied state or output files."""
-    for path in [str(PROJECT), str(VENDOR)]:
-        while path in sys.path:
-            sys.path.remove(path)
-    sys.path[:0] = [str(PROJECT), str(VENDOR)]
 
 def verify_pinned_runtime(path):
     """Verify pinned runtime.

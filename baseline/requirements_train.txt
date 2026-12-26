@@ -1,0 +1,11 @@
+# Additional packages for the original baseline trainers.
+-r ../train/requirements.txt
+pyrallis==0.3.1
+pyyaml
+wandb==0.23.1
+loguru
+trl==1.2.0
+faiss-cpu==1.13.2
+sentence-transformers
+nltk
+dulwich==0.24.10

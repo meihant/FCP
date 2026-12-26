@@ -77,15 +77,20 @@ class TrainingPrefetchTests(unittest.TestCase):
     def test_real_backend_configuration_accepts_objective_specific_ddp(self):
         """Decode official configs. Inputs: public objectives. Outputs: compatible DDP/question flags."""
         import importlib
+        import os
         from unittest.mock import patch
-        import lmlm.colmlm.config as upstream
-        from train import preprocessing
-        from train.train import build_training_configuration
-        with patch.object(preprocessing,'VENDOR',Path(upstream.__file__).parents[2]):
-            for name,expected in [('train.train',False),('baseline.vanilla.train_model',False),
+        try:
+            import lmlm.colmlm.config as upstream
+        except ModuleNotFoundError as exc:
+            if exc.name != 'lmlm':
+                raise
+            self.skipTest('Optional baseline trainer is not installed')
+        from baseline.common.distributed_training import build_training_configuration, decode_configuration
+        with patch.dict(os.environ, {'FCP_COLMLM_SRC':str(Path(upstream.__file__).parents[2])}):
+            for name,expected in [('baseline.vanilla.train_model',False),
                                   ('baseline.kllm.train_model',False),('baseline.colmlm.train_model',True)]:
-                config,_=build_training_configuration('test',3,Path('/tmp/config-only'),
-                    adapter=importlib.import_module(name))
+                config = decode_configuration(build_training_configuration(
+                    'test', 3, Path('/tmp/config-only'), adapter=importlib.import_module(name)))
                 self.assertEqual(config.training.ddp_find_unused_parameters,expected)
                 self.assertEqual(config.training.use_q_grad_on_embeddings_only,expected)
 
