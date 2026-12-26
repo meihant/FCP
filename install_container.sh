@@ -5,7 +5,7 @@ set -euo pipefail
 # Set working directory
 REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 WORK=${FCP_WORK_DIR:-$HOME/fcp-work}
-SIF="$WORK/images/vllm-0.11.2.sif"
+SIF="$WORK/images/vllm-0.20.0-cu129.sif"
 
 command -v apptainer >/dev/null || { echo "Apptainer is required." >&2; exit 1; }
 [[ -f "$REPO/requirement_inference.txt" ]] || {
@@ -22,7 +22,7 @@ mkdir -p "$WORK/images" "$APPTAINER_CACHEDIR" "$APPTAINER_TMPDIR"
 
 # Build the container image
 if [[ ! -e "$SIF" ]]; then
-    apptainer build "$SIF" docker://vllm/vllm-openai:v0.11.2
+    apptainer build "$SIF" docker://vllm/vllm-openai:v0.20.0-cu129
 fi
 
 # Verify the container image
@@ -40,7 +40,7 @@ apptainer exec --cleanenv \
     --bind "$REPO:$REPO" \
     --pwd "$REPO" \
     "$SIF" bash -seu <<'CONTAINER'
-VENV="$FCP_WORK_DIR/envs/inference-v3"
+VENV="$FCP_WORK_DIR/envs/inference-v4"
 if [[ ! -f "$VENV/pyvenv.cfg" ]]; then
     python3 -m venv --system-site-packages "$VENV"
 fi
