@@ -21,7 +21,7 @@ For time-sensitive questions, FCP reads evidence from the latest knowledge sourc
 | FCP-1.7B | [Model](https://huggingface.co/anonymous-review-0/FCP-1.7B) |
 | Pretraining corpus | [Dataset](https://huggingface.co/datasets/anonymous-review-0/FCP-pretrained-20B) · [Build](triples_extraction_pipeline/) |
 
-## Inference
+## Inference Preparation
 
 
 #### Build the Apptainer image
@@ -31,20 +31,50 @@ bash install_container.sh
 ```
 
 #### Install additional dependencies
-```bash
-python3 -m pip install \
-    --target "$FCP_WORK_DIR/packages" \
-    -r requirement_inference.txt
 
-export PYTHONPATH="$FCP_WORK_DIR/packages${PYTHONPATH:+:$PYTHONPATH}"
-```
+Run once inside the container to reuse the preinstalled PyTorch and vLLM packages. Omit `--nv` for installation on a CPU node.
 
-#### Launch the container
 ```bash
 export SIF="$FCP_WORK_DIR/images/vllm-0.11.2.sif"
 
 export APPTAINERENV_FCP_WORK_DIR="$FCP_WORK_DIR"
-export APPTAINERENV_PYTHONPATH="$FCP_WORK_DIR/packages"
+export APPTAINERENV_PYTHONNOUSERSITE=1
+export APPTAINERENV_VLLM_WORKER_MULTIPROC_METHOD=spawn
+unset APPTAINERENV_PYTHONPATH
+
+apptainer shell --nv --cleanenv \
+    --bind "$FCP_WORK_DIR:$FCP_WORK_DIR" \
+    --bind "$PWD:$PWD" \
+    --pwd "$PWD" \
+    "$SIF"
+```
+
+```bash
+python3 -m venv --system-site-packages "$FCP_WORK_DIR/envs/inference-v3"
+source "$FCP_WORK_DIR/envs/inference-v3/bin/activate"
+
+python3 -m pip install -r requirement_inference.txt
+```
+
+
+#### Download third-party LLMs
+```bash
+bash download_models.sh
+```
+
+
+## Inference
+
+#### Load the environment
+
+From the repository root, launch the Apptainer container with GPU support.
+
+```bash
+export FCP_WORK_DIR=/path/to/work
+export SIF="$FCP_WORK_DIR/images/vllm-0.11.2.sif"
+
+export APPTAINERENV_FCP_WORK_DIR="$FCP_WORK_DIR"
+export APPTAINERENV_PYTHONNOUSERSITE=1
 export APPTAINERENV_VLLM_WORKER_MULTIPROC_METHOD=spawn
 
 apptainer shell --nv --cleanenv \
@@ -54,11 +84,15 @@ apptainer shell --nv --cleanenv \
     "$SIF"
 ```
 
-#### Download third-party LLMs
-```bash
-bash download_models.sh
-```
+Inside the container, activate the virtual environment and specify the model paths.
 
+```bash
+source "$FCP_WORK_DIR/envs/inference-v3/bin/activate"
+
+export FCP_CHECKPOINT="$FCP_WORK_DIR/models/FCP-360M"
+export FCP_EXTRACTOR="$FCP_WORK_DIR/models/Qwen3-8B"
+export FCP_RERANKER="$FCP_WORK_DIR/models/Qwen3-Reranker-4B"
+```
 
 #### Inference with External Knowledge
 
