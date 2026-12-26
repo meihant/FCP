@@ -35,7 +35,7 @@ For [FActScore setup and evaluation](experiments/factscore/README.md), use the s
 
 ### Inference with External Knowledge
 
-FCP retrieves passages from Wikipedia, reranks them using Qwen3-Reranker-4B, and extracts factual triples from the top-k passages to generate an answer.
+FCP retrieves passages from Wikipedia, reranks them with Qwen3-Reranker-4B, and extracts factual triples from the top-k passages to generate an answer.
 
 
 ```bash
@@ -49,7 +49,7 @@ export FCP_RERANKER=/path/to/Qwen3-Reranker-4B
 ```bash
 python inference.py "Who is the current prime minister of Canada?" \
     --wiki live \
-    --retrieve-k 100 \
+    --retrieve-k 20 \
     --top-k 10 \
     --show-evidence
 ```
