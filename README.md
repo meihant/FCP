@@ -1,18 +1,12 @@
 # FCP
 
-**Fact-Conditional Pretraining (FCP)** trains a language model to reconstruct text from factual triples. This teaches the model to use facts supplied at inference time, so it can answer questions about events after training without a weight update.
+**Fact-Conditional Pretraining (FCP)** aims to improve the LLM's factuality when reliable evidence is provided from the knowledge source. FCP trains LLMs from scratch to autoregressively reconstruct the original text conditioned on factual triples extracted from it, with the training loss computed exclusively over the original text. For example, FCP conditions the model on two factual triples, \textit{(Eiffel Tower, located\_in, Paris)} and \textit{(Eiffel Tower, completion\_year, 1889)}, and trains it to reconstruct the original sentence \textit{``The Eiffel Tower, located in Paris, was completed in 1889.''}
 
-For time-sensitive questions, FCP reads English Wikipedia when you ask. The answer depends on what the retrieved pages report. Each source link points to the revision used for that answer.
+<img width="1524" height="768" alt="FCP_with_Knowledge_Source 001" src="https://github.com/user-attachments/assets/f2270c16-35d9-4101-b90c-479c0160ba2c" />
 
-```mermaid
-flowchart LR
-    Q["Your question"] --> W["Search Wikipedia"]
-    W --> P["Select the top 5 passages"]
-    P --> F["Extract relevant facts"]
-    F --> M["FCP"]
-    Q --> M
-    M --> A["Answer with source links"]
-```
+For time-sensitive questions, FCP reads evidence from the latest knowledge source, which enables factual knowledge updates without costly retraining. The answer depends on what the retrieved pages report. 
+
+
 
 ## Released models and pretraining corpus
 
@@ -35,44 +29,40 @@ python -m pip install -e . --no-deps
 
 For [FActScore setup and evaluation](experiments/factscore/README.md), use the same Python environment for generation and scoring.
 
-### Ask Wikipedia (one GPU)
+### Inference with External Knowledge
 
-Use local checkpoints for FCP, Qwen3-8B and Qwen3-Reranker-4B. Set these paths if they differ from the evaluation workspace defaults.
+FCP retrieves passages from Wikipedia, reranks them using Qwen3-Reranker-4B, and extracts factual triples from the top-k passages to generate an answer.
+
 
 ```bash
 export FCP_CHECKPOINT=/path/to/FCP-360M
 export FCP_EXTRACTOR=/path/to/Qwen3-8B
 export FCP_RERANKER=/path/to/Qwen3-Reranker-4B
-python inference.py "Who is the current prime minister of Canada?"
+```
+
+**Using live Wikipedia (default):**
+
+```bash
+python inference.py "Who is the current prime minister of Canada?" \
+    --wiki live \
+    --retrieve-k 100 \
+    --top-k 10 \
+    --show-evidence
+```
+
+**Using a local Wikipedia index:**
+
+```bash
+python inference.py "Who is the current prime minister of Canada?" \
+    --wiki /path/to/wikipedia/index \
+    --retrieve-k 100 \
+    --top-k 10 \
+    --show-evidence
 ```
 
 Omit the question to type it interactively. Add `--show-evidence` to read the selected passages. Live search sends the search terms to English Wikipedia and requires network access. For offline retrieval, pass `--wiki /path/to/lucene-index` with [the evaluation retrieval setup](eval/README.md).
 
-### Text evidence (two GPUs)
 
-```bash
-python inference.py --evidence-text "Marie Curie was born in Warsaw." \
-  --completion "Marie Curie was born in"
-```
-
-### Triple evidence (one GPU)
-
-```bash
-python inference.py --evidence-triples "[Start]Marie Curie[Mid-SR]place_of_birth[Mid-RO]Warsaw[End]" \
-  --completion "Marie Curie was born in"
-```
-
-Default: FCP-360M. Change with `--model`. Interactive: [playground.ipynb](playground.ipynb).
-
-### Baseline evaluation
-
-```bash
-python -m baseline.vanilla.generation --dataset nq --architecture smollm360m \
-  --checkpoint "$FCP_WORK_DIR/models/vanilla" --out "$FCP_WORK_DIR/results/vanilla-nq"
-```
-
-Use `baseline.kllm.generation` or `baseline.colmlm.generation` for the other methods;
-`--help` lists representation and Co-LMLM dependency options.
 
 ## Train
 
