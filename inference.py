@@ -66,7 +66,7 @@ def search_wikipedia(question, retrieve_k):
     query = re.sub(r'^(current|latest)\s+', '', query, flags=re.I)
     params = dict(action='query', format='json', formatversion=2, generator='search',
                   gsrsearch=query, gsrnamespace=0, gsrlimit=retrieve_k, prop='extracts|info',
-                  exintro=1, explaintext=1, exlimit=10, exchars=1000)
+                  exintro=1, explaintext=1, exlimit=retrieve_k, exchars=1000)
     request = Request('https://en.wikipedia.org/w/api.php?' + urlencode(params),
                       headers={'User-Agent': 'FCP-QA/1.0 (https://github.com/meihant/FCP)'})
     try:
