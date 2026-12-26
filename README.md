@@ -27,7 +27,7 @@ For time-sensitive questions, FCP reads evidence from the latest knowledge sourc
 #### Build the Apptainer image
 ```bash
 export FCP_WORK_DIR=/path/to/work
-bash inference_apptainer.sh
+bash install_container.sh
 ```
 
 #### Launch the container
