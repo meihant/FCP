@@ -68,7 +68,7 @@ bash run.sh experiments/factscore/run.py --config "$FACTSCORE_CONFIG" --stage pi
 bash run.sh experiments/factscore/run.py --config "$FACTSCORE_CONFIG" --stage evidence
 ```
 
-Reuse the gold NQ command with `--dataset factscore` and a fresh `--out`. In a new shell, export `FACTSCORE_CONFIG` again. [Scoring details](../experiments/factscore/README.md)
+Reuse the gold NQ command with a fresh `--out`. Replace `--dataset nq` with `--dataset factscore` for FActScore alone or `--dataset nq squad triviaqa hotpotqa 2wikimultihopqa factscore` for all six datasets. In a new shell, export `FACTSCORE_CONFIG` again. [Scoring details](../experiments/factscore/README.md)
 
 ## Retrieved evidence
 
