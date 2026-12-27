@@ -48,27 +48,18 @@ bash run.sh eval/generation.py \
 
 ### Add FActScore to the gold run
 
-Skip this section for QA. For FActScore gold, run all three stages once. For FActScore retrieval, stop after `assets`.
-
-- `assets` downloads the topics, Wikipedia data and scoring models.
-- `pin` records the configuration and checksums of the code and resources. `evidence` checks this record at startup.
-- `evidence` prepares one gold passage for each of the 500 topics.
-
-Set `HF_TOKEN` with access to [Gemma 3 4B IT](https://huggingface.co/google/gemma-3-4b-it). Run setup on a networked node with Python 3 and Git. Keep `FCP_WORK_DIR` outside the checkout.
+Complete the [one-time FActScore setup](../experiments/factscore/README.md#one-time-setup) first. Then run all 500 topics with the same entrypoint as NQ.
 
 ```bash
-bash run.sh -m pip install -r experiments/factscore/requirements.txt
-bash run.sh -m pip install https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
-python3 experiments/factscore/setup_scorer.py --fcp-work-dir "$FCP_WORK_DIR"
 export FACTSCORE_CONFIG="$FCP_WORK_DIR/configs/factscore-fcp.json"
-
-APPTAINERENV_HF_TOKEN="${HF_TOKEN:?Set HF_TOKEN first}" \
-    bash run.sh experiments/factscore/run.py --config "$FACTSCORE_CONFIG" --stage assets
-bash run.sh experiments/factscore/run.py --config "$FACTSCORE_CONFIG" --stage pin
-bash run.sh experiments/factscore/run.py --config "$FACTSCORE_CONFIG" --stage evidence
+bash run.sh eval/generation.py --dataset factscore --method fcp \
+    --checkpoint "$FCP_WORK_DIR/models/FCP-360M" --architecture smollm360m \
+    --extractor "$FCP_WORK_DIR/models/Qwen3-8B" \
+    --triple-cache "$FCP_WORK_DIR/triples/completion" \
+    --out "$FCP_WORK_DIR/results/fcp360m/factscore/gold"
 ```
 
-Reuse the gold NQ command with a fresh `--out`. Replace `--dataset nq` with `--dataset factscore` for FActScore alone or `--dataset nq squad triviaqa hotpotqa 2wikimultihopqa factscore` for all six datasets. In a new shell, export `FACTSCORE_CONFIG` again. [Scoring details](../experiments/factscore/README.md)
+To run all six datasets together, use `--dataset nq squad triviaqa hotpotqa 2wikimultihopqa factscore` and a fresh `--out`.
 
 ## Retrieved evidence
 

@@ -2,18 +2,33 @@
 
 FCP and Vanilla complete `<topic> is` for all 500 official topics in order, without a frequency filter. Vanilla uses the Wikipedia excerpt directly. FCP uses its cached triples. OpenFActScore retrieves evidence from the full article for verification.
 
-## Generate and score
+## One-time setup
 
-For FCP-360M, follow the [container setup and gold example](../../eval/README.md#add-factscore-to-the-gold-run) first. It creates `$FCP_WORK_DIR/configs/factscore-fcp.json` and prepares all 500 topics. Run on one GPU from the repository root.
+Follow the [container and model setup](../../eval/README.md#evaluation) first. Run these commands from the repository root.
+
+Skip this section for QA. For FActScore gold, run all three stages once. For FActScore retrieval, stop after `assets`.
+
+- `assets` downloads the topics, Wikipedia data and scoring models.
+- `pin` records the configuration and checksums of the code and resources. `evidence` checks this record at startup.
+- `evidence` prepares one gold passage for each of the 500 topics.
+
+Set `HF_TOKEN` with access to [Gemma 3 4B IT](https://huggingface.co/google/gemma-3-4b-it). Run setup on a networked node with Python 3 and Git. Keep `FCP_WORK_DIR` outside the checkout.
 
 ```bash
+bash run.sh -m pip install -r experiments/factscore/requirements.txt
+bash run.sh -m pip install https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+python3 experiments/factscore/setup_scorer.py --fcp-work-dir "$FCP_WORK_DIR"
 export FACTSCORE_CONFIG="$FCP_WORK_DIR/configs/factscore-fcp.json"
-bash run.sh eval/generation.py --method fcp --dataset factscore \
-    --checkpoint "$FCP_WORK_DIR/models/FCP-360M" --architecture smollm360m \
-    --extractor "$FCP_WORK_DIR/models/Qwen3-8B" \
-    --triple-cache "$FCP_WORK_DIR/triples/completion" \
-    --out "$FCP_WORK_DIR/results/fcp360m/factscore/gold"
+
+APPTAINERENV_HF_TOKEN="${HF_TOKEN:?Set HF_TOKEN first}" \
+    bash run.sh experiments/factscore/run.py --config "$FACTSCORE_CONFIG" --stage assets
+bash run.sh experiments/factscore/run.py --config "$FACTSCORE_CONFIG" --stage pin
+bash run.sh experiments/factscore/run.py --config "$FACTSCORE_CONFIG" --stage evidence
 ```
+
+## Generate and score
+
+Run the [FActScore gold command](../../eval/README.md#add-factscore-to-the-gold-run) on one GPU.
 
 The shared evaluation driver samples up to 128 tokens with temperature 0.7 and top-p 0.9. It writes `score.json` for each seed (42, 43, 44) and the mean and sample variance in `summary.json`. The staged experiments below use a separate greedy protocol.
 
