@@ -43,7 +43,7 @@ class GenerationSuite(unittest.TestCase):
             for dataset in g.DATASETS:
                 args = parse('--dataset', dataset, '--method', method)
                 self.assertEqual(args.retrieval_only, method == 'co-lmlm')
-                self.assertEqual(args.backend == 'official_hf', method.startswith('co-lmlm'))
+                self.assertEqual(args.backend, 'vllm')
                 self.assertEqual((args.max_new_tokens, args.decoding.temperature, args.decoding.top_p),
                                  (128, 0.7, 0.9) if dataset == 'factscore' else (32, 0, 1))
                 self.assertFalse(args.show_examples)

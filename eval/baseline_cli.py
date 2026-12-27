@@ -195,8 +195,8 @@ def build_parser(method, config, *, methods=None):
     parser.add_argument('--show-examples', action=argparse.BooleanOptionalAction,
                         default=config['show_examples'], help='Show one example per dataset and architecture after scoring')
     parser.add_argument('--method', choices=methods, default=method)
-    engine = 'official_hf' if method == 'colmlm' else 'vllm'
-    parser.add_argument('--engine', '--backend', dest='backend', choices=[engine], default=engine)
+    engines = ['vllm', 'official_hf'] if method == 'colmlm' else ['vllm']
+    parser.add_argument('--engine', '--backend', dest='backend', choices=engines, default='vllm')
     parser.add_argument('--plan', action='store_true')
     for name in ('window', 'batch_size', 'max_new_tokens', 'top_k', 'seed'):
         parser.add_argument('--' + name.replace('_', '-'), type=int, default=config[name])

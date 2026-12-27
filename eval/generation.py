@@ -455,7 +455,7 @@ class GenerationParser(argparse.ArgumentParser):
         args.retrieval_only = args.variant == 'co-lmlm'
         if args.variant.startswith('co-lmlm'):
             args.method = 'colmlm'
-        args.backend = 'official_hf' if args.method == 'colmlm' else 'vllm'
+        args.backend = 'vllm'
         args.smoke, args.skip_smoke = False, True
         task = 'factscore' if args.dataset == ['factscore'] else 'factoid'
         vars(args).update(CONFIG[task])

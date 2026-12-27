@@ -35,7 +35,7 @@ CONFIG = dict(
     datasets=["nq", "squad", "triviaqa", "hotpotqa", "2wikimultihopqa"],
 
     window=8192,             # Total decoder context including injected facts.
-    batch_size=128,          # Group evidence for indexing. The official decoder runs per prompt.
+    batch_size=128,          # Group questions for indexing and vLLM decoding.
     max_new_tokens=32,       # Visible tokens only.
     temperature=0.0,
     top_p=1.0,
@@ -146,7 +146,8 @@ def generate_answer(generator, prompt, index, window=4096):
                 num_retrievals=result.num_retrievals, failed_retrievals=result.failed_retrievals)
 
 
-def load_official_system(checkpoint, vendor_src, annotator_model, *, budget=32, decoding=None, window=4096):
+def load_official_system(checkpoint, vendor_src, annotator_model, *, budget=32, decoding=None, window=4096,
+                         answer_engine=None):
     """Reuse the repository index builder and load the official Co-LMLM generator once."""
     activate_colmlm_dependency(vendor_src)
     os.environ['LIGER_KERNEL_IMPL_ROPE'] = 'nvidia-triton'
@@ -176,6 +177,8 @@ def load_official_system(checkpoint, vendor_src, annotator_model, *, budget=32, 
             if window > self.loaded.model.config.max_position_embeddings:
                 raise ValueError('Decoder window exceeds the Co-LMLM checkpoint context length')
             self.annotator = load_annotator(vendor_src, annotator_model) if annotator_model else None
+            if answer_engine is not None:
+                return
             tok = self.loaded.tokenizer
             sampling = {}
             if decoding.temperature > 0:
@@ -204,13 +207,17 @@ def load_official_system(checkpoint, vendor_src, annotator_model, *, budget=32, 
                 prompts = build_golden_prompts(contexts, completions)
                 policy, usage = 'context_completion_context_index_v1', 'generation_and_index'
             before = time.perf_counter()
-            answers = []
             for prompt, index, audit, source_id in zip(prompts, indexes, audits, identities, strict=True):
                 if index.identity != source_id or audit['index_id'] != source_id:
                     raise ValueError('Co-LMLM index does not match the input')
-                answers.append(generate_answer(self.generator, prompt, index, window))
                 audit.update(prompt_policy=policy, generation_prompt_sha256=hash_prompt_text(prompt),
                              context_usage=usage)
+            if answer_engine is not None:
+                from baseline.colmlm.vllm_decoder import generate_batch
+                answers = generate_batch(answer_engine, self.loaded, prompts, indexes, budget)
+            else:
+                answers = [generate_answer(self.generator, prompt, index, window)
+                           for prompt, index in zip(prompts, indexes, strict=True)]
             torch.cuda.synchronize()
             times['retrieval_injection_generation_seconds'] = time.perf_counter() - before
             times['seconds'] = time.perf_counter() - start
@@ -223,9 +230,6 @@ def generate(args, task, rows):
     """Write visible answers, retrieval events and index provenance in dataset order."""
     if args.full_run and share.validate_prediction_resume(args, task, 'colmlm'):
         return
-    system = load_official_system(args.checkpoint, args.vendor_src,
-                                  None if args.representations else args.annotator_model,
-                                  budget=args.max_new_tokens, decoding=args.decoding, window=args.window)
 
     def predict(batch):
         identities = [task + ':' + r['source_id'] for r in batch]
@@ -237,7 +241,19 @@ def generate(args, task, rows):
                      contextual=answer, index_audit=audit)
                 for row, answer, audit in zip(batch, answers, audits, strict=True)]
 
-    share.write_predictions(args, rows, predict)
+    from contextlib import nullcontext
+    # Reserve device memory for the annotator and retrieval encoder.
+    if args.backend == "vllm":
+        os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")
+    engine = nullcontext() if args.backend == 'official_hf' else share.GenerationPipeline.from_pretrained(
+        args.checkpoint, engine='vllm', batch_size=args.batch_size, window=args.window,
+        decoding=args.decoding, gpu_memory_utilization=0.55)
+    with engine as answer_engine:
+        system = load_official_system(
+            args.checkpoint, args.vendor_src, None if args.representations else args.annotator_model,
+            budget=args.max_new_tokens, decoding=args.decoding, window=args.window,
+            answer_engine=answer_engine)
+        share.write_predictions(args, rows, predict)
 
 
 def build_generation_parser():

@@ -85,7 +85,7 @@ class OfflineCoLMLM(unittest.TestCase):
             args = run.call_args.args[0]
             rows = run.call_args.kwargs['prepare'](args, self.rows[1:], self.data[1])
             self.assertEqual(rows[0]['annotated_text'], 'tagged a')
-            self.assertEqual(args.backend, 'official_hf')
+            self.assertEqual(args.backend, 'vllm')
             self.assertTrue(args.retrieval_only)
             self.assertFalse(args.show_examples)
             self.assertEqual(args.checkpoint.parent.parent.name, 'Co-LMLM-' + expected[args.architecture] + '-20B-8k')
