@@ -2,13 +2,12 @@
 
 **Fact-Conditional Pretraining (FCP)** aims to improve the LLM's factuality when reliable evidence is provided from the knowledge source. 
 
-FCP trains LLMs from scratch to autoregressively reconstruct the original text conditioned on factual triples extracted from it, with the training loss computed exclusively over the original text. 
+FCP trains LLMs from scratch to autoregressively reconstruct the original text conditioned on factual triples extracted from it, with the training loss computed exclusively over the original text. For example, FCP conditions the model on two factual triples, \textit{(Eiffel Tower, located\_in, Paris)} and \textit{(Eiffel Tower, completion\_year, 1889)}, and trains it to reconstruct the original sentence \textit{``The Eiffel Tower, located in Paris, was completed in 1889.''}
 
-For example, FCP conditions the model on two factual triples, \textit{(Eiffel Tower, located\_in, Paris)} and \textit{(Eiffel Tower, completion\_year, 1889)}, and trains it to reconstruct the original sentence \textit{``The Eiffel Tower, located in Paris, was completed in 1889.''}
+During inference, FCP reads evidence from the knowledge base, which enables instant knowledge verification, updating, and correction. Here is a pipeline for using FCP with Wikipedia.
 
 <img width="1524" height="768" alt="FCP_with_Knowledge_Source 001" src="https://github.com/user-attachments/assets/64d427d1-11c6-480c-bf46-b12d12e11d5f" />
 
-For time-sensitive questions, FCP reads evidence from the latest knowledge source, which enables factual knowledge updates without costly retraining. The answer depends on what the retrieved pages report. 
 
 
 
