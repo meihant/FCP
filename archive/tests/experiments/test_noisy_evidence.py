@@ -1,5 +1,4 @@
 """CPU checks for evidence order, fallback, populations and immutable resume."""
-import copy
 import json
 import sys
 import tempfile

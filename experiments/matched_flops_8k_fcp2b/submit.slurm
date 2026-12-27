@@ -12,7 +12,7 @@ set -euo pipefail
 module --force purge
 module load NRIS/GPU
 export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
-export TMPDIR="/cluster/work/projects/nn9851k/mht/cache/tmp/mf8k-$SLURM_JOB_ID"
+export TMPDIR="${SLURM_TMPDIR:-${TMPDIR:-/tmp}}/mf8k-$SLURM_JOB_ID"
 export TRITON_CACHE_DIR="$TMPDIR/triton" TORCHINDUCTOR_CACHE_DIR="$TMPDIR/torchinductor" VLLM_CACHE_ROOT="$TMPDIR/vllm"
 mkdir -p "$TMPDIR"
 mf_repository=$(python3.11 -c 'import json,sys; print(json.load(open(sys.argv[1]))["repository"])' "$1")

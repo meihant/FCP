@@ -98,7 +98,7 @@ def evaluate_method(method):
 
 def report():
     """Independently rescore all twenty matched cells before publishing the summary."""
-    p = verify_config()
+    verify_config()
     cells = []
     for ds in DATASETS:
         cohort_receipt = read_json(OUTPUT / ds / 'COHORT.json')

@@ -1,7 +1,4 @@
 """Golden-Wikipedia biographies from the available final 8k checkpoints."""
-import argparse
-import hashlib
-import sys
 from protocol import *
 
 

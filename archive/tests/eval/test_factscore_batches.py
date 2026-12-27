@@ -1,5 +1,4 @@
 """CPU tests for ordered batched text decoding in the local OpenFActScore adapter."""
-import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch

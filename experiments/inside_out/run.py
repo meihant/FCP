@@ -2,6 +2,7 @@
 import argparse
 import gc
 import sys
+from functools import partial
 from pathlib import Path
 from statistics import mean
 
@@ -127,7 +128,7 @@ def evaluate_model(config, config_path, name, data):
         candidates = data['pools'][row['dataset']][row['relation']]
         bound = dict(probe_signature, stage='test', fact_sha256=object_hash(row))
         pred = cached_result(dest / 'test' / (row['fact_id'] + '.json'), bound,
-                             lambda: evaluate_probe_fact(encoder, row, candidates, layer, weight, bias))
+                             partial(evaluate_probe_fact, encoder, row, candidates, layer, weight, bias))
         test_predictions.append(pred)
         if i % 100 == 0:
             print('TEST_K', name, i, len(data['test']), flush=True)
@@ -138,7 +139,7 @@ def evaluate_model(config, config_path, name, data):
             bound = dict(signature, stage='recall', row_sha256=object_hash(row))
             key = object_hash(row['id'])
             predictions.append(cached_result(dest / 'recall' / dataset / (key + '.json'), bound,
-                                             lambda: evaluate_recall_fact(encoder, row)))
+                                             partial(evaluate_recall_fact, encoder, row)))
             if i % 200 == 0:
                 print('RECALL_TOP1', name, dataset, i, len(rows), flush=True)
         save_json(dest / ('recall_' + dataset + '.json'), predictions)

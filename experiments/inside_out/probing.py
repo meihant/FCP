@@ -1,6 +1,5 @@
 """Independent candidate-ranking adaptation; no upstream Inside-Out code is vendored."""
 import contextlib
-import gc
 import hashlib
 import json
 from pathlib import Path
@@ -339,8 +338,6 @@ def smoke_pipeline(encoder, data, dest, signature):
     """Exercise real GPU encoding, training selection, fitting, held-out scoring and disk resume."""
     import numpy as np
     import torch
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.preprocessing import StandardScaler
     ordered = sorted(data['train'], key=lambda r: -(r['cooccurrence_document_count'] or 0))
     examples = [(r['phrases'][ti]['query'], r['gold']['text']) for r in ordered[:2] for ti in range(3)]
     audit = audit_encoder(encoder, examples)

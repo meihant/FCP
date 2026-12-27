@@ -24,13 +24,10 @@ import pysbd
 
 segmenter = pysbd.Segmenter(language="en", clean=False)
 
-# Use the same local checkpoints as the evaluation suite. No model downloads are needed.
-ROOT = WORK.resolve().parent
-CHECKPOINT = WORK / 'models/FCP-SmolLM2-360M-20B-8k/checkpoints/20B'
-EXTRACTOR = ROOT / 'models/speed_golden_Qwen3-8B/b968826d9c46dd6066d109eabc6255188de91218'
-RERANKER = (ROOT / 'cache/hf_hub_cache/models--Qwen--Qwen3-Reranker-4B/snapshots'
-            / '22e683669bc0f0bd69640a1354a6d0aebcfeede5')
-
+# Match the directories populated by download_models.sh.
+CHECKPOINT = WORK / 'models/FCP-360M'
+EXTRACTOR = WORK / 'models/Qwen3-8B'
+RERANKER = WORK / 'models/Qwen3-Reranker-4B'
 
 
 def parse_args(argv):
@@ -168,10 +165,9 @@ def answer_question(args, hits):
 def main(argv=None):
     """Run one question and display the answer and its Wikipedia sources."""
     argv = sys.argv[1:] if argv is None else argv
-    # Preserve existing benchmark and manual-evidence commands through the archived CLI.
     if any(arg.split('=')[0] in ('--config', '--evidence-text', '--evidence-triples') for arg in argv):
-        from archive.inference import main as legacy_main
-        return legacy_main(argv)
+        from eval.run_inference import main as run_inference
+        return run_inference(argv)
 
     args = parse_args(argv)
     hits = get_evidence(args)

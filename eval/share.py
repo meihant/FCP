@@ -933,17 +933,6 @@ def prepare_generation_inputs(method, rows, tokenizer, anonymous=None, budget=32
         method, row, (anonymous or {}).get(row['source_id'])), budget, window) for row in rows]
 
 
-def decode_baseline_batch(engine, method, rows, anonymous=None, *, first_ten=False, budget=32):
-    """Expose the same Vanilla and KLLM batch implementations to speed measurement."""
-    options = dict(anonymous=anonymous) if method == 'kllm' else {}
-    return method_module(method).generate_batch(engine, rows, budget, first_ten=first_ten, **options)
-
-
-def completion_extraction_input(row):
-    """Expose the FCP extraction boundary to shared preparation scripts."""
-    return method_module('fcp').completion_extraction_input(row)
-
-
 def anonymize_inputs(context, query, audit):
     """Expose KLLM preprocessing to the dataset and biography preparation scripts."""
     return method_module('kllm').anonymize_inputs(context, query, audit)
@@ -957,39 +946,3 @@ def restore_prediction(prediction, mapping):
 def activate_colmlm_dependency(vendor_src):
     """Expose Co-LMLM dependency setup to existing experiment scripts."""
     return method_module('colmlm').activate_colmlm_dependency(vendor_src)
-
-
-def open_evidence_pipeline(method, checkpoint, *, window, batch_size, decoding=DecodingOptions()):
-    """Load the answer engine for experiment rows with precomputed evidence and token IDs."""
-    if method == 'fcp':
-        from eval.generation import FCPPipeline
-        pipeline = FCPPipeline
-    elif method in {'vanilla', 'kllm'}:
-        pipeline = GenerationPipeline
-    else:
-        raise ValueError(f'Unsupported vLLM method: {method}')
-    return pipeline.from_pretrained(checkpoint, window=window, batch_size=batch_size,
-                                    decoding=decoding)
-
-
-def check_evidence_decoding(engine, rows, budget, folder, validate_outputs, *, signature=None):
-    """Decode the longest inputs twice. Reject mutated prompts and invalid token boundaries."""
-    stress = sorted(rows, key=lambda row: len(row['ids']), reverse=True)[:engine.batch_size]
-    if not stress:
-        raise ValueError('No eligible examples for the experiment')
-    before = hash_json(stress)
-    state = dict(backend=engine.backend, window=engine.window, max_new_tokens=budget,
-                 batch=len(stress), inputs_sha256=before, decoding=asdict(engine.decoding))
-    write_json(folder / 'state.json', state)
-    repeats = []
-    for name in ('first', 'second'):
-        answers = engine.generate_rows(stress, budget)
-        if len(answers) != len(stress) or hash_json(stress) != before:
-            raise ValueError('Incomplete outputs or modified inputs during smoke')
-        validate_outputs(answers, engine.eos_ids)
-        write_json(folder / f'{name}.json', answers)
-        repeats.append(answers)
-    differences = sum(a['generated_token_ids'] != b['generated_token_ids'] for a, b in zip(*repeats))
-    write_json(folder / 'PASSED.json', dict(passed=True, state=state, signature=signature,
-               ids=[row['source_id'] for row in stress], repeat_policy='diagnostic only',
-               differing_rows=differences, different_answers=differences))

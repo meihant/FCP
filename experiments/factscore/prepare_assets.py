@@ -1,38 +1,18 @@
 """Restore the original OpenFActScore resources and lock exact downloaded files."""
-import hashlib
 import json
-import os
 import shutil
 import sqlite3
-import sys
 from pathlib import Path
 from zipfile import ZipFile
 
-from protocol import CONFIG, RESOURCES, OUT
+from protocol import CONFIG, RESOURCES, OUT, save, sha
 ROOT = RESOURCES
-
-def sha(path):
-    """Hash a downloaded data/model file."""
-    h = hashlib.sha256()
-    with Path(path).open('rb') as f:
-        for block in iter(lambda: f.read(8 * 1024**2), b''):
-            h.update(block)
-    return h.hexdigest()
-
-
-def save(path, value):
-    """Atomically persist a resource receipt."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + '.partial')
-    temp.write_text(json.dumps(value, indent=2) + '\n')
-    temp.replace(path)
-
 
 def main():
     """Restore the official 500 topics, selected full articles and pinned scorer models."""
     assert not (OUT / "RUN_LOCK.json").exists(), "Assets are immutable after pin"
     import gdown
-    from huggingface_hub import HfApi, snapshot_download
+    from huggingface_hub import snapshot_download
     ROOT.mkdir(parents=True, exist_ok=True)
     data = ROOT / 'data'
     data.mkdir(exist_ok=True)

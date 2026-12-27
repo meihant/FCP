@@ -1,12 +1,11 @@
 """Protect cache misses, empty results, model selection and CLI integration."""
-import argparse
 import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from eval.generation import FCPPipeline, add_fcp_arguments, build_generation_parser
+from eval.generation import FCPPipeline, build_generation_parser
 from eval.triple_cache import load_cached_triples, save_cached_triples
 
 

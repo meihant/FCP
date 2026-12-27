@@ -13,7 +13,6 @@ py-modules = ["inference"]
 
 [tool.setuptools.packages.find]
 include = ["eval*", "baseline*", "train*", "archive*", "triples_extraction_pipeline*"]
-exclude = ["archive.evaluation.parametric_knowledge_probing.factscore.vendor*"]
 
 [tool.setuptools.package-data]
 eval = ["factoid_qa_eval/*.json"]

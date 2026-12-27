@@ -1,9 +1,6 @@
 """Bind every official topic to the same Wikipedia evidence for all models."""
-import argparse
-import gc
 import hashlib
 import sqlite3
-import sys
 from protocol import *
 
 

@@ -1,4 +1,0 @@
--r ../../../triples_extraction_pipeline/requirements-runtime.txt
-datasets==4.0.0
-numpy>=1.26
-peft

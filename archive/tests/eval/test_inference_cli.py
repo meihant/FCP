@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+import inference
 from eval import run_inference
 
 
@@ -20,13 +21,12 @@ class InferenceCLI(unittest.TestCase):
                 argv = ['--completion', 'Marie Curie was born in', '--work-dir', folder]
                 argv += (['--evidence-text', 'Marie Curie was born in Warsaw.']
                          if text_mode else ['--evidence-triples', triple])
-                args = run_inference.parse_args(argv)
                 with patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()), \
                         patch.object(run_inference, 'resolve_model_directory', return_value=Path(folder)) as resolve, \
                         patch('eval.generation.FCPPipeline.from_pretrained') as factory:
                     pipeline = factory.return_value.__enter__.return_value
                     pipeline.generate_batch.return_value = [dict(generated_text=' Warsaw')]
-                    result = run_inference.run(args)
+                    result = inference.main(argv)
                     self.assertEqual(resolve.call_count, 2 if text_mode else 1)
                     self.assertEqual(factory.call_args.kwargs['reuse_triples'], not text_mode)
                     self.assertEqual(factory.call_args.kwargs['extractor_model'], Path(folder) if text_mode else None)
@@ -45,5 +45,14 @@ class InferenceCLI(unittest.TestCase):
     def test_existing_benchmark_cli_is_forwarded(self):
         """Preserve the benchmark entrypoint for existing --config command lines."""
         with patch('eval.benchmark.main') as main:
-            run_inference.main(['--config', 'assets.json', '--out', 'results'])
+            inference.main(['--config', 'assets.json', '--out', 'results'])
             main.assert_called_once_with(['--config', 'assets.json', '--out', 'results'])
+
+    def test_direct_invocation_uses_downloaded_model_names(self):
+        """Use the same local model layout even when run.sh has not set model overrides."""
+        with patch.dict(os.environ, {}, clear=True), patch.dict(inference.CONFIG, extractor=None, reranker=None):
+            args = inference.parse_args(['Who wrote Hamlet?'])
+        models = inference.WORK / 'models'
+        self.assertEqual(args.checkpoint, models / 'FCP-360M')
+        self.assertEqual(args.extractor, models / 'Qwen3-8B')
+        self.assertEqual(args.reranker, models / 'Qwen3-Reranker-4B')

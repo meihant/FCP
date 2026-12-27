@@ -1,5 +1,4 @@
 """Use the retained OpenFActScore algorithm on golden-conditioned biographies."""
-import argparse
 from contextlib import chdir
 import math
 import os

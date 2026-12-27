@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from eval import benchmark as inference
-from eval.generation import generate_benchmark_answers
+from eval.run_inference import generate_benchmark_answers
+from eval.share import run_baseline
 from eval.share import write_json,hash_file
 
 class FaithfulnessMatrix(unittest.TestCase):
@@ -15,14 +16,23 @@ class FaithfulnessMatrix(unittest.TestCase):
             for dataset in inference.FAITHFULNESS:
                 for method in ('vanilla', 'kllm', 'colmlm', 'fcp'):
                     arguments = ['--dataset', dataset, '--architecture', architecture,
-                                 '--method', method, '--checkpoint', 'model', '--out', 'results',
-                                 '--vendor-src', 'vendor', '--annotator-model', 'annotator']
+                                 '--method', method, '--checkpoint', 'model', '--out', 'results']
+                    if method == 'colmlm':
+                        arguments += ['--vendor-src', 'vendor', '--annotator-model', 'annotator']
+                    elif method == 'kllm':
+                        arguments += ['--ner-model', 'ner']
                     with self.subTest(architecture=architecture, dataset=dataset, method=method):
-                        with patch('eval.generation.load_benchmark_arguments',
+                        with patch('eval.factoid_qa_eval.prepare_dataset.load_benchmark_arguments',
                                    side_effect=RuntimeError('shared data loader reached')) as load:
                             with self.assertRaisesRegex(RuntimeError, 'shared data loader reached'):
-                                generate_benchmark_answers(arguments)
+                                if method == 'fcp':
+                                    generate_benchmark_answers(arguments)
+                                else:
+                                    run_baseline(method, arguments)
                             load.assert_called_once()
+                            args, task = load.call_args.args
+                            self.assertEqual((args.architecture, args.method, task),
+                                             (architecture, method, dataset))
 
     def test_four_cells_and_macro_denominator(self):
         with tempfile.TemporaryDirectory() as directory:

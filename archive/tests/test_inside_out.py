@@ -1,5 +1,4 @@
 """CPU failure gates for the independent Inside-Out candidate-ranking experiment."""
-import importlib.util
 import json
 import sys
 import tempfile

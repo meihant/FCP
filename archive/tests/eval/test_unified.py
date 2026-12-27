@@ -163,7 +163,7 @@ class SharedEvaluation(unittest.TestCase):
 
     def test_generation_preserves_evaluated_fallback_and_window(self):
         """Check FCP fallback boundaries. Inputs: oversized triples; output: raw or explicit error."""
-        from eval.generation import prepare_generation_inputs
+        from eval.share import prepare_generation_inputs
         class Tokenizer:
             def encode(self,text,**kwargs):
                 """Encode characters. Inputs: text; output: deterministic IDs."""
@@ -185,7 +185,7 @@ class SharedEvaluation(unittest.TestCase):
         with self.assertRaises(AssertionError):
             prepare_generation_inputs('vanilla',[dict(source,context='A'*4062,completion='B')],tok,budget=32)
 
-    def test_notebook_is_portable_and_keeps_three_distinct_inputs(self):
+    def test_notebook_is_portable_and_uses_completion_for_extraction(self):
         """Check clone-relative setup. Inputs: temporary clone; output: separate work directory."""
         notebook=json.loads((ROOT.parents[1]/'playground.ipynb').read_text())
         self.assertNotIn('/cluster/',json.dumps(notebook))
@@ -198,10 +198,12 @@ class SharedEvaluation(unittest.TestCase):
                 namespace={};exec(setup,namespace)
                 self.assertEqual(namespace['work'],(Path(directory)/'fcp-work').resolve())
                 self.assertEqual(namespace['answer_budget'],32)
-                self.assertTrue(namespace['query'].endswith('?'))
-                self.assertNotEqual(namespace['query'],namespace['completion'])
+                self.assertTrue(namespace['evidence'].strip())
+                self.assertTrue(namespace['completion'].strip())
+                self.assertNotEqual(namespace['evidence'], namespace['completion'])
         extraction=''.join(notebook['cells'][3]['source'])
-        self.assertIn('question=query',extraction)
+        self.assertIn('context=evidence, completion=completion',extraction)
+        self.assertNotIn('question=',extraction)
         self.assertNotIn('worker =',extraction)
         self.assertNotIn('Qwen3.5',json.dumps(notebook))
         self.assertNotIn('meihant/',json.dumps(notebook))
@@ -221,7 +223,7 @@ class SharedEvaluation(unittest.TestCase):
         model=object();tok=Tokenizer();eos={0}
         row=dict(source_id='one',context='Evidence',completion='The city is',triples='',fallback_to_raw=True)
         output=dict(generated_text='Paris',generated_token_ids=[1],stop='eos')
-        with patch('eval.generation.generate_cached_answers',return_value=[output]) as decode:
+        with patch('eval.share.generate_cached_answers',return_value=[output]) as decode:
             pipeline=FCPPipeline(model,tok,eos,backend='hf')
             self.assertEqual(pipeline(row,max_new_tokens=32),'Paris')
             details=pipeline(row,max_new_tokens=32,return_details=True)

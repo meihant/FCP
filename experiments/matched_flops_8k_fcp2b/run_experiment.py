@@ -133,7 +133,6 @@ def qa(plan, env):
 def factscore(plan, env):
     """Run the existing golden-evidence 500-topic protocol, including both GPU gates."""
     model=check_completion(plan)
-    root=Path(plan['output'])
     config=read(plan['factscore_config'])
     assert config['models']==[dict(name='vanilla',method='vanilla',input_mode='native',path=str(model))]
     entry=str(REPOSITORY/'experiments/factscore/run.py')

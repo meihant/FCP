@@ -1,5 +1,4 @@
 """Verify bounded prompt prefetch and grouped cross-stage handoffs."""
-import asyncio
 import threading
 import types
 import unittest
