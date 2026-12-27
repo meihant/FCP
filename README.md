@@ -6,7 +6,12 @@ FCP trains LLMs from scratch to autoregressively reconstruct the original text c
 
 During inference, FCP reads evidence from the knowledge base, which enables instant knowledge verification, updating, and correction. Here is a pipeline for using FCP with Wikipedia.
 
-<img width="1524" height="768" alt="FCP_with_Knowledge_Source 001" src="https://github.com/user-attachments/assets/64d427d1-11c6-480c-bf46-b12d12e11d5f" />
+<p align="center">
+  <a href="assets/FCP-overview.pdf">
+    <img src="assets/FCP-overview.png" alt="FCP Overview">
+  </a>
+</p>
+<img width="100%"  alt="FCP_with_Knowledge_Source 001" src="https://github.com/user-attachments/assets/64d427d1-11c6-480c-bf46-b12d12e11d5f" />
 
 
 
