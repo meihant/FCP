@@ -49,6 +49,7 @@ We retrieve passages from Wikipedia, rerank them with Qwen3-Reranker-4B, and ext
 ```bash
 bash run.sh inference.py \
     "Who is the current prime minister of Canada?" \
+    --checkpoint "$FCP_WORK_DIR/models/FCP-1.7B"
     --wiki live \
     --retrieve-k 20 \
     --top-k 10 \
@@ -60,6 +61,7 @@ bash run.sh inference.py \
 ```bash
 bash run.sh inference.py "Who is the current prime minister of Canada?" \
     --wiki /path/to/wikipedia/index \
+    --checkpoint "$FCP_WORK_DIR/models/FCP-1.7B"
     --retrieve-k 100 \
     --top-k 10 \
     --show-evidence
